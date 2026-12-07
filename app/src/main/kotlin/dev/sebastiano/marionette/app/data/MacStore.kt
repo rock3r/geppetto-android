@@ -1,0 +1,42 @@
+// SPDX-License-Identifier: Apache-2.0
+package dev.sebastiano.marionette.app.data
+
+import android.content.Context
+import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.withContext
+
+/** The user's saved Macs, kept in one small JSON file in the app's private storage. */
+class MacStore(context: Context) {
+    private val file = File(context.filesDir, "macs.json")
+    private val _macs = MutableStateFlow(load())
+    val macs: StateFlow<List<SavedMac>> = _macs.asStateFlow()
+
+    private fun load(): List<SavedMac> = try {
+        if (file.exists()) SavedMac.listFromJson(file.readText()) else emptyList()
+    } catch (_: Exception) {
+        emptyList()
+    }
+
+    suspend fun save(mac: SavedMac) {
+        _macs.update { list -> if (list.any { it.id == mac.id }) list.map { if (it.id == mac.id) mac else it } else list + mac }
+        persist()
+    }
+
+    suspend fun remove(id: String) {
+        _macs.update { list -> list.filterNot { it.id == id } }
+        persist()
+    }
+
+    fun find(id: String): SavedMac? = _macs.value.firstOrNull { it.id == id }
+
+    private suspend fun persist() = withContext(Dispatchers.IO) {
+        val temporary = File(file.parentFile, "macs.json.tmp")
+        temporary.writeText(SavedMac.listToJson(_macs.value))
+        temporary.renameTo(file)
+    }
+}

@@ -91,3 +91,13 @@ plan as follows.
 10. UX (owner's `android-ux-skills`): write `PRODUCT.md` before Compose design work (draft only; the
     interview needs the owner). The session must survive rotation and resizing by sending a new display
     configuration. Navigate to the session screen at once and show the connection state there.
+
+## Decisions made overnight (2026-12-08)
+
+- **Target SDK 36 for now.** With target 36, local network access comes with `INTERNET`. Android 17
+  blocks the local network for apps that target SDK 37, unless the user grants `ACCESS_LOCAL_NETWORK`
+  (doc: kb://android/privacy-and-security/local-network-permission). The NSD picker path does not fit,
+  because users also connect to saved addresses and over VPN. So moving to target 37 means asking for
+  `ACCESS_LOCAL_NETWORK` at run time before the first connection, and explaining it on the Mac list.
+- **Commits are unsigned.** The owner's signing key is in 1Password, which cannot sign unattended.
+  Re-sign before pushing: `git rebase --exec 'git commit --amend --no-edit -S' --root`.
