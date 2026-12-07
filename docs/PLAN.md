@@ -1,0 +1,57 @@
+# Marionette for Android: build plan
+
+## Goal
+
+An Android app that connects to a Mac's built-in Screen Sharing server in High Performance mode.
+It shows the Mac's screen and sends touch, mouse and keyboard input to the Mac.
+
+## Constraints from the owner
+
+- No GPL code. Marionette as a whole is GPL-3.0 because it links LibVNCClient. Every package we port
+  (`AppleScreenSharing`, `SwiftSRTP`, parts of `RemoteDesktopCore` and `RemoteDesktopTransport`) has an
+  `SPDX-License-Identifier: Apache-2.0` header on every source and test file. We port only those files.
+  We never read or port `SwiftVNCClient` or `ThirdParty/`.
+- Kotlin, not the Swift SDK for Android.
+- Macs only. No VNC fallback. High Performance mode first.
+
+## Facts measured on real hardware (2026-12-07/08)
+
+- A viewer can offer only pixel format `420f` (protobuf field 8 of the video settings = `0x1`).
+  The Mac then encodes HEVC Main, 4:2:0, full range. We captured such a stream from mac-studio and it
+  decodes with ffmpeg (209 of 209 frames, `yuvj420p`).
+- The Pixel 7 Pro hardware HEVC decoders do not advertise the RExt profile, so 4:4:4 is not an option
+  there. The app offers `420f` only, until a device proves it decodes 4:4:4.
+- `tilesPerFrame` must be 1. With 4 tiles, the Marionette receiver misread the stream.
+- When another user holds the console, the viewer must use session select (`logInAsSelf`).
+
+## Licence handling
+
+The port is a derivative work of Apache-2.0 code. The repository keeps:
+
+- `LICENSE` (Apache-2.0) and a `NOTICE` that credits Turing Software, LLC, and names the upstream commit.
+- An SPDX header on every Kotlin file, and a line that says the file was ported and changed.
+
+## Architecture
+
+| Module | Kind | Contents |
+|---|---|---|
+| `:ard` | Kotlin/JVM library | Wire format, handshake, SRP and Diffie-Hellman login, record-layer encryption, server and client messages, display layout, session select, media negotiation (protobuf offer), RTP, SRTP, reorder buffer, HEVC/H.264 depacketizer, keysyms, encrypted input. No Android dependency, so it runs in plain JUnit tests. |
+| `:ard-session` | Kotlin/JVM library | Coroutine-based connection: TCP control channel, UDP media legs, the session state machine (log in, select session, open, layout, offer, answer, stream), and keyframe requests. |
+| `:app` | Android application | Compose UI: list of Macs (saved and found with NSD `_rfb._tcp`), sign-in sheet, session screen. `MediaCodec` HEVC decoding to a `SurfaceView`, AAC-ELD audio to `AudioTrack`, touch and keyboard input, credential storage with the Android Keystore. |
+
+Crypto uses only the JDK: AES (ECB, CBC, CTR), SHA-1/256/512, HMAC, MD5, `BigInteger`, `java.util.zip`.
+
+## Order of work
+
+1. Project skeleton that builds (`:ard`, `:ard-session`, `:app`).
+2. Port `:ard` file by file, with the upstream tests ported alongside as JUnit tests. Each file is done
+   when its ported tests pass.
+3. `:ard-session` with a JVM command-line runner (`ardctl`). It does the same as `marionettectl hp` and
+   writes the HEVC stream to a file, so the owner can check the whole path from a Mac without a phone.
+4. `:app`: Compose UI following the owner's `android-ux-skills` (PRODUCT.md, adaptive layout, motion rules).
+5. Decoding and input on the Pixel 7 Pro.
+
+## What cannot be verified overnight
+
+Logging in to a real Mac needs the owner's password. The owner types it. Everything up to the network
+is checked with ported unit tests and captured fixtures. Live checks wait for the owner.

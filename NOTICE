@@ -1,0 +1,18 @@
+Marionette for Android
+
+This product is a Kotlin port of parts of Marionette (https://github.com/TuringSoftware/Marionette),
+Copyright © 2026 Turing Software, LLC, licensed under the Apache License 2.0.
+Ported from upstream commit 854290c3f68b9f6e46e73fc097eb10842d10f0ac.
+Only files marked "SPDX-License-Identifier: Apache-2.0" upstream were ported. Each ported file says so
+in its header and notes that it was changed (translated from Swift to Kotlin, and adapted to Android).
+No GPL-licensed upstream code (SwiftVNCClient, LibVNCClient) is included or was used.
+
+The upstream Marionette NOTICE credits this work, which the ported files build on:
+
+remotex — https://github.com/andrewtheguy/remotex
+  Copyright © 2026 Andrew Chen. MIT License.
+  Protocol description and constants for Apple's Screen Sharing protocol.
+
+rootshell-vnc — https://github.com/kitknox/rootshell-vnc
+  Copyright © 2026 Rootshell LLC, Kit Knox. MIT License.
+  Behaviour and algorithms adapted from it, each marked in the file that uses it.
