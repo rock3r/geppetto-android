@@ -55,3 +55,39 @@ Crypto uses only the JDK: AES (ECB, CBC, CTR), SHA-1/256/512, HMAC, MD5, `BigInt
 
 Logging in to a real Mac needs the owner's password. The owner types it. Everything up to the network
 is checked with ported unit tests and captured fixtures. Live checks wait for the owner.
+
+## Changes after review (Fable, 2026-12-08)
+
+An independent review of this plan against the upstream source found these points. They change the
+plan as follows.
+
+1. **SRTP is new code, not a port.** Upstream `SwiftSRTP` only wraps Cisco libsrtp. We write
+   AES-CM-256 with HMAC-SHA1-80 (RFC 3711, RFC 6188) ourselves: key derivation, the SRTCP index, a
+   per-SSRC replay window of 2048, the rollover counter, and `unprotectAfterJump`. We test it against
+   RFC test vectors and the ported `SwiftSRTPTests`.
+2. **Some RTCP traffic is required, not optional.** Without it the Mac streams badly or stops:
+   - a receiver report with a real report block, once a second, on every leg including sound;
+   - rate reports (`RCTL`) every 50 ms, each alone in its datagram (port `ReceiveBandwidthEstimator`);
+   - a picture acknowledgement after each decoded picture, alone in its datagram;
+   - a picture-loss request at start, every 500 ms until a keyframe, never within 1050 ms of the last one.
+   The sound leg must be opened and reported on, even before the app plays sound.
+3. **`MediaStream.swift` is the core of `:ard-session`.** We also port the test double
+   `Tests/AppleScreenSharingTests/ScriptedMac.swift`, so the session can be tested without a password.
+4. **The SRP login's first write must be one TCP write** (type byte 36 and message 1 together). Split
+   writes made macOS 15.6 `screensharingd` loop until it was restarted.
+5. Also port `Compression.swift` and `CursorCache.swift` (cursor shapes), the input holds (about 2.6 s
+   after login, about 1 s after each new layout), viewer-side key repeat, and the control-channel
+   heartbeat (every 2.1 s; 15 s of silence means the connection is lost).
+6. Add `RemoteDesktopInteraction` (gesture and pointer mapping) and `DecodeStallDetector` for the app.
+7. `ModularPower.swift` is replaced by `BigInteger.modPow`, which is not constant-time. This is
+   recorded as a known limitation.
+8. UDP: send to the exact address that TCP reached, read back the granted `SO_RCVBUF`, and use a
+   dedicated receive thread.
+9. Licence: keep upstream's copyright line in every file, carry the MIT notices of remotex and
+   rootshell-vnc, ship `LICENSE` and `NOTICE` in the APK, and keep `docs/PROVENANCE.md`.
+   **The name "Marionette" belongs to upstream; Apache-2.0 grants no trademark rights.** The app
+   needs its own name before it is published. Until the owner picks one, the code uses the package
+   `dev.sebastiano.marionette` as a working name only.
+10. UX (owner's `android-ux-skills`): write `PRODUCT.md` before Compose design work (draft only; the
+    interview needs the owner). The session must survive rotation and resizing by sending a new display
+    configuration. Navigate to the session screen at once and show the connection state there.
