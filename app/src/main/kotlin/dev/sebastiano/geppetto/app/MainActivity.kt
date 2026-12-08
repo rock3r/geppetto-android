@@ -3,6 +3,7 @@ package dev.sebastiano.geppetto.app
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.Composable
@@ -27,7 +28,9 @@ import dev.sebastiano.geppetto.app.ui.maclist.MacDraft
 import dev.sebastiano.geppetto.app.ui.maclist.MacEditorSheet
 import dev.sebastiano.geppetto.app.ui.maclist.MacListScreen
 import dev.sebastiano.geppetto.app.ui.maclist.MacListViewModel
+import dev.sebastiano.geppetto.app.ui.maclist.SettingsSheet
 import dev.sebastiano.geppetto.app.ui.maclist.SignInSheet
+import dev.sebastiano.geppetto.app.ui.maclist.confirmWithUser
 import dev.sebastiano.geppetto.app.ui.maclist.rememberDraftHolder
 import dev.sebastiano.geppetto.app.ui.session.DisplayRequest
 import dev.sebastiano.geppetto.app.video.HevcRenderer
@@ -53,10 +56,12 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun App() {
     val graph = LocalContext.current.graph
+    val activity = LocalActivity.current ?: return
     val backStack = remember { mutableStateListOf<Any>(MacListKey) }
     // Which Mac's sign-in sheet is open, and why the last attempt failed.
     var signIn by rememberSaveable { mutableStateOf<String?>(null) }
     var signInProblem by rememberSaveable { mutableStateOf<String?>(null) }
+    var settingsOpen by rememberSaveable { mutableStateOf(false) }
 
     fun connect(mac: SavedMac) {
         backStack.add(SessionKey(mac.id, System.nanoTime()))
@@ -74,16 +79,37 @@ private fun App() {
                 MacListScreen(
                     state = state,
                     onConnect = { mac ->
-                        if (mac.username.isNotBlank() && model.hasPassword(mac)) connect(mac) else {
+                        fun askToSignIn() {
                             signInProblem = null
                             signIn = mac.id
+                        }
+                        when {
+                            mac.username.isBlank() || !model.hasPassword(mac) -> askToSignIn()
+                            !model.needsConfirmation(mac) -> connect(mac)
+                            else -> {
+                                val cipher = model.cipherToOpen(mac)
+                                if (cipher == null) askToSignIn() else activity.confirmWithUser("Connect to ${mac.name}", cipher) { confirmed ->
+                                    if (confirmed != null && model.openPassword(mac, confirmed)) connect(mac)
+                                    else if (confirmed != null) askToSignIn()
+                                }
+                            }
                         }
                     },
                     onAdd = { editing.value = MacDraft() },
                     onEdit = { editing.value = MacDraft.of(it) },
                     onRemove = model::remove,
                     onPickFound = { found -> model.pick(found) { editing.value = it } },
+                    onSettings = { settingsOpen = true },
                 )
+                if (settingsOpen) {
+                    val confirmPasswords by model.confirmPasswords.collectAsStateWithLifecycle()
+                    SettingsSheet(
+                        confirmPasswords = confirmPasswords,
+                        canConfirm = remember { model.canConfirmPasswords() },
+                        onConfirmPasswordsChange = model::setConfirmPasswords,
+                        onDismiss = { settingsOpen = false },
+                    )
+                }
                 editing.value?.let { draft ->
                     MacEditorSheet(
                         draft = draft,
@@ -101,9 +127,14 @@ private fun App() {
                         initialUsername = mac.username,
                         problem = signInProblem,
                         onSignIn = { username, password, remember ->
-                            model.prepareSignIn(mac, username, password, remember)
+                            val signedIn = mac.copy(username = username)
+                            val toSeal = model.prepareSignIn(mac, username, password, remember)
                             signIn = null
-                            connect(mac.copy(username = username))
+                            if (toSeal == null) connect(signedIn) else activity.confirmWithUser("Save the password for ${mac.name}", toSeal) { confirmed ->
+                                // Not confirmed: connect anyway, without saving the password.
+                                if (confirmed != null) model.finishSaving(mac, password, confirmed)
+                                connect(signedIn)
+                            }
                         },
                         onDismiss = { signIn = null },
                     )

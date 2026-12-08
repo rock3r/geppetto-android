@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Back up and transfer everything except saved passwords. The passwords are encrypted with keys
+  that never leave this phone's keystore, so a copy would be useless elsewhere; they stay behind.
+-->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="sharedpref" path="vault.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="sharedpref" path="vault.xml" />
+    </device-transfer>
+</data-extraction-rules>

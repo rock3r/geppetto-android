@@ -144,7 +144,7 @@ fun SignInSheet(
                 Column(Modifier.weight(1f)) {
                     Text("Remember the password", style = MaterialTheme.typography.bodyLarge)
                     Text(
-                        "Kept on this device only, encrypted with a key from Android's keystore.",
+                        "Kept on this phone only, encrypted with a key from Android's keystore. It is never backed up.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -154,6 +154,40 @@ fun SignInSheet(
             Row(Modifier.fillMaxWidth().padding(bottom = 16.dp), horizontalArrangement = Arrangement.End) {
                 TextButton(onClick = onDismiss) { Text("Cancel") }
                 Button(onClick = { onSignIn(username.trim(), password, remember) }, enabled = canSignIn) { Text("Connect") }
+            }
+        }
+    }
+}
+
+/** App settings. For now, only whether saved passwords need a fingerprint, face or screen-lock check. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SettingsSheet(
+    confirmPasswords: Boolean,
+    /** False when the phone has no fingerprint, face or screen lock to confirm with. */
+    canConfirm: Boolean,
+    onConfirmPasswordsChange: (Boolean) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 24.dp).navigationBarsPadding(),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text("Settings", style = MaterialTheme.typography.headlineSmall)
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.weight(1f)) {
+                    Text("Confirm before using a saved password", style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        when {
+                            !canConfirm -> "Set up a fingerprint, face or screen lock on this phone to use this."
+                            else -> "Asks for your fingerprint, face or screen lock each time. Changing this forgets saved passwords."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(checked = confirmPasswords, onCheckedChange = onConfirmPasswordsChange, enabled = canConfirm || confirmPasswords)
             }
         }
     }

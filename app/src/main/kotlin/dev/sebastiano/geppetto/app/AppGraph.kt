@@ -3,6 +3,7 @@ package dev.sebastiano.geppetto.app
 
 import android.app.Application
 import android.content.Context
+import dev.sebastiano.geppetto.app.data.AppSettings
 import dev.sebastiano.geppetto.app.data.CredentialVault
 import dev.sebastiano.geppetto.app.data.MacDiscovery
 import dev.sebastiano.geppetto.app.data.MacStore
@@ -13,6 +14,7 @@ import dev.sebastiano.geppetto.app.session.RemoteSessionFactory
 class AppGraph(context: Context) {
     val macStore = MacStore(context)
     val vault = CredentialVault(context)
+    val settings = AppSettings(context)
     val discovery = MacDiscovery(context)
     /** Opens real sessions. Previews and tests put a factory of `UnavailableSession`s here. */
     var sessionFactory: RemoteSessionFactory = RemoteSessionFactory { HighPerformanceRemoteSession(it) }

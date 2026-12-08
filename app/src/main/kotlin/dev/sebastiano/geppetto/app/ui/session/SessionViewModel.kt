@@ -21,11 +21,14 @@ class SessionViewModel(
     val mac: SavedMac,
     private var display: DisplayRequest,
 ) : ViewModel() {
+    // Taken once and kept for retries, so a password behind a fingerprint check is asked for once per visit.
+    private val password: String? = graph.takePassword(mac.id)
+
     private val _session = MutableStateFlow(open())
     val session: StateFlow<RemoteSession> = _session.asStateFlow()
 
     private fun open(): RemoteSession {
-        val password = graph.takePassword(mac.id)
+        val password = password
             ?: return EndedSession(SessionState.Ended("Sign in to connect.", canRetry = false, credentialsRejected = true))
         return graph.sessionFactory.open(
             ConnectionRequest(mac.host, mac.port, mac.username, password, display.widthPoints, display.heightPoints, display.scale),
