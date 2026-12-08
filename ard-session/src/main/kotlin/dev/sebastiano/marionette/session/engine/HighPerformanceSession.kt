@@ -63,6 +63,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -89,7 +90,7 @@ import kotlinx.coroutines.withTimeout
 class HighPerformanceSession(
     private val endpoint: Endpoint,
     private val username: String,
-    private val password: String,
+    password: String,
     val options: Options = Options(),
     private val connector: Connector = Connector.direct,
     dispatcher: CoroutineDispatcher = Dispatchers.IO,
@@ -235,6 +236,10 @@ class HighPerformanceSession(
     @Volatile
     private var connection: ARDConnection? = null
 
+    /** Kept only until the login, and the session select after it, are over. */
+    @Volatile
+    private var password: String? = password
+
     @Volatile
     private var receiver: MediaStreamReceiver? = null
 
@@ -272,8 +277,8 @@ class HighPerformanceSession(
                 return
             }
             timed { connection.expectAppleServer() }
-            _state.value = State.SigningIn
-            val loggedIn = timed { connection.logIn(username, password) }
+            setState(State.SigningIn)
+            val loggedIn = timed { connection.logIn(username, password.orEmpty()) }
             var pictureTimeout = options.timing.firstPictureTimeout
             val offer = loggedIn.sessionSelect
             if (offer != null) {
@@ -282,12 +287,13 @@ class HighPerformanceSession(
                     finish(State.Ended("${offer.consoleUser} is using this Mac, and it offers no session of this account's own.", canRetry = false))
                     return
                 }
-                _state.value = State.SomeoneElseSignedIn(offer.consoleUser)
+                setState(State.SomeoneElseSignedIn(offer.consoleUser))
                 ownSessionChosen.await()
-                _state.value = State.SigningIn
+                setState(State.SigningIn)
                 val result = withTimeout(options.timing.sessionLoginTimeout) {
-                    connection.selectSession(SessionSelectCommand.logInAsSelf, options.viewerName, username, password)
+                    connection.selectSession(SessionSelectCommand.logInAsSelf, options.viewerName, username, password.orEmpty())
                 }
+                password = null
                 if (result != SessionSelectResult.Accepted) {
                     finish(State.Ended("The Mac declined a session of this account's own.", canRetry = true))
                     return
@@ -300,11 +306,17 @@ class HighPerformanceSession(
                 return
             }
             inputCipher = established.inputKey?.let { runCatching { InputCipher(it) }.getOrNull() }
-            synchronized(inputLock) { inputHeldUntil = clock.markNow() + options.timing.inputSettlingTime }
+            synchronized(inputLock) {
+                inputHeldUntil = clock.markNow() + options.timing.inputSettlingTime
+                // Input sent before the login waits on the first, far-off hold; wait for this one instead.
+                inputFlush?.cancel()
+                inputFlush = null
+                if (heldInput.isNotEmpty()) scheduleInputFlush()
+            }
             transport = connected.transport
             establishedAt = clock.markNow()
             firstPictureDeadline = establishedAt + pictureTimeout
-            _state.value = State.StartingVideo
+            setState(State.StartingVideo)
             beginHighPerformance()
             scope.launch(engine) { watchControl(connection) }
             scope.launch(engine) { watchMedia() }
@@ -387,9 +399,6 @@ class HighPerformanceSession(
     /** The size of the display the stream now running was offered for. */
     @Volatile
     private var streamSize: Pair<Int, Int> = 0 to 0
-
-    @Volatile
-    private var lastPictureSSRC: UInt? = null
 
     @Volatile
     private var mediaWatchEpoch: TimeSource.Monotonic.ValueTimeMark? = null
@@ -483,7 +492,7 @@ class HighPerformanceSession(
         when (status) {
             MiscStatus.pointerHidden, MiscStatus.pointerShown -> {
                 val shown = status == MiscStatus.pointerShown
-                _cursor.value = _cursor.value.copy(isVisible = shown)
+                _cursor.update { it.copy(isVisible = shown) }
             }
             MiscStatus.sessionEndedByUser -> note("the person at the Mac ended screen sharing")
             // A login or logout moved the session to another user's displays. A virtual display
@@ -507,7 +516,7 @@ class HighPerformanceSession(
             is RectangleBody.MediaStream -> handle(MediaReply.parse(body.data))
             is RectangleBody.CursorImage -> {
                 val update = cursors.apply(body.cacheID, header.x, header.y, header.width, header.height, body.deflated)
-                if (update is CursorCache.Update.Shape) _cursor.value = _cursor.value.copy(image = update.image)
+                if (update is CursorCache.Update.Shape) _cursor.update { it.copy(image = update.image) }
             }
             RectangleBody.CursorPosition -> movePointerFromRemote(header.x, header.y)
             is RectangleBody.Rekey -> throw ARDException.ProtocolViolation("the server re-keyed mid-session")
@@ -676,6 +685,13 @@ class HighPerformanceSession(
                 return false
             }
             receiver = current
+            // finish() may have run on another thread while the ports were bound; it has then
+            // already let go of the receiver it saw, which was not this one.
+            if (isFinished.get()) {
+                current.stop()
+                receiver = null
+                return false
+            }
             state.boundPorts = ports
         }
         state.offer = offer
@@ -818,13 +834,9 @@ class HighPerformanceSession(
             is MediaStreamEvent.Picture -> {
                 if (isFinished.get()) return
                 val unit = event.unit
-                lastPictureSSRC = unit.ssrc
                 val (width, height) = streamSize
                 if (unit.isKeyframe) note("keyframe, ${unit.nalUnits.sumOf { it.size }} bytes")
-                val current = _state.value
-                if (current !is State.Ended && current != State.Streaming(width, height)) {
-                    _state.value = State.Streaming(width, height)
-                }
+                setState(State.Streaming(width, height))
                 if (mediaWatchEpoch == null) mediaWatchEpoch = clock.markNow()
                 onPicture(Picture(unit.annexB, unit.timestamp, unit.isKeyframe, unit.isRefresh, width, height, unit.ssrc, unit))
             }
@@ -837,20 +849,38 @@ class HighPerformanceSession(
         }
     }
 
-    /** Tells the Mac the picture with this RTP timestamp decoded, so that it may predict a refresh picture from it. */
-    fun acknowledge(rtpTimestamp: UInt) {
-        val ssrc = lastPictureSSRC ?: return
-        receiver?.acknowledge(0, ssrc, rtpTimestamp)
+    /**
+     * Tells the Mac the picture with this RTP timestamp decoded, so that it may predict a refresh
+     * picture from it. [ssrc] is the decoded picture's own [Picture.ssrc]: an acknowledgement for a
+     * stream the Mac has replaced since is ignored. Like the two requests below, it returns at once
+     * and is sent on the session's dispatcher, so any thread may call it, the main thread included.
+     */
+    fun acknowledge(ssrc: UInt, rtpTimestamp: UInt) {
+        sendFromSession { it.acknowledge(0, ssrc, rtpTimestamp) }
     }
 
     /** Asks for a keyframe, for a decoder that cannot go on. */
     fun requestKeyframe() {
-        receiver?.requestKeyframe(0)
+        sendFromSession { it.requestKeyframe(0) }
     }
 
     /** Asks for a picture to go on from, for a decoder that dropped one but holds what it decoded before. */
     fun requestRefresh() {
-        receiver?.requestRefresh(0)
+        sendFromSession { it.requestRefresh(0) }
+    }
+
+    /** Sends to the Mac's media ports off the caller's thread, which may be one that must not touch the network. */
+    private fun sendFromSession(send: (MediaStreamReceiver) -> Unit) {
+        if (isFinished.get()) return
+        scope.launch {
+            val current = receiver ?: return@launch
+            try {
+                send(current)
+            } catch (error: Exception) {
+                // A request lost on the way is repeated by the receiver; an acknowledgement is only a hint.
+                note("a request to the Mac's media ports failed: $error")
+            }
+        }
     }
 
     /** The picture leg's counters, once the stream has been offered. */
@@ -978,7 +1008,7 @@ class HighPerformanceSession(
         }
         val geometry = synchronized(inputLock) { geometry }
         if (geometry != null) {
-            _cursor.value = _cursor.value.copy(position = PixelPoint(x.toDouble(), y.toDouble()))
+            _cursor.update { it.copy(position = PixelPoint(x.toDouble(), y.toDouble())) }
         }
     }
 
@@ -1137,11 +1167,12 @@ class HighPerformanceSession(
             restingPointer = null
             geometry?.serverScale ?: 1.0
         }
-        val current = _cursor.value
-        _cursor.value = current.copy(
-            position = PixelPoint(point.first * scale, point.second * scale),
-            remoteMoves = current.remoteMoves + 1uL,
-        )
+        _cursor.update { current ->
+            current.copy(
+                position = PixelPoint(point.first * scale, point.second * scale),
+                remoteMoves = current.remoteMoves + 1uL,
+            )
+        }
     }
 
     /** Sends input messages now, or holds them until the Mac takes input. Order is kept either way. Under [inputLock]. */
@@ -1241,6 +1272,11 @@ class HighPerformanceSession(
         closed.await()
     }
 
+    /** Moves to [new], unless the session has already ended: an ended session stays ended. */
+    private fun setState(new: State) {
+        _state.update { if (it is State.Ended) it else new }
+    }
+
     private fun finish(reason: State.Ended) {
         if (!isFinished.compareAndSet(false, true)) return
         note("session ended: ${reason.reason}")
@@ -1256,6 +1292,7 @@ class HighPerformanceSession(
         if (connection != null) for (message in releases) connection.send(message)
         receiver?.stop()
         receiver = null
+        password = null
         _state.value = reason
         ownSessionChosen.cancel()
         // Closing runs outside the session's scope, which is cancelled here.

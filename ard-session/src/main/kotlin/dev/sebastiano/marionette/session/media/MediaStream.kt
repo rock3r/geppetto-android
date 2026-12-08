@@ -5,7 +5,8 @@
 // single-thread scheduled executor per leg replaces each leg's dispatch queue; a dedicated
 // scheduled executor thread replaces the dispatch timer that sends reports. Times are kotlin.time
 // marks from an injectable TimeSource instead of ContinuousClock. The constructor opens the
-// sockets without suspending.
+// sockets without suspending. An acknowledgement that comes while a keyframe is required no
+// longer makes a refresh picture enough to restart from.
 package dev.sebastiano.marionette.session.media
 
 import dev.sebastiano.marionette.ard.media.AccessUnit
@@ -567,7 +568,13 @@ class MediaStreamReceiver(
         // Acknowledged pictures are what the Mac can restart from without a keyframe. Its H.264
         // encoder never makes such a picture (its acknowledgements go astray inside the Mac), so
         // a lost H.264 picture always costs a keyframe.
-        leg.depacketizer.acceptsRefresh = leg.depacketizer.codec == MediaVideoCodec.HEVC
+        // Changed from upstream: a late acknowledgement, for a picture decoded before the decoder
+        // failed, must not make a refresh picture enough while a keyframe is required. Only a
+        // picture delivered after the restart is acknowledged once one is.
+        val depacketizer = leg.depacketizer
+        if (!depacketizer.isWaitingForRestart || depacketizer.acceptsRefresh) {
+            depacketizer.acceptsRefresh = depacketizer.codec == MediaVideoCodec.HEVC
+        }
         return runCatching { leg.outbound.protectRTCP(RTCPMessage.acknowledgement(leg.ssrc, timestamp)) }.getOrNull()
     }
 

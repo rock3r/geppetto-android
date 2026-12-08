@@ -40,110 +40,178 @@ class HevcRenderer(
 
     private class AccessUnit(val bytes: ByteArray, val rtpTimestamp: Long)
 
-    /** Where to draw. Pass `null` when the surface goes away; the decoder is rebuilt when one returns. */
-    fun setSurface(newSurface: Surface?) = synchronized(lock) {
-        if (newSurface === surface) return
-        surface = newSurface
-        release()
-        waitingForKeyframe = true
+    /** Set by [close], under [lock]: from then on nothing builds a decoder again. */
+    private var closed = false
+
+    /**
+     * Where to draw. Pass `null` when the surface goes away; the decoder is rebuilt when one returns.
+     * With `null` the old decoder has stopped drawing to the surface when this returns.
+     */
+    fun setSurface(newSurface: Surface?) {
+        val old = synchronized(lock) {
+            if (closed || newSurface === surface) return
+            surface = newSurface
+            waitingForKeyframe = true
+            detach()
+        }
+        dispose(old)
     }
 
     /** Called when the stream's picture size is known or changes. */
-    fun setSize(newWidth: Int, newHeight: Int) = synchronized(lock) {
-        if (newWidth == width && newHeight == height) return
-        width = newWidth
-        height = newHeight
-        release()
-        waitingForKeyframe = true
+    fun setSize(newWidth: Int, newHeight: Int) {
+        val old = synchronized(lock) {
+            if (closed || (newWidth == width && newHeight == height)) return
+            width = newWidth
+            height = newHeight
+            waitingForKeyframe = true
+            detach()
+        }
+        dispose(old)
     }
 
     /** Feeds one access unit. Returns false while waiting for a keyframe, so the caller can ask for one. */
-    fun feed(annexB: ByteArray, rtpTimestamp: Long, isKeyframe: Boolean): Boolean = synchronized(lock) {
-        if (waitingForKeyframe && !isKeyframe) return false
-        if (surface == null || width == 0) return false
-        if (codec == null && !start()) return false
-        waitingForKeyframe = false
-        pendingUnits.addLast(AccessUnit(annexB, rtpTimestamp))
-        // Keep the queue short: a backlog only adds latency. Dropping inter pictures would break the
-        // picture chain, so on a backlog wait for the next keyframe instead.
-        if (pendingUnits.size > MAX_QUEUED) {
-            pendingUnits.clear()
-            waitingForKeyframe = true
-            return false
+    fun feed(annexB: ByteArray, rtpTimestamp: Long, isKeyframe: Boolean): Boolean {
+        var failure: Exception? = null
+        var broken: MediaCodec? = null
+        val fed = synchronized(lock) {
+            if (closed) return false
+            if (waitingForKeyframe && !isKeyframe) return false
+            if (surface == null || width == 0) return false
+            if (codec == null) {
+                failure = start()
+                if (codec == null) return@synchronized false
+            }
+            waitingForKeyframe = false
+            pendingUnits.addLast(AccessUnit(annexB, rtpTimestamp))
+            // Keep the queue short: a backlog only adds latency. Dropping inter pictures would break the
+            // picture chain, so on a backlog wait for the next keyframe instead.
+            if (pendingUnits.size > MAX_QUEUED) {
+                pendingUnits.clear()
+                waitingForKeyframe = true
+                return@synchronized false
+            }
+            failure = drain()
+            if (failure != null) {
+                broken = detach()
+                false
+            } else {
+                true
+            }
         }
-        drain()
-        true
+        dispose(broken)
+        failure?.let(onFailure)
+        return fed
     }
 
-    /** Forgets the picture chain: the next picture fed must be a keyframe. */
-    fun resetChain() = synchronized(lock) {
-        pendingUnits.clear()
-        waitingForKeyframe = true
-        codec?.let { runCatching { it.flush(); it.start() } }
-        freeInputs.clear()
+    /**
+     * Forgets the picture chain and the decoder that held it: the next picture fed must be a
+     * keyframe, and builds a new decoder. The old one is released outside the lock, so that
+     * [setSurface] on the main thread never waits for a decoder that does not answer.
+     */
+    fun resetChain() {
+        val old = synchronized(lock) {
+            waitingForKeyframe = true
+            detach()
+        }
+        dispose(old)
     }
 
     fun close() {
-        synchronized(lock) { release() }
+        val old = synchronized(lock) {
+            closed = true
+            detach()
+        }
+        dispose(old)
         thread.quitSafely()
     }
 
-    private fun start(): Boolean {
-        val target = surface ?: return false
+    /** Builds the decoder, under [lock]. Returns the failure, if any; [codec] is set on success. */
+    private fun start(): Exception? {
+        val target = surface ?: return null
         val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_HEVC, width, height).apply {
             setInteger(MediaFormat.KEY_LOW_LATENCY, 1)
             setInteger(MediaFormat.KEY_PRIORITY, 0)
             // Keyframes of a Retina desktop can be several hundred kilobytes.
             setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, maxOf(width * height, 2 * 1024 * 1024))
         }
-        val name = decoderName(format) ?: run {
-            onFailure(IllegalStateException("This device has no HEVC decoder for ${width}x$height."))
-            return false
-        }
+        val name = decoderName(format)
+            ?: return IllegalStateException("This device has no HEVC decoder for ${width}x$height.")
+        var created: MediaCodec? = null
         return try {
-            val created = MediaCodec.createByCodecName(name)
+            created = MediaCodec.createByCodecName(name)
             created.setCallback(callback, handler)
             created.configure(format, target, null, 0)
             created.start()
             codec = created
-            true
+            null
         } catch (failure: Exception) {
-            onFailure(failure)
-            false
+            created?.let { runCatching { it.release() } }
+            failure
         }
     }
 
-    private fun release() {
-        codec?.let { runCatching { it.stop() }; runCatching { it.release() } }
+    /** Takes the decoder out of use, under [lock]. Its callbacks are ignored from here on. */
+    private fun detach(): MediaCodec? {
+        val old = codec
         codec = null
         freeInputs.clear()
         pendingUnits.clear()
+        return old
     }
 
-    private fun drain() {
-        val active = codec ?: return
-        while (freeInputs.isNotEmpty() && pendingUnits.isNotEmpty()) {
-            val index = freeInputs.removeFirst()
-            val unit = pendingUnits.removeFirst()
-            val buffer = active.getInputBuffer(index) ?: continue
-            if (unit.bytes.size > buffer.capacity()) {
-                // Cannot happen with KEY_MAX_INPUT_SIZE set; if it does, restart from a keyframe.
-                active.queueInputBuffer(index, 0, 0, 0, 0)
-                pendingUnits.clear()
-                waitingForKeyframe = true
-                return
+    /** Stops and releases a detached decoder, outside [lock]. */
+    private fun dispose(old: MediaCodec?) {
+        old ?: return
+        runCatching { old.stop() }
+        runCatching { old.release() }
+    }
+
+    /** [dispose], but not on the decoder's own callback thread, which must not wait for its own codec. */
+    private fun disposeElsewhere(old: MediaCodec?) {
+        old ?: return
+        Thread({ dispose(old) }, "hevc-decoder-release").start()
+    }
+
+    /**
+     * Moves queued pictures into free input buffers, under [lock]. Returns the failure of a decoder
+     * that went bad meanwhile (MediaCodec throws IllegalStateException, CodecException among them),
+     * after which the caller detaches it; the next keyframe builds a new one.
+     */
+    private fun drain(): Exception? {
+        val active = codec ?: return null
+        try {
+            while (freeInputs.isNotEmpty() && pendingUnits.isNotEmpty()) {
+                val index = freeInputs.removeFirst()
+                val unit = pendingUnits.removeFirst()
+                val buffer = active.getInputBuffer(index) ?: continue
+                if (unit.bytes.size > buffer.capacity()) {
+                    // Cannot happen with KEY_MAX_INPUT_SIZE set; if it does, restart from a keyframe.
+                    active.queueInputBuffer(index, 0, 0, 0, 0)
+                    pendingUnits.clear()
+                    waitingForKeyframe = true
+                    return null
+                }
+                buffer.clear()
+                buffer.put(unit.bytes)
+                active.queueInputBuffer(index, 0, unit.bytes.size, unit.rtpTimestamp, 0)
             }
-            buffer.clear()
-            buffer.put(unit.bytes)
-            active.queueInputBuffer(index, 0, unit.bytes.size, unit.rtpTimestamp, 0)
+            return null
+        } catch (failure: IllegalStateException) {
+            waitingForKeyframe = true
+            return failure
         }
     }
 
     private val callback = object : MediaCodec.Callback() {
-        override fun onInputBufferAvailable(codec: MediaCodec, index: Int) = synchronized(lock) {
-            if (codec !== this@HevcRenderer.codec) return
-            freeInputs.addLast(index)
-            drain()
+        override fun onInputBufferAvailable(codec: MediaCodec, index: Int) {
+            var broken: MediaCodec? = null
+            val failure = synchronized(lock) {
+                if (codec !== this@HevcRenderer.codec) return
+                freeInputs.addLast(index)
+                drain()?.also { broken = detach() }
+            }
+            disposeElsewhere(broken)
+            failure?.let(onFailure)
         }
 
         override fun onOutputBufferAvailable(codec: MediaCodec, index: Int, info: MediaCodec.BufferInfo) {
@@ -155,11 +223,12 @@ class HevcRenderer(
         }
 
         override fun onError(codec: MediaCodec, error: MediaCodec.CodecException) {
-            synchronized(lock) {
+            val broken = synchronized(lock) {
                 if (codec !== this@HevcRenderer.codec) return
-                release()
                 waitingForKeyframe = true
+                detach()
             }
+            disposeElsewhere(broken)
             onFailure(error)
         }
 

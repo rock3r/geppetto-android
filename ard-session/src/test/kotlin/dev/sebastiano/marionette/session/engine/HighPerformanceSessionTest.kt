@@ -94,7 +94,7 @@ class HighPerformanceSessionTest {
             diagnostics = { notes += it },
         ) { picture ->
             pictures += picture
-            if (acknowledges) sessionRef.get()?.acknowledge(picture.rtpTimestamp)
+            if (acknowledges) sessionRef.get()?.acknowledge(picture.ssrc, picture.rtpTimestamp)
         }
         private val sessionRef = AtomicReference(session)
 
@@ -168,7 +168,7 @@ class HighPerformanceSessionTest {
             pictures += picture
             // As a decoder would, once the picture decoded.
             acknowledged += picture.rtpTimestamp
-            reference.get()?.acknowledge(picture.rtpTimestamp)
+            reference.get()?.acknowledge(picture.ssrc, picture.rtpTimestamp)
         }
         reference.set(session)
         try {
@@ -375,6 +375,31 @@ class HighPerformanceSessionTest {
             listOf(Received.Key(0x61u, true), Received.Key(0x61u, false), Received.Key(0x62u, true), Received.Key(0x62u, false)),
             keys(harness.mac),
         )
+    }
+
+    /** Input from before the login waits for the hold after the login, not for the first, far-off one. */
+    @Test
+    fun inputFromBeforeTheLoginArrivesOnceTheMacTakesInput() {
+        val harness = Harness(timing = quick.copy(inputSettlingTime = 300.milliseconds))
+        harness.session.key(0x61, true)
+        harness.session.key(0x61, false)
+        harness.start()
+        until("the input from before the login") { runCatching { keys(harness.mac).size == 2 }.getOrDefault(false) }
+        assertEquals(listOf(Received.Key(0x61u, true), Received.Key(0x61u, false)), keys(harness.mac))
+    }
+
+    /** Once the session has ended, nothing the engine still has in hand brings it back. */
+    @Test
+    fun anEndedSessionStaysEnded() {
+        val harness = Harness().start()
+        harness.streaming()
+        harness.session.close()
+        val ended = harness.ended()
+        // Pictures and requests after the end change nothing.
+        harness.session.requestKeyframe()
+        harness.session.acknowledge(0u, 0u)
+        Thread.sleep(300)
+        assertEquals(ended, harness.session.state.value)
     }
 
     /** A Mac discards input from a display change until a while after its layout. */

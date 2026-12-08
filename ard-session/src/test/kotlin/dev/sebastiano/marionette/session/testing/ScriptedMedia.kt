@@ -46,11 +46,24 @@ class ScriptedMediaPath(
 ) : AutoCloseable {
     private val loopback = InetAddress.getLoopbackAddress()
 
+    /** The Mac's own sockets, bound first so that none of them can take a port the viewer is to bind. */
+    private val macChannels: List<NioDatagramChannel> = List(3) { NioDatagramChannel.open().bind(InetSocketAddress(loopback, 0)) }
+
+    /**
+     * Each named port stays bound here until the viewer opens its socket on it, so nothing else
+     * (another socket of this test run, or of the system) takes it in between.
+     */
+    private val reservations = java.util.concurrent.ConcurrentHashMap<Int, DatagramSocket>()
+
     /** The ports the Mac names: sound, then two picture ports. Free ports, all 1024 or above. */
-    val namedPorts: List<Int> = List(3) { freePort() }
+    val namedPorts: List<Int> = List(3) {
+        val socket = reservePort()
+        reservations[socket.localPort] = socket
+        socket.localPort
+    }
 
     /** The Mac's own socket for each port it names. */
-    private val macSockets: Map<Int, NioDatagramChannel> = namedPorts.associateWith { NioDatagramChannel.open().bind(InetSocketAddress(loopback, 0)) }
+    private val macSockets: Map<Int, NioDatagramChannel> = namedPorts.zip(macChannels).toMap()
 
     private fun macPort(named: Int): Int = (macSockets.getValue(named).localAddress as InetSocketAddress).port
 
@@ -61,6 +74,7 @@ class ScriptedMediaPath(
 
         override fun openDatagramChannel(options: DatagramOptions): DatagramChannel {
             val named = options.remotePort.toInt()
+            options.localPort?.let { reservations.remove(it.toInt())?.close() }
             val remote = if (named in macSockets) macPort(named) else named
             return UDPDatagramChannel.open(loopback, options.copy(remotePort = remote.toUShort()))
         }
@@ -228,6 +242,8 @@ class ScriptedMediaPath(
     override fun close() {
         stopMedia()
         for (socket in macSockets.values) runCatching { socket.close() }
+        for (socket in reservations.values) runCatching { socket.close() }
+        reservations.clear()
         val threads = synchronized(lock) { readers.toList() }
         for (thread in threads) thread.join(1000)
     }
@@ -249,10 +265,14 @@ class ScriptedMediaPath(
                 ((bytes[offset + 2].toInt() and 0xff) shl 8) or (bytes[offset + 3].toInt() and 0xff)).toUInt()
 
         /** A UDP port that was free a moment ago, 1024 or above. */
-        fun freePort(): Int {
+        fun freePort(): Int = reservePort().use { it.localPort }
+
+        /** A socket bound to a free UDP port, 1024 or above, on every address as the viewer binds it. */
+        fun reservePort(): DatagramSocket {
             while (true) {
-                val port = DatagramSocket(0, InetAddress.getLoopbackAddress()).use { it.localPort }
-                if (port >= 1024) return port
+                val socket = DatagramSocket(0)
+                if (socket.localPort >= 1024) return socket
+                socket.close()
             }
         }
     }

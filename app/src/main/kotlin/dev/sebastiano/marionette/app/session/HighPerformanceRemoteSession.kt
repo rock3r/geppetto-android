@@ -3,6 +3,7 @@ package dev.sebastiano.marionette.app.session
 
 import android.util.Log
 import android.view.Surface
+import dev.sebastiano.marionette.app.BuildConfig
 import dev.sebastiano.marionette.app.video.HevcRenderer
 import dev.sebastiano.marionette.session.engine.DecodeStallDetector
 import dev.sebastiano.marionette.session.engine.HighPerformanceSession
@@ -22,9 +23,13 @@ import kotlinx.coroutines.launch
  * stream, and [HevcRenderer] decodes it to the session screen's surface.
  *
  * The engine runs on [Dispatchers.IO]; pictures arrive on the picture leg's own thread and go
- * straight to the renderer. A picture that reaches the surface is acknowledged to the Mac, which
- * may then predict refresh pictures from it. A keyframe is asked for whenever the decoder cannot go
- * on: before its first keyframe, after it failed, and when it stalled.
+ * straight to the renderer. A picture that reaches the surface is acknowledged to the Mac, with the
+ * SSRC of the stream it came in, and the Mac may then predict refresh pictures from it. A keyframe
+ * is asked for whenever the decoder cannot go on: before its first keyframe, after it failed, and
+ * when it stalled. The engine sends both off the caller's thread, so the main thread may ask.
+ *
+ * The engine's diagnostics name the person at the Mac and carry the Mac's notices, so they reach
+ * the log only in debug builds.
  */
 class HighPerformanceRemoteSession(request: ConnectionRequest) : RemoteSession {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -35,17 +40,25 @@ class HighPerformanceRemoteSession(request: ConnectionRequest) : RemoteSession {
     private var surface: Surface? = null
     private val stall = DecodeStallDetector()
 
+    /** The SSRC each picture in the decoder came with, by RTP timestamp. Under [lock]. */
+    private val inFlight = LinkedHashMap<Long, UInt>()
+    private var pictureSize = 0 to 0
+
     @Volatile
     private var isClosed = false
 
     private val renderer = HevcRenderer(
         onDecoded = { rtpTimestamp ->
-            synchronized(lock) { stall.noteDelivered() }
-            engine.acknowledge(rtpTimestamp.toUInt())
+            val ssrc = synchronized(lock) {
+                stall.noteDelivered()
+                inFlight.remove(rtpTimestamp)
+            }
+            if (ssrc != null) engine.acknowledge(ssrc, rtpTimestamp.toUInt())
         },
         onFailure = { error ->
             Log.w(TAG, "decoder failed; asking for a keyframe", error)
-            synchronized(lock) { stall.noteDelivered() }
+            // The renderer let go of the failed decoder, and the pictures in it.
+            forgetInFlight()
             engine.requestKeyframe()
         },
     )
@@ -64,7 +77,7 @@ class HighPerformanceRemoteSession(request: ConnectionRequest) : RemoteSession {
             viewerName = "Marionette for Android",
         ),
         dispatcher = Dispatchers.IO,
-        diagnostics = { Log.d(TAG, it) },
+        diagnostics = if (BuildConfig.DEBUG) { text -> Log.d(TAG, text) } else null,
     ) { picture -> show(picture) }
 
     init {
@@ -90,15 +103,30 @@ class HighPerformanceRemoteSession(request: ConnectionRequest) : RemoteSession {
         // Nothing is decoded, or acknowledged, while there is nowhere to show it. A keyframe is
         // asked for when the surface comes back.
         if (!hasSurface) return
+        val size = picture.width to picture.height
+        val resized = synchronized(lock) {
+            val changed = size != pictureSize
+            pictureSize = size
+            changed
+        }
+        // A new size rebuilds the decoder, and the pictures in the old one are gone.
+        if (resized) forgetInFlight()
         renderer.setSize(picture.width, picture.height)
-        val fed = renderer.feed(picture.annexB, picture.rtpTimestamp.toLong(), picture.isKeyframe)
+        val timestamp = picture.rtpTimestamp.toLong()
+        synchronized(lock) {
+            inFlight[timestamp] = picture.ssrc
+            // A decoder never holds many pictures; whatever stays this long never came out.
+            while (inFlight.size > MAX_IN_FLIGHT) inFlight.remove(inFlight.keys.first())
+        }
+        val fed = renderer.feed(picture.annexB, timestamp, picture.isKeyframe)
         if (!fed) {
+            synchronized(lock) { inFlight.remove(timestamp) }
             engine.requestKeyframe()
             return
         }
         val stalled = synchronized(lock) {
             stall.noteSubmitted()
-            stall.isStalled(TimeSource.Monotonic.markNow())
+            stall.isStalled(TimeSource.Monotonic.markNow()).also { if (it) inFlight.clear() }
         }
         if (stalled) {
             Log.w(TAG, "the decoder took pictures for a second and gave nothing back; restarting it")
@@ -110,6 +138,7 @@ class HighPerformanceRemoteSession(request: ConnectionRequest) : RemoteSession {
     override fun setSurface(surface: Surface?) {
         synchronized(lock) { this.surface = surface }
         renderer.setSurface(surface)
+        forgetInFlight()
         if (surface != null) engine.requestKeyframe()
     }
 
@@ -142,6 +171,12 @@ class HighPerformanceRemoteSession(request: ConnectionRequest) : RemoteSession {
         }
     }
 
+    /** The decoder was rebuilt: nothing in the old one will come out. */
+    private fun forgetInFlight() = synchronized(lock) {
+        inFlight.clear()
+        stall.forgetPending()
+    }
+
     private fun PointerButton.toEngine(): HighPerformanceSession.PointerButton =
         when (this) {
             PointerButton.Primary -> HighPerformanceSession.PointerButton.Primary
@@ -151,5 +186,6 @@ class HighPerformanceRemoteSession(request: ConnectionRequest) : RemoteSession {
 
     private companion object {
         const val TAG = "HighPerformance"
+        const val MAX_IN_FLIGHT = 64
     }
 }

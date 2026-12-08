@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Ported from Marionette Packages/RemoteDesktopDecode/Tests/RemoteDesktopDecodeTests/VideoDecoderTests.swift (upstream 854290c).
 // Changed: translated from Swift to Kotlin. Only DecodeStallDetectorTests; the decoder tests need
-// VideoToolbox. Times come from a TestTimeSource.
+// VideoToolbox. Times come from a TestTimeSource. aDecoderHoldingOnePictureIsNoStall is new.
 package dev.sebastiano.marionette.session.engine
 
 import kotlin.test.Test
@@ -48,5 +48,31 @@ class DecodeStallDetectorTest {
         still.noteDelivered()
         assertFalse(still.isStalled(start))
         assertFalse(still.isStalled(start + 10.seconds))
+    }
+
+    /**
+     * Some decoders give a picture back only when the next goes in. On a nearly still screen,
+     * pictures seconds apart then always have one in the decoder, which is no stall.
+     */
+    @Test
+    fun aDecoderHoldingOnePictureIsNoStall() {
+        val detector = DecodeStallDetector(threshold = 1.seconds, cooldown = 2.seconds)
+        for (step in 0 until 10) {
+            // The picture before this one comes out only after this one went in and was checked.
+            detector.noteSubmitted()
+            assertFalse(detector.isStalled(start + (1500 * step).milliseconds), "step $step")
+            if (step > 0) detector.noteDelivered()
+        }
+    }
+
+    @Test
+    fun picturesThrownAwayWithTheDecoderAreNotWaitedFor() {
+        val detector = DecodeStallDetector(threshold = 1.seconds, cooldown = 2.seconds)
+        repeat(5) { detector.noteSubmitted() }
+        assertFalse(detector.isStalled(start))
+        detector.forgetPending()
+        detector.noteSubmitted()
+        assertFalse(detector.isStalled(start + 100.milliseconds))
+        assertFalse(detector.isStalled(start + 1500.milliseconds))
     }
 }

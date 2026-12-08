@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Ported from Marionette Packages/RemoteDesktopDecode/Sources/RemoteDesktopDecode/DecodeStallDetector.swift (upstream 854290c).
 // Changed: translated from Swift to Kotlin. Times are kotlin.time marks passed in by the caller.
+// A stall also needs [minimumPending] pictures without a result, and [forgetPending] is new.
 //
 // Adapted from rootshell-vnc's DecodeOutputStallDetector (MIT, © 2026 Rootshell LLC, Kit Knox).
 package dev.sebastiano.marionette.session.engine
@@ -22,6 +23,12 @@ class DecodeStallDetector(
     val threshold: Duration = 1.seconds,
     /** How long after one recovery before another may be called for. */
     val cooldown: Duration = 2.seconds,
+    /**
+     * How many pictures must be in the decoder with no result before it can be a stall. Some
+     * decoders hold one picture until the next one comes; on a nearly still screen that picture
+     * waits for seconds, and is no stall.
+     */
+    val minimumPending: Int = 3,
 ) {
     private var submittedCount = 0
     private var deliveredCount = 0
@@ -36,7 +43,15 @@ class DecodeStallDetector(
 
     /** The decoder gave a result for a picture: an image, or a failure, either way a sign of life. */
     fun noteDelivered() {
-        deliveredCount += 1
+        // A late result for a picture already forgotten counts for nothing.
+        if (deliveredCount < submittedCount) deliveredCount += 1
+    }
+
+    /** The pictures in the decoder were thrown away with it: none of them can give a result now. */
+    fun forgetPending() {
+        deliveredCount = submittedCount
+        lastDelivered = deliveredCount
+        stalledSince = null
     }
 
     /**
@@ -60,8 +75,10 @@ class DecodeStallDetector(
         }
         val recovered = lastRecovery
         if (now - since < threshold || (recovered != null && now - recovered < cooldown)) return false
+        if (submittedCount - deliveredCount < minimumPending) return false
         lastRecovery = now
-        stalledSince = null
+        // The recovery throws the decoder's pictures away.
+        forgetPending()
         return true
     }
 }
