@@ -197,7 +197,15 @@ class UDPDatagramChannel private constructor(
             }
             val arrival = timeSource.markNow()
             errorsInARow = 0
-            if (count > 0) onReceive(Datagram(bytes.copyOf(count), arrival))
+            if (count <= 0) continue
+            try {
+                onReceive(Datagram(bytes.copyOf(count), arrival))
+            } catch (error: Exception) {
+                // A failure in what handles the datagram must end the channel visibly, not stop the
+                // thread and leave the session waiting for pictures that never come.
+                failure = TransportException.Other("recv: the receiver failed (${error.javaClass.simpleName}: ${error.message})")
+                break
+            }
         }
         shutDown(failure)
         val reason = synchronized(lock) { closeReason }

@@ -41,7 +41,7 @@ internal class ARDOutbound(
      */
     private val stallTimeout: Duration = 30.seconds,
     dispatcher: CoroutineDispatcher = Dispatchers.IO,
-    onFailure: (ARDException) -> Unit,
+    private val onFailure: (ARDException) -> Unit,
 ) {
     private class RoomWaiter(val id: Long, val limit: Int, val deferred: CompletableDeferred<Unit>)
 
@@ -159,7 +159,7 @@ internal class ARDOutbound(
 
     /** Queues one complete message. */
     fun send(message: ByteArray) {
-        synchronized(lock) {
+        val failed = synchronized(lock) {
             if (failure != null || !isOpen) return
             // Waiting starts now if nothing was queued: an idle connection has made no progress to wait on.
             if (queued == 0) lastProgress = TimeSource.Monotonic.markNow()
@@ -169,14 +169,24 @@ internal class ARDOutbound(
                     val sealed = sealer.seal(message)
                     queued += sealed.size
                     queue.trySend(sealed)
+                    null
                 } catch (error: Exception) {
-                    failure = ARDException.from(error)
+                    // A message that cannot be sealed cannot be skipped either: the records after it
+                    // would be out of sequence. The connection is over, as for a failed write.
+                    ARDException.from(error).also {
+                        failure = it
+                        isOpen = false
+                        queue.close()
+                    }
                 }
             } else {
                 queued += message.size
                 queue.trySend(message)
+                null
             }
-        }
+        } ?: return
+        onFailure(failed)
+        releaseWaiters()
     }
 
     /** From now on every message is sealed in records under [keys]. */

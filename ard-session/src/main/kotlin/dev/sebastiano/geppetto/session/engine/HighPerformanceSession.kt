@@ -62,6 +62,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.TimeoutCancellationException
@@ -71,6 +72,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 
 /**
@@ -265,9 +267,11 @@ class HighPerformanceSession(
     }
 
     private suspend fun run() {
+        // A stream opened just as the session was cancelled or timed out would otherwise stay open.
+        var opened: Connected? = null
         try {
             val connected = try {
-                withTimeout(options.timing.handshakeTimeout) { connector.connect(endpoint) }
+                withTimeout(options.timing.handshakeTimeout) { connector.connect(endpoint).also { opened = it } }
             } catch (error: TimeoutCancellationException) {
                 finish(State.Ended("The Mac at $endpoint did not answer.", canRetry = true))
                 return
@@ -343,6 +347,10 @@ class HighPerformanceSession(
             throw error
         } catch (error: Throwable) {
             finish(ended(ARDException.from(error)))
+        } finally {
+            // Once there is a connection, finish() closes it; before that, this is the only owner.
+            val stream = opened?.stream
+            if (stream != null && connection == null) withContext(NonCancellable) { runCatching { stream.close() } }
         }
     }
 
