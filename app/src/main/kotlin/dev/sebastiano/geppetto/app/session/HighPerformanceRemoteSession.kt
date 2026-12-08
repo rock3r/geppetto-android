@@ -121,6 +121,7 @@ class HighPerformanceRemoteSession(request: ConnectionRequest) : RemoteSession {
         val fed = renderer.feed(picture.annexB, timestamp, picture.isKeyframe)
         if (!fed) {
             synchronized(lock) { inFlight.remove(timestamp) }
+            if (BuildConfig.DEBUG) Log.d(TAG, "keyframe wanted: the decoder is waiting for one (picture ${picture.width} × ${picture.height}, keyframe=${picture.isKeyframe})")
             engine.requestKeyframe()
             return
         }
@@ -139,7 +140,10 @@ class HighPerformanceRemoteSession(request: ConnectionRequest) : RemoteSession {
         synchronized(lock) { this.surface = surface }
         renderer.setSurface(surface)
         forgetInFlight()
-        if (surface != null) engine.requestKeyframe()
+        if (surface != null) {
+            if (BuildConfig.DEBUG) Log.d(TAG, "keyframe wanted: a new surface")
+            engine.requestKeyframe()
+        }
     }
 
     override fun logInAsSelf() = engine.chooseOwnSession()

@@ -6,6 +6,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -29,6 +30,8 @@ import dev.sebastiano.geppetto.app.ui.maclist.MacListViewModel
 import dev.sebastiano.geppetto.app.ui.maclist.SignInSheet
 import dev.sebastiano.geppetto.app.ui.maclist.rememberDraftHolder
 import dev.sebastiano.geppetto.app.ui.session.DisplayRequest
+import dev.sebastiano.geppetto.app.video.HevcRenderer
+import dev.sebastiano.geppetto.app.ui.session.displayRequestFor
 import dev.sebastiano.geppetto.app.ui.session.SessionScreen
 import dev.sebastiano.geppetto.app.ui.session.SessionViewModel
 import dev.sebastiano.geppetto.app.ui.theme.GeppettoTheme
@@ -110,6 +113,8 @@ private fun App() {
                 val mac = graph.macStore.find(key.macId) ?: return@entry
                 val display = rememberDisplayRequest()
                 val model = viewModel { SessionViewModel(graph, mac, display) }
+                // A rotation or resize keeps the session and asks the Mac for a display of the new shape.
+                LaunchedEffect(display) { model.displayChanged(display) }
                 val session by model.session.collectAsStateWithLifecycle()
                 val state by session.state.collectAsStateWithLifecycle()
                 SessionScreen(
@@ -129,15 +134,11 @@ private fun App() {
     )
 }
 
-/**
- * The size to ask the Mac for: this window in density-independent pixels, as points, at 2x. A Mac
- * draws Retina pictures at 2x; a phone at 3x scales them up a little.
- */
+/** The display to ask the Mac for, from this window's size; see [displayRequestFor]. */
 @Composable
 private fun rememberDisplayRequest(): DisplayRequest {
     val configuration = LocalConfiguration.current
-    val density = LocalDensity.current
-    return remember(configuration.screenWidthDp, configuration.screenHeightDp, density.density) {
-        DisplayRequest(configuration.screenWidthDp, configuration.screenHeightDp, scale = 2)
+    return remember(configuration.screenWidthDp, configuration.screenHeightDp) {
+        displayRequestFor(configuration.screenWidthDp, configuration.screenHeightDp, HevcRenderer::supportsSize)
     }
 }

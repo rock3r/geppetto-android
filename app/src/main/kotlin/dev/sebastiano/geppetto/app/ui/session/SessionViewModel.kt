@@ -19,7 +19,7 @@ import kotlinx.coroutines.flow.asStateFlow
 class SessionViewModel(
     private val graph: AppGraph,
     val mac: SavedMac,
-    private val display: DisplayRequest,
+    private var display: DisplayRequest,
 ) : ViewModel() {
     private val _session = MutableStateFlow(open())
     val session: StateFlow<RemoteSession> = _session.asStateFlow()
@@ -30,6 +30,13 @@ class SessionViewModel(
         return graph.sessionFactory.open(
             ConnectionRequest(mac.host, mac.port, mac.username, password, display.widthPoints, display.heightPoints, display.scale),
         )
+    }
+
+    /** The window changed shape (a rotation, a fold, a resize): ask the Mac for a matching display. */
+    fun displayChanged(request: DisplayRequest) {
+        if (request == display) return
+        display = request
+        _session.value.requestDisplaySize(request.widthPoints, request.heightPoints, request.scale)
     }
 
     fun retry() {

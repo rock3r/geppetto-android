@@ -15,12 +15,20 @@ import dev.sebastiano.geppetto.app.session.RemoteSession
  * - press and hold, then lift: secondary click;
  * - press and hold, then move: drag with the primary button down;
  * - move a finger: move the pointer (no button);
- * - two fingers: scroll.
+ * - two fingers moving together: scroll;
+ * - two fingers pinching: zoom the picture and move it with the fingers ([onView]).
+ *
+ * A two-finger gesture is a scroll or a pinch for its whole length, decided by which comes first:
+ * the fingers moving apart or together, or the fingers moving as one.
  *
  * The Mac's own pointer follows the finger, so there is no local cursor to draw. A trackpad mode,
  * like upstream's, comes later. Nothing here waits for an animation; every event goes out at once.
  */
-suspend fun PointerInputScope.touchInput(session: RemoteSession, toMac: (Float, Float) -> Pair<Int, Int>) {
+suspend fun PointerInputScope.touchInput(
+    session: RemoteSession,
+    onView: (centroid: Offset, pan: Offset, zoom: Float) -> Unit,
+    toMac: (Float, Float) -> Pair<Int, Int>,
+) {
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false)
         val start = down.position
@@ -30,26 +38,44 @@ suspend fun PointerInputScope.touchInput(session: RemoteSession, toMac: (Float, 
         var moved = false
         var dragging = false
         var scrolling = false
+        var viewing = false
+        var twoFingers = false
         var lastCentroid = Offset.Zero
+        var lastSpan = 0f
+        var startCentroid = Offset.Zero
+        var startSpan = 0f
         while (true) {
             val event = awaitPointerEvent()
             val pressed = event.changes.filter { it.pressed }
             if (pressed.isEmpty()) break
             if (pressed.size >= 2) {
                 val centroid = pressed.fold(Offset.Zero) { sum, change -> sum + change.position } / pressed.size.toFloat()
-                if (!scrolling) {
-                    scrolling = true
+                val span = pressed.map { (it.position - centroid).getDistance() }.average().toFloat()
+                if (!twoFingers) {
+                    twoFingers = true
+                    startCentroid = centroid
+                    startSpan = span
                     if (dragging) session.releasePointer(PointerButton.Primary, x, y)
                     dragging = false
-                } else {
+                } else if (!scrolling && !viewing) {
+                    val slop = viewConfiguration.touchSlop
+                    when {
+                        kotlin.math.abs(span - startSpan) > slop -> viewing = true
+                        (centroid - startCentroid).getDistance() > slop -> scrolling = true
+                    }
+                } else if (scrolling) {
                     val delta = centroid - lastCentroid
                     session.scroll(delta.x / density, delta.y / density)
+                } else {
+                    val factor = if (lastSpan > 0f && span > 0f) span / lastSpan else 1f
+                    onView(centroid, centroid - lastCentroid, factor)
                 }
                 lastCentroid = centroid
+                lastSpan = span
                 event.changes.forEach { it.consume() }
                 continue
             }
-            if (scrolling) continue
+            if (twoFingers) continue
             val change = pressed.first()
             if (!moved && (change.position - start).getDistance() > viewConfiguration.touchSlop) {
                 moved = true
@@ -67,7 +93,7 @@ suspend fun PointerInputScope.touchInput(session: RemoteSession, toMac: (Float, 
             change.consume()
         }
         when {
-            scrolling -> Unit
+            twoFingers -> Unit
             dragging -> session.releasePointer(PointerButton.Primary, x, y)
             !moved -> {
                 val held = currentEvent.changes.firstOrNull()?.uptimeMillis?.minus(startTime) ?: 0

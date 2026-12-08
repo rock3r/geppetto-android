@@ -268,8 +268,14 @@ class ClientMessageTest {
         val speck = VirtualDisplayMode.fitting(10, 10, scale = 1)
         assertEquals(listOf(200u, 200u), listOf(speck.pixelWidth, speck.pixelHeight))
         // Over the pixel limit a Mac does not answer at all, so the limit holds at either scale.
+        // The limits apply to the long and short sides (a change in this port), so a portrait
+        // display may be 3840 pixels high and a portrait phone gets 2x.
         val tall = VirtualDisplayMode.fitting(1206, 2622, scale = 1)
-        assertEquals(listOf(1206u, 2160u), listOf(tall.pixelWidth, tall.pixelHeight))
+        assertEquals(listOf(1206u, 2622u), listOf(tall.pixelWidth, tall.pixelHeight))
+        val phone = VirtualDisplayMode.fitting(720, 1560, scale = 2)
+        assertEquals(listOf(720, 1560, 1440, 3120), phone.all())
+        val towering = VirtualDisplayMode.fitting(1500, 2500, scale = 2)
+        assertEquals(listOf(2160u, 3840u), listOf(towering.pixelWidth, towering.pixelHeight))
         val large = VirtualDisplayMode.fitting(2560, 1600, scale = 2)
         assertEquals(listOf(3840u, 2160u, 1920u, 1080u), listOf(large.pixelWidth, large.pixelHeight, large.pointWidth, large.pointHeight))
         val fractional = VirtualDisplayMode.fitting(1000, 700, scale = 3)

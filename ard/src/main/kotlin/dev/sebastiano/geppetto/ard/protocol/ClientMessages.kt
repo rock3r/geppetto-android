@@ -3,6 +3,8 @@
 // Ported from Marionette Packages/AppleScreenSharing/Sources/ARDProtocol/ClientMessages.swift (upstream 854290c).
 // Changed: translated from Swift to Kotlin. Every message is ported; the ones whose bodies come from
 // files this port leaves out (curtain, encrypted input, drag, file transfer) keep only their type byte here.
+// Changed: VirtualDisplayMode.fitting applies its 2x minimum and its pixel maximum to the long and
+// short sides, not to width and height, so that a portrait display (a phone) gets the same limits.
 package dev.sebastiano.geppetto.ard.protocol
 
 import dev.sebastiano.geppetto.ard.wire.WireWriter
@@ -593,6 +595,8 @@ data class VirtualDisplayMode(
          * - at 2x roughly 800 × 600 points or more, and a smaller request is answered with some other
          *   mode, so one is served here at 1x with the same pixels instead;
          * - never more than 3840 × 2160 pixels, because a larger request gets no answer at all;
+         * - this port applies both limits to the long and short sides, in either orientation (a Mac
+         *   agreed to 700 × 1000 at 2x; a portrait request is otherwise squeezed to 2160 pixels high);
          * - an even number of pixels on each side.
          *
          * The point size is re-derived after clamping so pixels and points keep one ratio.
@@ -601,7 +605,12 @@ data class VirtualDisplayMode(
             var displayScale = if (scale >= 2) 2L else 1L
             var wantedWidth = maxOf(pointWidth, 1).toLong()
             var wantedHeight = maxOf(pointHeight, 1).toLong()
-            if (displayScale == 2L && (wantedWidth < minimumPointWidth.toLong() || wantedHeight < minimumPointHeight.toLong())) {
+            val portrait = wantedHeight > wantedWidth
+            val minimumWidth = if (portrait) minimumPointHeight else minimumPointWidth
+            val minimumHeight = if (portrait) minimumPointWidth else minimumPointHeight
+            val maximumWidth = if (portrait) maximumPixelHeight else maximumPixelWidth
+            val maximumHeight = if (portrait) maximumPixelWidth else maximumPixelHeight
+            if (displayScale == 2L && (wantedWidth < minimumWidth.toLong() || wantedHeight < minimumHeight.toLong())) {
                 displayScale = 1
                 wantedWidth *= 2
                 wantedHeight *= 2
@@ -612,8 +621,8 @@ data class VirtualDisplayMode(
                 val pixels = minOf(wanted * displayScale, maximum.toLong()) and 1L.inv()
                 return pixels.toUInt() to (pixels / displayScale).toUInt()
             }
-            val width = axis(wantedWidth, if (displayScale == 2L) minimumPointWidth else minimumPointSideAt1x, maximumPixelWidth)
-            val height = axis(wantedHeight, if (displayScale == 2L) minimumPointHeight else minimumPointSideAt1x, maximumPixelHeight)
+            val width = axis(wantedWidth, if (displayScale == 2L) minimumWidth else minimumPointSideAt1x, maximumWidth)
+            val height = axis(wantedHeight, if (displayScale == 2L) minimumHeight else minimumPointSideAt1x, maximumHeight)
             return VirtualDisplayMode(
                 pixelWidth = width.first, pixelHeight = height.first,
                 pointWidth = width.second, pointHeight = height.second,

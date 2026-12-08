@@ -247,6 +247,19 @@ class HevcRenderer(
             return (decoders.firstOrNull { it.isHardwareAccelerated } ?: decoders.firstOrNull())?.name
         }
 
+        /**
+         * Whether a hardware HEVC decoder here can show pictures of [width] × [height] pixels. Either
+         * way round counts: phone decoders list a landscape limit and also take it in portrait.
+         */
+        fun supportsSize(width: Int, height: Int): Boolean = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.any { info ->
+            !info.isEncoder && info.isHardwareAccelerated &&
+                info.supportedTypes.any { it.equals(MediaFormat.MIMETYPE_VIDEO_HEVC, ignoreCase = true) } &&
+                runCatching {
+                    val video = info.getCapabilitiesForType(MediaFormat.MIMETYPE_VIDEO_HEVC).videoCapabilities ?: return@runCatching false
+                    video.isSizeSupported(width, height) || video.isSizeSupported(height, width)
+                }.getOrDefault(false)
+        }
+
         /** Whether any decoder here can show 4:4:4. None on the Pixel 7 Pro, as measured on 2026-12-07. */
         fun supportsHevc444(): Boolean = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.any { info ->
             !info.isEncoder && info.isHardwareAccelerated &&

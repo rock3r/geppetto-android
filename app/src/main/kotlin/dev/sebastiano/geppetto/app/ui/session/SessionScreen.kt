@@ -6,10 +6,8 @@ import android.view.SurfaceView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -32,6 +30,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import kotlin.math.roundToInt
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.focusable
@@ -40,7 +45,6 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
@@ -64,6 +68,7 @@ fun SessionScreen(
 ) {
     ImmersiveWhileStreaming(state is SessionState.Streaming)
     val keyboardFocus = remember { FocusRequester() }
+    val viewport = remember { Viewport() }
     Box(
         Modifier
             .fillMaxSize()
@@ -74,10 +79,10 @@ fun SessionScreen(
     ) {
         val streaming = state as? SessionState.Streaming
         if (streaming != null) {
-            RemoteSurface(session, streaming, Modifier.align(Alignment.Center))
+            RemoteSurface(session, streaming, viewport, Modifier.align(Alignment.Center))
         } else {
             // Keep a surface ready while connecting, so the first picture has somewhere to go.
-            RemoteSurface(session, null, Modifier.align(Alignment.Center))
+            RemoteSurface(session, null, viewport, Modifier.align(Alignment.Center))
         }
         when (state) {
             SessionState.Connecting -> ProgressCard(macName, "Connecting…", Modifier.align(Alignment.Center), onLeave)
@@ -91,7 +96,7 @@ fun SessionScreen(
                 dismissButton = { TextButton(onClick = onLeave) { Text("Cancel") } },
             )
             is SessionState.Ended -> EndedCard(macName, state, Modifier.align(Alignment.Center), onLeave, onRetry, onSignInAgain)
-            is SessionState.Streaming -> SessionControls(onLeave, Modifier.align(Alignment.TopEnd).safeDrawingPadding())
+            is SessionState.Streaming -> SessionControls(onLeave, viewport, Modifier.align(Alignment.TopEnd).safeDrawingPadding())
         }
     }
     DisposableEffect(Unit) {
@@ -101,11 +106,31 @@ fun SessionScreen(
 }
 
 @Composable
-private fun RemoteSurface(session: RemoteSession, streaming: SessionState.Streaming?, modifier: Modifier) {
-    var viewSize by remember { mutableStateOf(IntSize.Zero) }
-    val ratio = streaming?.let { it.width.toFloat() / it.height } ?: (16f / 10f)
-    BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        val surfaceModifier = if (maxWidth / maxHeight > ratio) Modifier.aspectRatio(ratio, matchHeightConstraintsFirst = true) else Modifier.aspectRatio(ratio)
+private fun RemoteSurface(session: RemoteSession, streaming: SessionState.Streaming?, viewport: Viewport, modifier: Modifier) {
+    val streamWidth = streaming?.width ?: 0
+    val streamHeight = streaming?.height ?: 0
+    // A new picture size (after a rotation) starts zoomed out.
+    LaunchedEffect(streamWidth, streamHeight) {
+        if (streamWidth > 0 && streamHeight > 0) viewport.content = Size(streamWidth.toFloat(), streamHeight.toFloat())
+        viewport.fit()
+    }
+    Box(
+        modifier
+            .fillMaxSize()
+            .clipToBounds()
+            .onSizeChanged { viewport.container = Size(it.width.toFloat(), it.height.toFloat()) }
+            .pointerInput(session, streaming) {
+                if (streaming != null) {
+                    touchInput(session, onView = viewport::transform) { x, y ->
+                        val point = viewport.toContent(Offset(x, y))
+                        Pair(
+                            point.x.toInt().coerceIn(0, streaming.width - 1),
+                            point.y.toInt().coerceIn(0, streaming.height - 1),
+                        )
+                    }
+                }
+            },
+    ) {
         AndroidView(
             factory = { context ->
                 SurfaceView(context).apply {
@@ -116,21 +141,17 @@ private fun RemoteSurface(session: RemoteSession, streaming: SessionState.Stream
                     })
                 }
             },
-            modifier = modifier
-                .then(surfaceModifier)
-                .onSizeChanged { viewSize = it }
-                .pointerInput(session, streaming) {
-                    if (streaming != null) {
-                        touchInput(session) { x, y ->
-                            val width = viewSize.width.coerceAtLeast(1)
-                            val height = viewSize.height.coerceAtLeast(1)
-                            Pair(
-                                (x / width * streaming.width).toInt().coerceIn(0, streaming.width - 1),
-                                (y / height * streaming.height).toInt().coerceIn(0, streaming.height - 1),
-                            )
-                        }
-                    }
-                },
+            // The buffer keeps the picture's own size; the display hardware scales it to the view.
+            update = { view -> if (streamWidth > 0 && streamHeight > 0) view.holder.setFixedSize(streamWidth, streamHeight) },
+            modifier = Modifier.layout { measurable, constraints ->
+                val shown = viewport.bounds
+                val width = shown.width.roundToInt().coerceAtLeast(1)
+                val height = shown.height.roundToInt().coerceAtLeast(1)
+                val placeable = measurable.measure(Constraints.fixed(width, height))
+                layout(constraints.maxWidth, constraints.maxHeight) {
+                    placeable.place(shown.left.roundToInt(), shown.top.roundToInt())
+                }
+            },
         )
     }
 }
@@ -173,8 +194,9 @@ private fun EndedCard(
 }
 
 @Composable
-private fun SessionControls(onLeave: () -> Unit, modifier: Modifier) {
+private fun SessionControls(onLeave: () -> Unit, viewport: Viewport, modifier: Modifier) {
     Row(modifier.padding(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (viewport.isZoomed) FilledTonalButton(onClick = viewport::fit) { Text("Fit") }
         FilledTonalButton(onClick = onLeave) { Text("Disconnect") }
     }
 }
