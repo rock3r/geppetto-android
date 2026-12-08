@@ -6,15 +6,16 @@ import android.content.Context
 import dev.sebastiano.marionette.app.data.CredentialVault
 import dev.sebastiano.marionette.app.data.MacDiscovery
 import dev.sebastiano.marionette.app.data.MacStore
+import dev.sebastiano.marionette.app.session.HighPerformanceRemoteSession
 import dev.sebastiano.marionette.app.session.RemoteSessionFactory
-import dev.sebastiano.marionette.app.session.UnavailableSession
 
 /** The app's long-lived objects. Small enough that a DI framework would cost more than it saves. */
 class AppGraph(context: Context) {
     val macStore = MacStore(context)
     val vault = CredentialVault(context)
     val discovery = MacDiscovery(context)
-    var sessionFactory: RemoteSessionFactory = RemoteSessionFactory { UnavailableSession() }
+    /** Opens real sessions. Previews and tests put a factory of `UnavailableSession`s here. */
+    var sessionFactory: RemoteSessionFactory = RemoteSessionFactory { HighPerformanceRemoteSession(it) }
 
     /**
      * A password the user just typed but did not ask to remember. It is handed to the session screen

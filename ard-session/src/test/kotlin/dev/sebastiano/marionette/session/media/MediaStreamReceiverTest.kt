@@ -588,6 +588,34 @@ class MediaStreamReceiverTest {
     }
 
     /**
+     * An acknowledgement can come late, from a decoder thread, for a picture decoded before the
+     * decoder failed. It must not let a refresh picture through while a keyframe is required: the
+     * refresh builds on pictures the failed decoder no longer holds.
+     */
+    @Test fun aLateAcknowledgementDoesNotLetARefreshThroughWhileAKeyframeIsRequired() = withMac(FakeMac(decodes = false)) { mac ->
+        mac.send(mac.picture(keyframe = true))
+        val first = mac.currentTimestamp
+        mac.settle()
+        mac.receiver.acknowledge(0, FakeMac.MEDIA_SSRC, first)
+        mac.requests()
+        val before = mac.events.size
+
+        mac.receiver.requestKeyframe(0)
+        assertTrue(mac.nextRequests("the keyframe request").all { it == "keyframe request" })
+        // The decoder thread acknowledges the keyframe only now.
+        mac.receiver.acknowledge(0, FakeMac.MEDIA_SSRC, first)
+        mac.send(mac.picture(refresh = true))
+        mac.settle()
+        assertEquals(before, mac.events.size, "a refresh picture was delivered to a decoder that needs a keyframe")
+        Thread.sleep(350)
+        assertTrue(mac.requests().filterNot { it.startsWith("ack") }.all { it == "keyframe request" })
+
+        mac.send(mac.picture(keyframe = true))
+        mac.settle()
+        assertEquals("keyframe ${mac.currentTimestamp}", mac.events.last())
+    }
+
+    /**
      * A Mac discards a request made within a second of its last keyframe or refresh picture and
      * never makes up for it, so with the real timing a request is held until that second is over.
      */
