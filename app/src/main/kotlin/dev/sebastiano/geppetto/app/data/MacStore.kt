@@ -34,9 +34,21 @@ class MacStore(context: Context) {
 
     fun find(id: String): SavedMac? = _macs.value.firstOrNull { it.id == id }
 
+    /** Writes the list as it is now. One write at a time, so an older list never lands after a newer one. */
     private suspend fun persist() = withContext(Dispatchers.IO) {
-        val temporary = File(file.parentFile, "macs.json.tmp")
-        temporary.writeText(SavedMac.listToJson(_macs.value))
-        temporary.renameTo(file)
+        synchronized(file) {
+            val temporary = File(file.parentFile, "macs.json.tmp")
+            temporary.writeText(SavedMac.listToJson(_macs.value))
+            if (!temporary.renameTo(file)) {
+                file.writeText(temporary.readText())
+                temporary.delete()
+            }
+        }
+    }
+
+    /** Marks a Mac as having proved itself (see [SavedMac.provedItself]). */
+    suspend fun markProved(id: String) {
+        val mac = find(id) ?: return
+        if (!mac.provedItself) save(mac.copy(provedItself = true))
     }
 }

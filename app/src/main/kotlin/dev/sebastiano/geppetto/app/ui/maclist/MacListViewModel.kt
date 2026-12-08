@@ -50,7 +50,10 @@ class MacListViewModel(private val graph: AppGraph) : ViewModel() {
     }
 
     fun save(mac: SavedMac) {
-        viewModelScope.launch { graph.macStore.save(mac) }
+        // What a Mac proved belongs to its address: a new address is a machine not yet seen.
+        val before = graph.macStore.find(mac.id)
+        val proved = before != null && before.provedItself && before.host.equals(mac.host, ignoreCase = true) && before.port == mac.port
+        viewModelScope.launch { graph.macStore.save(mac.copy(provedItself = proved)) }
     }
 
     fun remove(mac: SavedMac) {

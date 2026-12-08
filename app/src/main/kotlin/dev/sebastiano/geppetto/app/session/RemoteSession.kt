@@ -32,6 +32,9 @@ enum class PointerButton { Primary, Secondary, Middle }
 interface RemoteSession {
     val state: StateFlow<SessionState>
 
+    /** Whether the Mac signed in with SRP and encrypts the session. Known once the session is streaming. */
+    val macProvedItself: Boolean
+
     /** Where decoded pictures are drawn, or `null` while there is no surface (the app is in the background). */
     fun setSurface(surface: Surface?)
 
@@ -75,7 +78,12 @@ data class ConnectionRequest(
     val widthPoints: Int,
     val heightPoints: Int,
     val scale: Int,
-)
+    /** Refuse any login weaker than SRP with an encrypted session (see `SavedMac.provedItself`). */
+    val requireProof: Boolean = false,
+) {
+    // The password never goes into a log line by accident.
+    override fun toString() = "ConnectionRequest($username@$host:$port, $widthPoints × $heightPoints @$scale, requireProof=$requireProof)"
+}
 
 fun interface RemoteSessionFactory {
     fun open(request: ConnectionRequest): RemoteSession

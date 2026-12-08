@@ -40,13 +40,21 @@ class SessionViewModel(
             .filter { it is SessionState.Ended && it.credentialsRejected && password != null }
             .onEach { graph.vault.forget(mac.id) }
             .launchIn(viewModelScope)
+        // A Mac that signed in with SRP and encrypts the session is held to that from now on.
+        @OptIn(ExperimentalCoroutinesApi::class)
+        _session.flatMapLatest { session -> session.state.filter { it is SessionState.Streaming && session.macProvedItself } }
+            .onEach { graph.macStore.markProved(mac.id) }
+            .launchIn(viewModelScope)
     }
 
     private fun open(): RemoteSession {
         val password = password
             ?: return EndedSession(SessionState.Ended("Sign in to connect.", canRetry = false, credentialsRejected = true))
         return graph.sessionFactory.open(
-            ConnectionRequest(mac.host, mac.port, mac.username, password, display.widthPoints, display.heightPoints, display.scale),
+            ConnectionRequest(
+                mac.host, mac.port, mac.username, password, display.widthPoints, display.heightPoints, display.scale,
+                requireProof = graph.macStore.find(mac.id)?.provedItself ?: mac.provedItself,
+            ),
         )
     }
 

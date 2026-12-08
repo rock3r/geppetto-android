@@ -10,6 +10,7 @@ class UnavailableSession : RemoteSession {
     override val state: StateFlow<SessionState> =
         MutableStateFlow(SessionState.Ended("This build cannot connect yet: the protocol layer is not finished.", canRetry = false))
 
+    override val macProvedItself: Boolean = false
     override fun setSurface(surface: Surface?) = Unit
     override fun clearSurface(surface: Surface) = Unit
     override fun logInAsSelf() = Unit

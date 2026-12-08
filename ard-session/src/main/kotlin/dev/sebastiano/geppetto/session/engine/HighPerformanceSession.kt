@@ -158,6 +158,11 @@ class HighPerformanceSession(
          * from a real Mac armed one pixel once a second.
          */
         val armsWholeScreen: Boolean = false,
+        /**
+         * Log in only with SRP and only to a Mac that encrypts the session, for a Mac that did both
+         * before. Anything weaker is refused before the password is sent.
+         */
+        val requiresProof: Boolean = false,
         val timing: Timing = Timing(),
     )
 
@@ -269,7 +274,11 @@ class HighPerformanceSession(
             }
             val connection = ARDConnection(
                 connected.stream,
-                ARDConnection.Configuration(requestsSessionSelect = true),
+                ARDConnection.Configuration(
+                    requestsSessionSelect = true,
+                    requiresSRP = options.requiresProof,
+                    requiresEncryption = options.requiresProof,
+                ),
             )
             this.connection = connection
             if (isFinished.get()) {
@@ -301,6 +310,7 @@ class HighPerformanceSession(
                 pictureTimeout = maxOf(pictureTimeout, options.timing.sessionLoginTimeout)
             }
             val established = timed { connection.open() }
+            macProvedItself = established.usedSecurityType == SecurityType.srp && established.isEncrypted
             if (!established.serverInit.supportsHighPerformance) {
                 finish(State.Ended("${established.serverInit.name} does not offer High Performance mode.", canRetry = false))
                 return
@@ -337,6 +347,16 @@ class HighPerformanceSession(
     private suspend fun <T> timed(block: suspend () -> T): T = withTimeout(options.timing.handshakeTimeout) { block() }
 
     private fun ended(error: ARDException): State.Ended = when (error) {
+        is ARDException.Unsupported, is ARDException.NotEncrypted -> if (options.requiresProof) {
+            State.Ended(
+                "This Mac proved who it was before, but not this time. Something on the network may be " +
+                    "pretending to be it, so your password was not sent. If you reinstalled or replaced the Mac, " +
+                    "edit its address or remove it and add it again.",
+                canRetry = false,
+            )
+        } else {
+            State.Ended(error.message ?: "The session failed.", canRetry = false)
+        }
         ARDException.AuthenticationFailed -> State.Ended(
             "The user name or password is incorrect, or this account is not allowed to share the screen.",
             canRetry = false, credentialsRejected = true,
@@ -399,6 +419,11 @@ class HighPerformanceSession(
     /** The size of the display the stream now running was offered for. */
     @Volatile
     private var streamSize: Pair<Int, Int> = 0 to 0
+
+    /** Whether the Mac signed in with SRP and encrypts the session; set once the handshake is done. */
+    @Volatile
+    var macProvedItself: Boolean = false
+        private set
 
     @Volatile
     private var mediaWatchEpoch: TimeSource.Monotonic.ValueTimeMark? = null

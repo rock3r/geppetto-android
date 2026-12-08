@@ -75,6 +75,7 @@ class HighPerformanceRemoteSession(request: ConnectionRequest) : RemoteSession {
             // until a device proves it decodes the Mac's 4:4:4.
             pixelFormats = 0x1uL,
             viewerName = "Geppetto for Android",
+            requiresProof = request.requireProof,
         ),
         dispatcher = Dispatchers.IO,
         diagnostics = if (BuildConfig.DEBUG) { text -> Log.d(TAG, text) } else null,
@@ -149,6 +150,8 @@ class HighPerformanceRemoteSession(request: ConnectionRequest) : RemoteSession {
             engine.requestKeyframe()
         }
     }
+
+    override val macProvedItself: Boolean get() = engine.macProvedItself
 
     override fun clearSurface(surface: Surface) {
         val current = synchronized(lock) { this.surface === surface }
