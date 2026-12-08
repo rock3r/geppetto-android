@@ -3,11 +3,13 @@ package dev.sebastiano.geppetto.app.data
 
 import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyPermanentlyInvalidatedException
 import android.security.keystore.KeyProperties
 import android.security.keystore.StrongBoxUnavailableException
 import android.util.Base64
 import android.util.Log
 import java.security.KeyStore
+import javax.crypto.AEADBadTagException
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -44,56 +46,79 @@ class CredentialVault(context: Context) {
         }
     }
 
-    fun hasPassword(macId: String): Boolean = preferences.contains(macId)
+    fun hasPassword(macId: String): Boolean = lockOf(macId) != null
 
-    /** Which key sealed the saved password, or null when there is none. */
-    fun lockOf(macId: String): Lock? {
-        val value = preferences.getString(macId, null) ?: return null
-        return Lock.entries.firstOrNull { value.startsWith(it.tag + ":") }
-    }
+    /** Which key sealed the saved password, or null when there is none (or it is in a format this version cannot read). */
+    fun lockOf(macId: String): Lock? = entry(macId)?.lock
 
-    /** Saves a password that opens without asking. */
-    fun storePassword(macId: String, password: String) {
+    /** Saves a password that opens without asking. Returns false (and saves nothing) if the Keystore failed. */
+    fun storePassword(mac: SavedMac, password: String): Boolean = try {
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.ENCRYPT_MODE, key(Lock.NONE))
-        seal(macId, Lock.NONE, cipher, password)
+        seal(mac, Lock.NONE, cipher, password)
+        true
+    } catch (error: Exception) {
+        if (error is KeyPermanentlyInvalidatedException) dropKey(Lock.NONE)
+        Log.w(TAG, "the password could not be saved", error)
+        false
     }
 
-    /** A password that opens without asking, or null when there is none or it needs the user. */
-    fun password(macId: String): String? {
-        if (lockOf(macId) != Lock.NONE) return null
-        return open(macId, Lock.NONE) { cipher, spec -> cipher.init(Cipher.DECRYPT_MODE, key(Lock.NONE), spec); cipher }
+    /** A password that opens without asking, or null when there is none, it needs the user, or the Keystore failed. */
+    fun password(mac: SavedMac): String? {
+        val entry = entry(mac.id)?.takeIf { it.lock == Lock.NONE } ?: return null
+        val password = open(mac, entry) { cipher, spec -> cipher.init(Cipher.DECRYPT_MODE, key(Lock.NONE), spec); cipher }
+        // Passwords saved before they were bound to the Mac's address move to the bound format.
+        if (password != null && !entry.bound) storePassword(mac, password)
+        return password
     }
 
     /** A cipher to confirm with the user, then pass to [storePassword] with that cipher. */
     fun cipherToSeal(): Cipher? = try {
         Cipher.getInstance(TRANSFORMATION).apply { init(Cipher.ENCRYPT_MODE, key(Lock.USER)) }
+    } catch (error: KeyPermanentlyInvalidatedException) {
+        // A new fingerprint or a removed screen lock retires the key. Make a fresh one.
+        dropKey(Lock.USER)
+        runCatching { Cipher.getInstance(TRANSFORMATION).apply { init(Cipher.ENCRYPT_MODE, key(Lock.USER)) } }
+            .onFailure { Log.w(TAG, "the user-confirmed key is not available", it) }
+            .getOrNull()
     } catch (error: Exception) {
         Log.w(TAG, "the user-confirmed key is not available", error)
         null
     }
 
-    /** Saves a password with a cipher the user confirmed (see [cipherToSeal]). */
-    fun storePassword(macId: String, password: String, confirmed: Cipher) = seal(macId, Lock.USER, confirmed, password)
+    /** Saves a password with a cipher the user confirmed (see [cipherToSeal]). Returns false if it failed. */
+    fun storePassword(mac: SavedMac, password: String, confirmed: Cipher): Boolean = try {
+        seal(mac, Lock.USER, confirmed, password)
+        true
+    } catch (error: Exception) {
+        Log.w(TAG, "the password could not be saved", error)
+        false
+    }
 
-    /** A cipher to confirm with the user before [password] with that cipher can open [macId]'s password. */
-    fun cipherToOpen(macId: String): Cipher? {
-        if (lockOf(macId) != Lock.USER) return null
-        val sealed = sealedBytes(macId) ?: return null
+    /** A cipher to confirm with the user before [password] with that cipher can open [mac]'s password. */
+    fun cipherToOpen(mac: SavedMac): Cipher? {
+        val entry = entry(mac.id)?.takeIf { it.lock == Lock.USER } ?: return null
         return try {
             Cipher.getInstance(TRANSFORMATION).apply {
-                init(Cipher.DECRYPT_MODE, key(Lock.USER), GCMParameterSpec(TAG_BITS, sealed, 0, IV_LENGTH))
+                init(Cipher.DECRYPT_MODE, key(Lock.USER), GCMParameterSpec(TAG_BITS, entry.sealed, 0, IV_LENGTH))
             }
+        } catch (error: KeyPermanentlyInvalidatedException) {
+            // The key was retired (a new fingerprint, or the screen lock was removed): every password it sealed is lost.
+            Log.w(TAG, "the user-confirmed key was retired; its passwords can no longer be opened", error)
+            dropKey(Lock.USER)
+            null
         } catch (error: Exception) {
-            // The key is gone (for example, the screen lock was removed): the password cannot open.
-            Log.w(TAG, "a saved password can no longer be opened", error)
-            forget(macId)
+            // Anything else may pass (for example a busy Keystore): keep the password and let the user sign in this time.
+            Log.w(TAG, "a saved password could not be opened this time", error)
             null
         }
     }
 
     /** Opens a [Lock.USER] password with the cipher the user confirmed. */
-    fun password(macId: String, confirmed: Cipher): String? = open(macId, Lock.USER) { _, _ -> confirmed }
+    fun password(mac: SavedMac, confirmed: Cipher): String? {
+        val entry = entry(mac.id)?.takeIf { it.lock == Lock.USER } ?: return null
+        return open(mac, entry) { _, _ -> confirmed }
+    }
 
     fun forget(macId: String) {
         preferences.edit().remove(macId).apply()
@@ -103,26 +128,55 @@ class CredentialVault(context: Context) {
         preferences.edit().clear().apply()
     }
 
-    private fun seal(macId: String, lock: Lock, cipher: Cipher, password: String) {
-        val sealed = cipher.iv + cipher.doFinal(password.toByteArray(Charsets.UTF_8))
-        preferences.edit().putString(macId, lock.tag + ":" + Base64.encodeToString(sealed, Base64.NO_WRAP)).apply()
-    }
+    /** A saved value: `<tag>2:<base64 iv+ciphertext>` bound to the Mac's address, or `<tag>:<...>` from before that. */
+    private class Entry(val lock: Lock, val bound: Boolean, val sealed: ByteArray)
 
-    private fun sealedBytes(macId: String): ByteArray? {
+    private fun entry(macId: String): Entry? {
         val value = preferences.getString(macId, null) ?: return null
-        return runCatching { Base64.decode(value.substringAfter(':'), Base64.NO_WRAP) }.getOrNull()
+        val prefix = value.substringBefore(':', missingDelimiterValue = "")
+        val lock = Lock.entries.firstOrNull { prefix == it.tag || prefix == it.tag + BOUND } ?: return null
+        val sealed = runCatching { Base64.decode(value.substringAfter(':'), Base64.NO_WRAP) }.getOrNull() ?: return null
+        if (sealed.size <= IV_LENGTH) return null
+        return Entry(lock, bound = prefix.endsWith(BOUND), sealed)
     }
 
-    private fun open(macId: String, lock: Lock, cipherFor: (Cipher, GCMParameterSpec) -> Cipher): String? {
-        val sealed = sealedBytes(macId) ?: return null
-        return try {
-            val cipher = cipherFor(Cipher.getInstance(TRANSFORMATION), GCMParameterSpec(TAG_BITS, sealed, 0, IV_LENGTH))
-            String(cipher.doFinal(sealed, IV_LENGTH, sealed.size - IV_LENGTH), Charsets.UTF_8)
-        } catch (error: Exception) {
-            Log.w(TAG, "a saved ${lock.name} password could not be opened; forgetting it", error)
-            forget(macId)
-            null
-        }
+    /**
+     * The password is bound to where it may be sent. Editing a saved Mac's address or port makes the
+     * saved password fail to open, so it is never sent to a different machine.
+     */
+    private fun binding(mac: SavedMac): ByteArray = "${mac.id}\n${mac.host.lowercase()}\n${mac.port}".toByteArray(Charsets.UTF_8)
+
+    private fun seal(mac: SavedMac, lock: Lock, cipher: Cipher, password: String) {
+        cipher.updateAAD(binding(mac))
+        val sealed = cipher.iv + cipher.doFinal(password.toByteArray(Charsets.UTF_8))
+        preferences.edit().putString(mac.id, lock.tag + BOUND + ":" + Base64.encodeToString(sealed, Base64.NO_WRAP)).apply()
+    }
+
+    private fun open(mac: SavedMac, entry: Entry, cipherFor: (Cipher, GCMParameterSpec) -> Cipher): String? = try {
+        val cipher = cipherFor(Cipher.getInstance(TRANSFORMATION), GCMParameterSpec(TAG_BITS, entry.sealed, 0, IV_LENGTH))
+        if (entry.bound) cipher.updateAAD(binding(mac))
+        String(cipher.doFinal(entry.sealed, IV_LENGTH, entry.sealed.size - IV_LENGTH), Charsets.UTF_8)
+    } catch (error: AEADBadTagException) {
+        // The bytes do not match this Mac (its address changed) or this key: it can never open.
+        Log.w(TAG, "a saved ${entry.lock.name} password does not match this Mac any more; forgetting it", error)
+        forget(mac.id)
+        null
+    } catch (error: KeyPermanentlyInvalidatedException) {
+        Log.w(TAG, "the ${entry.lock.name} key was retired; its passwords can no longer be opened", error)
+        dropKey(entry.lock)
+        null
+    } catch (error: Exception) {
+        // Possibly temporary (a busy Keystore, a StrongBox hiccup): keep the password for next time.
+        Log.w(TAG, "a saved ${entry.lock.name} password could not be opened this time", error)
+        null
+    }
+
+    /** Deletes a retired key and every password it sealed; the next use makes a fresh key. */
+    private fun dropKey(lock: Lock) {
+        runCatching { keyStore.deleteEntry(lock.alias) }
+        val editor = preferences.edit()
+        preferences.all.keys.filter { lockOf(it) == lock }.forEach(editor::remove)
+        editor.apply()
     }
 
     private fun key(lock: Lock): SecretKey {
@@ -130,7 +184,10 @@ class CredentialVault(context: Context) {
         // StrongBox first; a phone without it uses the Keystore's ordinary secure hardware.
         return try {
             generate(lock, strongBox = true)
-        } catch (_: StrongBoxUnavailableException) {
+        } catch (error: Exception) {
+            // StrongBoxUnavailableException, or a StrongBox chip that fails in other ways (ProviderException).
+            if (error !is StrongBoxUnavailableException) Log.w(TAG, "StrongBox failed; using the ordinary Keystore", error)
+            runCatching { keyStore.deleteEntry(lock.alias) }
             generate(lock, strongBox = false)
         }
     }
@@ -161,5 +218,7 @@ class CredentialVault(context: Context) {
         const val TRANSFORMATION = "AES/GCM/NoPadding"
         const val IV_LENGTH = 12
         const val TAG_BITS = 128
+        /** Marks values bound to the Mac's address (see [binding]). */
+        const val BOUND = "2"
     }
 }

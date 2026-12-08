@@ -7,6 +7,7 @@ import dev.sebastiano.geppetto.app.data.AppSettings
 import dev.sebastiano.geppetto.app.data.CredentialVault
 import dev.sebastiano.geppetto.app.data.MacDiscovery
 import dev.sebastiano.geppetto.app.data.MacStore
+import dev.sebastiano.geppetto.app.data.SavedMac
 import dev.sebastiano.geppetto.app.session.HighPerformanceRemoteSession
 import dev.sebastiano.geppetto.app.session.RemoteSessionFactory
 
@@ -29,10 +30,10 @@ class AppGraph(context: Context) {
         pending = macId to password
     }
 
-    fun takePassword(macId: String): String? {
-        val held = pending?.takeIf { it.first == macId }?.second
-        if (held != null) pending = null
-        return held ?: vault.password(macId)
+    fun takePassword(mac: SavedMac): String? {
+        val held = pending?.takeIf { it.first == mac.id }?.second
+        pending = null
+        return held ?: vault.password(mac)
     }
 }
 

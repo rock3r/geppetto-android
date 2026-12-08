@@ -2,6 +2,7 @@
 package dev.sebastiano.geppetto.app.ui.session
 
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import dev.sebastiano.geppetto.app.AppGraph
 import dev.sebastiano.geppetto.app.data.SavedMac
 import dev.sebastiano.geppetto.app.session.ConnectionRequest
@@ -10,7 +11,12 @@ import dev.sebastiano.geppetto.app.session.SessionState
 import dev.sebastiano.geppetto.app.session.UnavailableSession
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.onEach
 
 /**
  * Owns one session for one Mac. It lives as long as the session screen's back-stack entry, so a
@@ -22,10 +28,19 @@ class SessionViewModel(
     private var display: DisplayRequest,
 ) : ViewModel() {
     // Taken once and kept for retries, so a password behind a fingerprint check is asked for once per visit.
-    private val password: String? = graph.takePassword(mac.id)
+    private val password: String? = graph.takePassword(mac)
 
     private val _session = MutableStateFlow(open())
     val session: StateFlow<RemoteSession> = _session.asStateFlow()
+
+    init {
+        // A password the Mac turned down is wrong or out of date: do not offer it again next time.
+        @OptIn(ExperimentalCoroutinesApi::class)
+        _session.flatMapLatest { it.state }
+            .filter { it is SessionState.Ended && it.credentialsRejected && password != null }
+            .onEach { graph.vault.forget(mac.id) }
+            .launchIn(viewModelScope)
+    }
 
     private fun open(): RemoteSession {
         val password = password

@@ -40,11 +40,11 @@ class MacListViewModel(private val graph: AppGraph) : ViewModel() {
     fun needsConfirmation(mac: SavedMac): Boolean = graph.vault.lockOf(mac.id) == CredentialVault.Lock.USER
 
     /** A cipher the user must confirm before [openPassword], or null if the saved password can no longer be opened. */
-    fun cipherToOpen(mac: SavedMac): Cipher? = graph.vault.cipherToOpen(mac.id)
+    fun cipherToOpen(mac: SavedMac): Cipher? = graph.vault.cipherToOpen(mac)
 
     /** Opens a saved password with a confirmed cipher and hands it to the next session. */
     fun openPassword(mac: SavedMac, confirmed: Cipher): Boolean {
-        val password = graph.vault.password(mac.id, confirmed) ?: return false
+        val password = graph.vault.password(mac, confirmed) ?: return false
         graph.holdPassword(mac.id, password)
         return true
     }
@@ -68,14 +68,14 @@ class MacListViewModel(private val graph: AppGraph) : ViewModel() {
         graph.holdPassword(mac.id, password)
         if (!remember) return null
         if (!confirmPasswords.value) {
-            graph.vault.storePassword(mac.id, password)
+            graph.vault.storePassword(mac, password)
             return null
         }
         return graph.vault.cipherToSeal().also { if (it == null) Log.w("MacList", "the password was not saved: no key to seal it") }
     }
 
     fun finishSaving(mac: SavedMac, password: String, confirmed: Cipher) {
-        graph.vault.storePassword(mac.id, password, confirmed)
+        graph.vault.storePassword(mac, password, confirmed)
     }
 
     /** Looks up a found Mac's address, then hands back a draft for the editor. */
