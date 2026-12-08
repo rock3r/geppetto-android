@@ -111,7 +111,7 @@ class UDPDatagramChannel private constructor(
                     ?: throw TransportException.Other("getsockname: no local address")
                 succeeded = true
                 val asked = options.receiveBufferSize?.toString() ?: "the default"
-                transportLog.info("UDP $port to ${peer.hostAddress} port ${options.remotePort}: receive buffer $granted bytes, asked for $asked")
+                transportLog.fine("UDP $port to ${peer.hostAddress} port ${options.remotePort}: receive buffer $granted bytes, asked for $asked")
                 return UDPDatagramChannel(channel, port.toUShort(), granted, timeSource)
             } finally {
                 if (!succeeded) runCatching { channel.close() }
@@ -135,8 +135,12 @@ class UDPDatagramChannel private constructor(
             errorsByKind[kind] = count
             count
         }
+        // The first port-unreachable error is expected: the Mac opens its media ports a moment after
+        // it names them, so the viewer's first datagram can arrive before anyone listens.
+        val expected = kind == "PortUnreachableException" && count == 1
         if (count and (count - 1) == 0) {
-            transportLog.info("UDP $localPort: $during failed with $kind ${error.message ?: ""} ($count so far); carrying on")
+            val log: (String) -> Unit = if (expected) transportLog::fine else transportLog::info
+            log("UDP $localPort: $during failed with $kind ${error.message ?: ""} ($count so far); carrying on")
         }
     }
 
