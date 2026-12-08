@@ -64,6 +64,8 @@ private fun App() {
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
 
     fun connect(mac: SavedMac) {
+        // A second tap before the screen changes must not open a second session.
+        if (backStack.lastOrNull() is SessionKey) return
         backStack.add(SessionKey(mac.id, System.nanoTime()))
     }
 

@@ -288,6 +288,8 @@ class HighPerformanceSession(
             timed { connection.expectAppleServer() }
             setState(State.SigningIn)
             val loggedIn = timed { connection.logIn(username, password.orEmpty()) }
+            // Kept only for a session of the account's own, which logs in again.
+            if (loggedIn.sessionSelect == null) password = null
             var pictureTimeout = options.timing.firstPictureTimeout
             val offer = loggedIn.sessionSelect
             if (offer != null) {
@@ -1125,7 +1127,10 @@ class HighPerformanceSession(
         while (isActive) {
             synchronized(inputLock) {
                 if (isFinished.get() || keysym !in keysDown) return@launch
-                deliverInput(listOf(keyMessage(keysym, true)))
+                // While input is held, a repeat would only pile up and arrive as a burst: skip it.
+                if (connection != null && heldInput.isEmpty() && clock.markNow() >= inputOpensAt) {
+                    deliverInput(listOf(keyMessage(keysym, true)))
+                }
             }
             delay(options.timing.keyRepeatInterval)
         }

@@ -78,7 +78,8 @@ fun SessionScreen(
             .background(Color.Black)
             .focusRequester(keyboardFocus)
             .focusable()
-            .onKeyEvent { event -> HardwareKeys.send(session, event) },
+            // Keys typed before the picture shows would reach the Mac later, wherever its focus is then.
+            .onKeyEvent { event -> state is SessionState.Streaming && HardwareKeys.send(session, event) },
     ) {
         // One surface for the whole visit, ready while connecting, so the first picture has somewhere
         // to go and is not lost when streaming starts. A new session (after a retry) gets a new one.
