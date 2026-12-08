@@ -26,6 +26,8 @@ import java.util.ArrayDeque
 class HevcRenderer(
     private val onDecoded: (rtpTimestamp: Long) -> Unit,
     private val onFailure: (Exception) -> Unit,
+    /** The decoder failed [MAX_FAILURES] times in a row without showing a picture: trying again will not help. */
+    private val onGaveUp: (Exception) -> Unit,
 ) {
     private val thread = HandlerThread("hevc-decoder").apply { start() }
     private val handler = Handler(thread.looper)
@@ -42,6 +44,9 @@ class HevcRenderer(
 
     /** Set by [close], under [lock]: from then on nothing builds a decoder again. */
     private var closed = false
+
+    /** Decoder failures since a picture last reached the surface. Under [lock]. */
+    private var failures = 0
 
     /**
      * Where to draw. Pass `null` when the surface goes away; the decoder is rebuilt when one returns.
@@ -99,8 +104,18 @@ class HevcRenderer(
             }
         }
         dispose(broken)
-        failure?.let(onFailure)
+        failure?.let(::fail)
         return fed
+    }
+
+    /** One decoder failure. Several in a row with nothing shown means this device cannot decode the stream. */
+    private fun fail(error: Exception) {
+        val gaveUp = synchronized(lock) {
+            failures += 1
+            if (failures >= MAX_FAILURES) closed = true
+            closed
+        }
+        if (gaveUp) onGaveUp(error) else onFailure(error)
     }
 
     /**
@@ -121,7 +136,8 @@ class HevcRenderer(
             closed = true
             detach()
         }
-        dispose(old)
+        // Called on the main thread; a decoder can take long to stop. Nothing waits on the surface here.
+        disposeElsewhere(old)
         thread.quitSafely()
     }
 
@@ -183,10 +199,11 @@ class HevcRenderer(
             while (freeInputs.isNotEmpty() && pendingUnits.isNotEmpty()) {
                 val index = freeInputs.removeFirst()
                 val unit = pendingUnits.removeFirst()
-                val buffer = active.getInputBuffer(index) ?: continue
-                if (unit.bytes.size > buffer.capacity()) {
-                    // Cannot happen with KEY_MAX_INPUT_SIZE set; if it does, restart from a keyframe.
-                    active.queueInputBuffer(index, 0, 0, 0, 0)
+                val buffer = active.getInputBuffer(index)
+                if (buffer == null || unit.bytes.size > buffer.capacity()) {
+                    // Cannot happen with KEY_MAX_INPUT_SIZE set. If it does, this picture is lost and
+                    // the chain with it: hand the buffer back unused and restart from a keyframe.
+                    if (buffer != null) active.queueInputBuffer(index, 0, 0, unit.rtpTimestamp, 0)
                     pendingUnits.clear()
                     waitingForKeyframe = true
                     return null
@@ -211,13 +228,14 @@ class HevcRenderer(
                 drain()?.also { broken = detach() }
             }
             disposeElsewhere(broken)
-            failure?.let(onFailure)
+            failure?.let(::fail)
         }
 
         override fun onOutputBufferAvailable(codec: MediaCodec, index: Int, info: MediaCodec.BufferInfo) {
             synchronized(lock) {
                 if (codec !== this@HevcRenderer.codec) return
                 runCatching { codec.releaseOutputBuffer(index, true) }
+                failures = 0
             }
             if (info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0) onDecoded(info.presentationTimeUs)
         }
@@ -229,7 +247,7 @@ class HevcRenderer(
                 detach()
             }
             disposeElsewhere(broken)
-            onFailure(error)
+            fail(error)
         }
 
         override fun onOutputFormatChanged(codec: MediaCodec, format: MediaFormat) = Unit
@@ -237,12 +255,19 @@ class HevcRenderer(
 
     companion object {
         private const val MAX_QUEUED = 8
+        private const val MAX_FAILURES = 5
+
+        /** The device's HEVC decoders, listed once: building the list takes long enough to drop frames on the main thread. */
+        private val hevcDecoders: List<MediaCodecInfo> by lazy {
+            MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.filter { info ->
+                !info.isEncoder && info.supportedTypes.any { it.equals(MediaFormat.MIMETYPE_VIDEO_HEVC, ignoreCase = true) }
+            }
+        }
 
         /** A hardware HEVC decoder that supports [format], or a software one if there is no other. */
         fun decoderName(format: MediaFormat): String? {
-            val decoders = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.filter { info ->
-                !info.isEncoder && info.supportedTypes.any { it.equals(MediaFormat.MIMETYPE_VIDEO_HEVC, ignoreCase = true) } &&
-                    runCatching { info.getCapabilitiesForType(MediaFormat.MIMETYPE_VIDEO_HEVC).isFormatSupported(format) }.getOrDefault(false)
+            val decoders = hevcDecoders.filter { info ->
+                runCatching { info.getCapabilitiesForType(MediaFormat.MIMETYPE_VIDEO_HEVC).isFormatSupported(format) }.getOrDefault(false)
             }
             return (decoders.firstOrNull { it.isHardwareAccelerated } ?: decoders.firstOrNull())?.name
         }
@@ -251,9 +276,8 @@ class HevcRenderer(
          * Whether a hardware HEVC decoder here can show pictures of [width] × [height] pixels. Either
          * way round counts: phone decoders list a landscape limit and also take it in portrait.
          */
-        fun supportsSize(width: Int, height: Int): Boolean = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.any { info ->
-            !info.isEncoder && info.isHardwareAccelerated &&
-                info.supportedTypes.any { it.equals(MediaFormat.MIMETYPE_VIDEO_HEVC, ignoreCase = true) } &&
+        fun supportsSize(width: Int, height: Int): Boolean = hevcDecoders.any { info ->
+            info.isHardwareAccelerated &&
                 runCatching {
                     val video = info.getCapabilitiesForType(MediaFormat.MIMETYPE_VIDEO_HEVC).videoCapabilities ?: return@runCatching false
                     video.isSizeSupported(width, height) || video.isSizeSupported(height, width)
@@ -261,14 +285,15 @@ class HevcRenderer(
         }
 
         /** Whether any decoder here can show 4:4:4. None on the Pixel 7 Pro, as measured on 2026-12-07. */
-        fun supportsHevc444(): Boolean = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.any { info ->
-            !info.isEncoder && info.isHardwareAccelerated &&
-                info.supportedTypes.any { it.equals(MediaFormat.MIMETYPE_VIDEO_HEVC, ignoreCase = true) } &&
-                // HEVCProfileMain444 is a compile-time constant, so reading it is safe on older releases.
-                info.getCapabilitiesForType(MediaFormat.MIMETYPE_VIDEO_HEVC).profileLevels.any {
-                    @Suppress("InlinedApi")
-                    it.profile == MediaCodecInfo.CodecProfileLevel.HEVCProfileMain444
-                }
+        fun supportsHevc444(): Boolean = hevcDecoders.any { info ->
+            info.isHardwareAccelerated &&
+                runCatching {
+                    // HEVCProfileMain444 is a compile-time constant, so reading it is safe on older releases.
+                    info.getCapabilitiesForType(MediaFormat.MIMETYPE_VIDEO_HEVC).profileLevels.any {
+                        @Suppress("InlinedApi")
+                        it.profile == MediaCodecInfo.CodecProfileLevel.HEVCProfileMain444
+                    }
+                }.getOrDefault(false)
         }
     }
 }

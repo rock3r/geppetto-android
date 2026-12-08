@@ -24,6 +24,7 @@ class AppGraph(context: Context) {
      * A password the user just typed but did not ask to remember. It is handed to the session screen
      * once and then dropped; it is never written anywhere.
      */
+    @Volatile
     private var pending: Pair<String, String>? = null
 
     fun holdPassword(macId: String, password: String) {

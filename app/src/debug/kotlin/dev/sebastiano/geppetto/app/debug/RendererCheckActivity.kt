@@ -40,7 +40,7 @@ class RendererCheckActivity : Activity() {
         val units = AnnexB.accessUnits(stream)
         val decoded = AtomicInteger()
         var failure: Exception? = null
-        val renderer = HevcRenderer(onDecoded = { decoded.incrementAndGet() }, onFailure = { failure = it })
+        val renderer = HevcRenderer(onDecoded = { decoded.incrementAndGet() }, onFailure = { failure = it }, onGaveUp = { failure = it })
         renderer.setSurface(holder.surface)
         renderer.setSize(2880, 1800)
         val started = SystemClock.elapsedRealtime()

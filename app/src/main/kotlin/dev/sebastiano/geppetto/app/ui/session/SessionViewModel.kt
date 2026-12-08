@@ -11,7 +11,10 @@ import dev.sebastiano.geppetto.app.session.SessionState
 import dev.sebastiano.geppetto.app.session.UnavailableSession
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.flatMapLatest
@@ -28,12 +31,20 @@ class SessionViewModel(
     private var display: DisplayRequest,
 ) : ViewModel() {
     // Taken once and kept for retries, so a password behind a fingerprint check is asked for once per visit.
-    private val password: String? = graph.takePassword(mac)
+    private var password: String? = null
+    private var passwordTaken = false
 
-    private val _session = MutableStateFlow(open())
+    // Opening a saved password can take a while in StrongBox, so it happens off the main thread;
+    // the screen shows "Connecting…" meanwhile.
+    private val _session = MutableStateFlow<RemoteSession>(StartingSession)
     val session: StateFlow<RemoteSession> = _session.asStateFlow()
 
     init {
+        viewModelScope.launch {
+            password = withContext(Dispatchers.IO) { graph.takePassword(mac) }
+            passwordTaken = true
+            _session.value = open()
+        }
         // A password the Mac turned down is wrong or out of date: do not offer it again next time.
         @OptIn(ExperimentalCoroutinesApi::class)
         _session.flatMapLatest { it.state }
@@ -66,6 +77,7 @@ class SessionViewModel(
     }
 
     fun retry() {
+        if (!passwordTaken) return
         _session.value.close()
         _session.value = open()
     }
@@ -77,6 +89,11 @@ class SessionViewModel(
 
 /** The size to ask the Mac for, in points, from the window this screen has. */
 data class DisplayRequest(val widthPoints: Int, val heightPoints: Int, val scale: Int)
+
+/** Stands in while the password is being opened. */
+private object StartingSession : RemoteSession by UnavailableSession() {
+    override val state: StateFlow<SessionState> = MutableStateFlow(SessionState.Connecting)
+}
 
 /** A session that ended before it began. */
 private class EndedSession(ended: SessionState.Ended) : RemoteSession by UnavailableSession() {

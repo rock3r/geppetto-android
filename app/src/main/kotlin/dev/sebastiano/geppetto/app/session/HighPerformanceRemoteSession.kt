@@ -61,7 +61,20 @@ class HighPerformanceRemoteSession(request: ConnectionRequest) : RemoteSession {
             forgetInFlight()
             engine.requestKeyframe()
         },
+        onGaveUp = { error ->
+            Log.w(TAG, "the decoder keeps failing; ending the session", error)
+            failed = SessionState.Ended(
+                "This phone could not decode the Mac's picture. Try again; if it keeps happening, restart the phone.",
+                canRetry = true,
+            )
+            _state.value = failed!!
+            close()
+        },
     )
+
+    /** Set when this side ended the session; the engine's own ending does not replace it. */
+    @Volatile
+    private var failed: SessionState.Ended? = null
 
     private val engine: HighPerformanceSession = HighPerformanceSession(
         endpoint = Endpoint(request.host, request.port.toUShort()),
@@ -83,7 +96,7 @@ class HighPerformanceRemoteSession(request: ConnectionRequest) : RemoteSession {
 
     init {
         scope.launch {
-            engine.state.collect { _state.value = map(it) }
+            engine.state.collect { state -> _state.value = failed ?: map(state) }
         }
         engine.start()
     }
