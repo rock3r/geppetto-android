@@ -1,0 +1,155 @@
+// SPDX-License-Identifier: Apache-2.0
+package dev.sebastiano.marionette.app.session
+
+import android.util.Log
+import android.view.Surface
+import dev.sebastiano.marionette.app.video.HevcRenderer
+import dev.sebastiano.marionette.session.engine.DecodeStallDetector
+import dev.sebastiano.marionette.session.engine.HighPerformanceSession
+import dev.sebastiano.marionette.session.transport.Endpoint
+import kotlin.time.TimeSource
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+
+/**
+ * A [RemoteSession] in High Performance mode: [HighPerformanceSession] receives the Mac's HEVC
+ * stream, and [HevcRenderer] decodes it to the session screen's surface.
+ *
+ * The engine runs on [Dispatchers.IO]; pictures arrive on the picture leg's own thread and go
+ * straight to the renderer. A picture that reaches the surface is acknowledged to the Mac, which
+ * may then predict refresh pictures from it. A keyframe is asked for whenever the decoder cannot go
+ * on: before its first keyframe, after it failed, and when it stalled.
+ */
+class HighPerformanceRemoteSession(request: ConnectionRequest) : RemoteSession {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val _state = MutableStateFlow<SessionState>(SessionState.Connecting)
+    override val state: StateFlow<SessionState> = _state.asStateFlow()
+
+    private val lock = Any()
+    private var surface: Surface? = null
+    private val stall = DecodeStallDetector()
+
+    @Volatile
+    private var isClosed = false
+
+    private val renderer = HevcRenderer(
+        onDecoded = { rtpTimestamp ->
+            synchronized(lock) { stall.noteDelivered() }
+            engine.acknowledge(rtpTimestamp.toUInt())
+        },
+        onFailure = { error ->
+            Log.w(TAG, "decoder failed; asking for a keyframe", error)
+            synchronized(lock) { stall.noteDelivered() }
+            engine.requestKeyframe()
+        },
+    )
+
+    private val engine: HighPerformanceSession = HighPerformanceSession(
+        endpoint = Endpoint(request.host, request.port.toUShort()),
+        username = request.username,
+        password = request.password,
+        options = HighPerformanceSession.Options(
+            pointWidth = request.widthPoints,
+            pointHeight = request.heightPoints,
+            scale = request.scale,
+            // '420f' only: Android's hardware HEVC decoders take 4:2:0 (no RExt on the Pixel 7 Pro),
+            // until a device proves it decodes the Mac's 4:4:4.
+            pixelFormats = 0x1uL,
+            viewerName = "Marionette for Android",
+        ),
+        dispatcher = Dispatchers.IO,
+        diagnostics = { Log.d(TAG, it) },
+    ) { picture -> show(picture) }
+
+    init {
+        scope.launch {
+            engine.state.collect { _state.value = map(it) }
+        }
+        engine.start()
+    }
+
+    private fun map(state: HighPerformanceSession.State): SessionState = when (state) {
+        HighPerformanceSession.State.Connecting -> SessionState.Connecting
+        HighPerformanceSession.State.SigningIn -> SessionState.SigningIn
+        is HighPerformanceSession.State.SomeoneElseSignedIn -> SessionState.SomeoneElseSignedIn(state.consoleUser)
+        HighPerformanceSession.State.StartingVideo -> SessionState.StartingVideo
+        is HighPerformanceSession.State.Streaming -> SessionState.Streaming(state.width, state.height)
+        is HighPerformanceSession.State.Ended -> SessionState.Ended(state.reason, state.canRetry, state.credentialsRejected)
+    }
+
+    /** One picture, on the picture leg's thread. */
+    private fun show(picture: HighPerformanceSession.Picture) {
+        if (isClosed) return
+        val hasSurface = synchronized(lock) { surface != null }
+        // Nothing is decoded, or acknowledged, while there is nowhere to show it. A keyframe is
+        // asked for when the surface comes back.
+        if (!hasSurface) return
+        renderer.setSize(picture.width, picture.height)
+        val fed = renderer.feed(picture.annexB, picture.rtpTimestamp.toLong(), picture.isKeyframe)
+        if (!fed) {
+            engine.requestKeyframe()
+            return
+        }
+        val stalled = synchronized(lock) {
+            stall.noteSubmitted()
+            stall.isStalled(TimeSource.Monotonic.markNow())
+        }
+        if (stalled) {
+            Log.w(TAG, "the decoder took pictures for a second and gave nothing back; restarting it")
+            renderer.resetChain()
+            engine.requestKeyframe()
+        }
+    }
+
+    override fun setSurface(surface: Surface?) {
+        synchronized(lock) { this.surface = surface }
+        renderer.setSurface(surface)
+        if (surface != null) engine.requestKeyframe()
+    }
+
+    override fun logInAsSelf() = engine.chooseOwnSession()
+
+    override fun movePointer(x: Int, y: Int) = engine.movePointer(x, y)
+
+    override fun pressPointer(button: PointerButton, x: Int, y: Int) = engine.pressPointer(button.toEngine(), x, y)
+
+    override fun releasePointer(button: PointerButton, x: Int, y: Int) = engine.releasePointer(button.toEngine(), x, y)
+
+    override fun scroll(dx: Float, dy: Float) = engine.scroll(dx, dy)
+
+    override fun key(keysym: Int, down: Boolean) = engine.key(keysym, down)
+
+    override fun type(text: String) = engine.type(text)
+
+    override fun requestDisplaySize(widthPoints: Int, heightPoints: Int, scale: Int) =
+        engine.requestDisplaySize(widthPoints, heightPoints, scale)
+
+    override fun close() {
+        if (isClosed) return
+        isClosed = true
+        engine.close()
+        renderer.close()
+        // The engine's last state (Ended) is kept for the screen; nothing else follows.
+        scope.launch {
+            engine.awaitClosed()
+            scope.cancel()
+        }
+    }
+
+    private fun PointerButton.toEngine(): HighPerformanceSession.PointerButton =
+        when (this) {
+            PointerButton.Primary -> HighPerformanceSession.PointerButton.Primary
+            PointerButton.Secondary -> HighPerformanceSession.PointerButton.Secondary
+            PointerButton.Middle -> HighPerformanceSession.PointerButton.Middle
+        }
+
+    private companion object {
+        const val TAG = "HighPerformance"
+    }
+}
