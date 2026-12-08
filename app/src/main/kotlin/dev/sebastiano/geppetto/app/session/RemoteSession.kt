@@ -1,0 +1,76 @@
+// SPDX-License-Identifier: Apache-2.0
+package dev.sebastiano.geppetto.app.session
+
+import android.view.Surface
+import kotlinx.coroutines.flow.StateFlow
+
+/** What a connection to a Mac is doing, in the words the session screen shows. */
+sealed interface SessionState {
+    /** Reaching the Mac and setting up encryption. */
+    data object Connecting : SessionState
+
+    /** Checking the user name and password. A Mac that just woke can take more than 10 seconds. */
+    data object SigningIn : SessionState
+
+    /** Someone else is using the Mac; the user chooses what to do. */
+    data class SomeoneElseSignedIn(val consoleUser: String) : SessionState
+
+    /** Signed in; waiting for the Mac's first picture. */
+    data object StartingVideo : SessionState
+
+    /** Pictures are arriving. */
+    data class Streaming(val width: Int, val height: Int) : SessionState
+
+    /** The connection ended. [canRetry] is false when retrying cannot help, e.g. a wrong password. */
+    data class Ended(val reason: String, val canRetry: Boolean, val credentialsRejected: Boolean = false) : SessionState
+}
+
+/** A pointer button on the Mac's mouse. */
+enum class PointerButton { Primary, Secondary, Middle }
+
+/** One connection to one Mac. The app owns its lifetime: [close] it when the screen goes away. */
+interface RemoteSession {
+    val state: StateFlow<SessionState>
+
+    /** Where decoded pictures are drawn, or `null` while there is no surface (the app is in the background). */
+    fun setSurface(surface: Surface?)
+
+    /** The user chose a session of their own when someone else was signed in. */
+    fun logInAsSelf()
+
+    /** Moves the Mac's pointer to [x], [y] in the Mac's pixels. */
+    fun movePointer(x: Int, y: Int)
+
+    fun pressPointer(button: PointerButton, x: Int, y: Int)
+
+    fun releasePointer(button: PointerButton, x: Int, y: Int)
+
+    /** Scrolls by [dx], [dy] in points, as a trackpad does. */
+    fun scroll(dx: Float, dy: Float)
+
+    /** Presses or releases one X11 keysym. */
+    fun key(keysym: Int, down: Boolean)
+
+    /** Types text the soft keyboard produced. */
+    fun type(text: String)
+
+    /** Tells the Mac the size the viewer would like, in points, after a rotation or resize. */
+    fun requestDisplaySize(widthPoints: Int, heightPoints: Int, scale: Int)
+
+    fun close()
+}
+
+/** The details needed to open a session. */
+data class ConnectionRequest(
+    val host: String,
+    val port: Int,
+    val username: String,
+    val password: String,
+    val widthPoints: Int,
+    val heightPoints: Int,
+    val scale: Int,
+)
+
+fun interface RemoteSessionFactory {
+    fun open(request: ConnectionRequest): RemoteSession
+}

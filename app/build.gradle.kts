@@ -4,11 +4,11 @@ plugins {
 }
 
 android {
-    namespace = "dev.sebastiano.marionette.app"
+    namespace = "dev.sebastiano.geppetto.app"
     compileSdk = 37
     buildToolsVersion = "37.0.0"
     defaultConfig {
-        applicationId = "dev.sebastiano.marionette"
+        applicationId = "dev.sebastiano.geppetto"
         minSdk = 31
         targetSdk = 36
         versionCode = 1

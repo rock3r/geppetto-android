@@ -1,4 +1,4 @@
-# Marionette for Android (working name)
+# Geppetto
 
 Status: draft written without the product interview, because the owner was asleep. Facts the owner
 stated are unmarked. Everything marked `(inferred)` needs the owner's confirmation.
@@ -34,7 +34,8 @@ Mac's High Performance mode, as Apple's own Screen Sharing app does (inferred).
   4:4:4 support, and a Mac streams 4:2:0 when asked.
 - Sign-in uses the Mac account's user name and password. Passwords are stored only with the user's
   consent, protected by the Android Keystore (inferred).
-- Open decision: the product name. "Marionette" is upstream's name and cannot be used for a published app.
+- The product is named Geppetto (decided 2026-12-08). "Marionette" is upstream's name and cannot be used for it.
+  Check EU and US trademark records for "Geppetto" before publishing on the Play Store.
 
 ## Evidence on Hand
 - A real High Performance stream captured from a Mac, and frames decoded from it:

@@ -1,4 +1,4 @@
-# Marionette for Android: build plan
+# Geppetto: build plan
 
 ## Goal
 
@@ -85,9 +85,9 @@ plan as follows.
    dedicated receive thread.
 9. Licence: keep upstream's copyright line in every file, carry the MIT notices of remotex and
    rootshell-vnc, ship `LICENSE` and `NOTICE` in the APK, and keep `docs/PROVENANCE.md`.
-   **The name "Marionette" belongs to upstream; Apache-2.0 grants no trademark rights.** The app
-   needs its own name before it is published. Until the owner picks one, the code uses the package
-   `dev.sebastiano.marionette` as a working name only.
+   **The name "Marionette" belongs to upstream; Apache-2.0 grants no trademark rights.** The owner
+   named the app Geppetto on 2026-12-08 (package `dev.sebastiano.geppetto`). Trademark records for
+   "Geppetto" still need a check before the app is published.
 10. UX (owner's `android-ux-skills`): write `PRODUCT.md` before Compose design work (draft only; the
     interview needs the owner). The session must survive rotation and resizing by sending a new display
     configuration. Navigate to the session screen at once and show the connection state there.

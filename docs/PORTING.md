@@ -29,21 +29,21 @@ These rules apply to every file ported from Marionette into this repository.
   `java.security`.
 - Bytes are `ByteArray`. Wire fields use Kotlin unsigned types (`UByte`, `UShort`, `UInt`, `ULong`)
   where upstream uses unsigned types, so wrap-around and comparisons behave like Swift.
-- Parse with `dev.sebastiano.marionette.ard.wire.WireReader`, build with `WireWriter`, and frame with
+- Parse with `dev.sebastiano.geppetto.ard.wire.WireReader`, build with `WireWriter`, and frame with
   `InboundBuffer`. Errors are `WireException.Truncated(needed)` and `WireException.Malformed(reason)`.
 - Swift `enum` with payloads becomes a `sealed interface`. Swift `struct` becomes a `data class` when it
   is a value, or a plain `class` when it is mutable state. Swift `OptionSet` becomes a value class over
   an `Int` or `UInt` with constants in its companion.
 - Keep upstream's names, structure and doc comments, so a reader can compare the two side by side.
   Translate the comments; do not drop the reasoning in them.
-- Package per upstream module: `dev.sebastiano.marionette.ard.wire`, `.crypto`, `.protocol`, `.media`,
+- Package per upstream module: `dev.sebastiano.geppetto.ard.wire`, `.crypto`, `.protocol`, `.media`,
   `.srtp`, `.input`.
 
 ## Tests
 
 - Port the upstream tests for each file into `src/test/kotlin`, same package, with `kotlin.test`
   (`@Test`, `assertEquals`, `assertContentEquals`, `assertFailsWith`).
-- Shared helpers live in `dev.sebastiano.marionette.ard.testing` (`hex(...)`, `bytes(...)`, `toHex()`).
+- Shared helpers live in `dev.sebastiano.geppetto.ard.testing` (`hex(...)`, `bytes(...)`, `toHex()`).
 - A file is done when its ported tests pass. If an upstream test depends on code we do not port, leave
   it out and say so in the test file's header.
 

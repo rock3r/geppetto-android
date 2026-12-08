@@ -1,0 +1,160 @@
+// SPDX-License-Identifier: Apache-2.0
+package dev.sebastiano.geppetto.app.ui.maclist
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+
+/** Adds or edits a Mac. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun MacEditorSheet(
+    draft: MacDraft,
+    onChange: (MacDraft) -> Unit,
+    onSave: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).imePadding().navigationBarsPadding(),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(if (draft.id == null) "Add a Mac" else "Edit Mac", style = MaterialTheme.typography.headlineSmall)
+            OutlinedTextField(
+                value = draft.host,
+                onValueChange = { onChange(draft.copy(host = it)) },
+                label = { Text("Address") },
+                supportingText = { Text("Host name or IP address, for example mac-studio.local") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+                value = draft.name,
+                onValueChange = { onChange(draft.copy(name = it)) },
+                label = { Text("Name (optional)") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+                value = draft.username,
+                onValueChange = { onChange(draft.copy(username = it)) },
+                label = { Text("User name on the Mac (optional)") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Next),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+                value = draft.port,
+                onValueChange = { value -> onChange(draft.copy(port = value.filter(Char::isDigit).take(5))) },
+                label = { Text("Port") },
+                isError = draft.portNumber == null,
+                supportingText = { Text(if (draft.portNumber == null) "Enter a port from 1 to 65535" else "Screen Sharing uses 5900") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { if (draft.isValid) onSave() }),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Row(Modifier.fillMaxWidth().padding(bottom = 16.dp), horizontalArrangement = Arrangement.End) {
+                TextButton(onClick = onDismiss) { Text("Cancel") }
+                Button(onClick = onSave, enabled = draft.isValid) { Text("Save") }
+            }
+        }
+    }
+}
+
+/** Asks for the Mac account's password before connecting. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SignInSheet(
+    macName: String,
+    initialUsername: String,
+    /** Why the previous attempt failed, if it did. */
+    problem: String?,
+    onSignIn: (username: String, password: String, remember: Boolean) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var username by rememberSaveable { mutableStateOf(initialUsername) }
+    // The password is deliberately not saveable: it must not be written into the saved instance state.
+    var password by androidx.compose.runtime.remember { mutableStateOf("") }
+    var remember by rememberSaveable { mutableStateOf(false) }
+    val canSignIn = username.isNotBlank() && password.isNotEmpty()
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).imePadding().navigationBarsPadding(),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text("Sign in to $macName", style = MaterialTheme.typography.headlineSmall)
+            Text(
+                "Use the name and password of an account on the Mac.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (problem != null) {
+                Text(problem, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+            }
+            OutlinedTextField(
+                value = username,
+                onValueChange = { username = it },
+                label = { Text("User name") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Next),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+                value = password,
+                onValueChange = { password = it },
+                label = { Text("Password") },
+                singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Go),
+                keyboardActions = KeyboardActions(onGo = { if (canSignIn) onSignIn(username.trim(), password, remember) }),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.weight(1f)) {
+                    Text("Remember the password", style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        "Kept on this device only, encrypted with a key from Android's keystore.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(checked = remember, onCheckedChange = { remember = it })
+            }
+            Row(Modifier.fillMaxWidth().padding(bottom = 16.dp), horizontalArrangement = Arrangement.End) {
+                TextButton(onClick = onDismiss) { Text("Cancel") }
+                Button(onClick = { onSignIn(username.trim(), password, remember) }, enabled = canSignIn) { Text("Connect") }
+            }
+        }
+    }
+}

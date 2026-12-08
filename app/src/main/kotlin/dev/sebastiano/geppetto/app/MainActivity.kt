@@ -1,0 +1,143 @@
+// SPDX-License-Identifier: Apache-2.0
+package dev.sebastiano.geppetto.app
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
+import androidx.navigation3.runtime.entryProvider
+import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
+import androidx.navigation3.ui.NavDisplay
+import dev.sebastiano.geppetto.app.data.SavedMac
+import dev.sebastiano.geppetto.app.ui.maclist.MacDraft
+import dev.sebastiano.geppetto.app.ui.maclist.MacEditorSheet
+import dev.sebastiano.geppetto.app.ui.maclist.MacListScreen
+import dev.sebastiano.geppetto.app.ui.maclist.MacListViewModel
+import dev.sebastiano.geppetto.app.ui.maclist.SignInSheet
+import dev.sebastiano.geppetto.app.ui.maclist.rememberDraftHolder
+import dev.sebastiano.geppetto.app.ui.session.DisplayRequest
+import dev.sebastiano.geppetto.app.ui.session.SessionScreen
+import dev.sebastiano.geppetto.app.ui.session.SessionViewModel
+import dev.sebastiano.geppetto.app.ui.theme.GeppettoTheme
+
+/** The Mac list. */
+data object MacListKey
+
+/** One session. [attempt] makes a fresh back-stack entry, and so a fresh session, per connection. */
+data class SessionKey(val macId: String, val attempt: Long)
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent { GeppettoTheme { App() } }
+    }
+}
+
+@Composable
+private fun App() {
+    val graph = LocalContext.current.graph
+    val backStack = remember { mutableStateListOf<Any>(MacListKey) }
+    // Which Mac's sign-in sheet is open, and why the last attempt failed.
+    var signIn by rememberSaveable { mutableStateOf<String?>(null) }
+    var signInProblem by rememberSaveable { mutableStateOf<String?>(null) }
+
+    fun connect(mac: SavedMac) {
+        backStack.add(SessionKey(mac.id, System.nanoTime()))
+    }
+
+    NavDisplay(
+        backStack = backStack,
+        onBack = { backStack.removeLastOrNull() },
+        entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator(), rememberViewModelStoreNavEntryDecorator()),
+        entryProvider = entryProvider {
+            entry<MacListKey> {
+                val model = viewModel { MacListViewModel(graph) }
+                val state by model.state.collectAsStateWithLifecycle()
+                val editing = rememberDraftHolder()
+                MacListScreen(
+                    state = state,
+                    onConnect = { mac ->
+                        if (mac.username.isNotBlank() && model.hasPassword(mac)) connect(mac) else {
+                            signInProblem = null
+                            signIn = mac.id
+                        }
+                    },
+                    onAdd = { editing.value = MacDraft() },
+                    onEdit = { editing.value = MacDraft.of(it) },
+                    onRemove = model::remove,
+                    onPickFound = { found -> model.pick(found) { editing.value = it } },
+                )
+                editing.value?.let { draft ->
+                    MacEditorSheet(
+                        draft = draft,
+                        onChange = { editing.value = it },
+                        onSave = {
+                            model.save(draft.toSavedMac())
+                            editing.value = null
+                        },
+                        onDismiss = { editing.value = null },
+                    )
+                }
+                signIn?.let { id -> graph.macStore.find(id) }?.let { mac ->
+                    SignInSheet(
+                        macName = mac.name,
+                        initialUsername = mac.username,
+                        problem = signInProblem,
+                        onSignIn = { username, password, remember ->
+                            model.prepareSignIn(mac, username, password, remember)
+                            signIn = null
+                            connect(mac.copy(username = username))
+                        },
+                        onDismiss = { signIn = null },
+                    )
+                }
+            }
+            entry<SessionKey> { key ->
+                val mac = graph.macStore.find(key.macId) ?: return@entry
+                val display = rememberDisplayRequest()
+                val model = viewModel { SessionViewModel(graph, mac, display) }
+                val session by model.session.collectAsStateWithLifecycle()
+                val state by session.state.collectAsStateWithLifecycle()
+                SessionScreen(
+                    macName = mac.name,
+                    session = session,
+                    state = state,
+                    onLeave = { backStack.remove(key) },
+                    onRetry = model::retry,
+                    onSignInAgain = {
+                        backStack.remove(key)
+                        signInProblem = "The Mac did not accept that user name and password."
+                        signIn = mac.id
+                    },
+                )
+            }
+        },
+    )
+}
+
+/**
+ * The size to ask the Mac for: this window in density-independent pixels, as points, at 2x. A Mac
+ * draws Retina pictures at 2x; a phone at 3x scales them up a little.
+ */
+@Composable
+private fun rememberDisplayRequest(): DisplayRequest {
+    val configuration = LocalConfiguration.current
+    val density = LocalDensity.current
+    return remember(configuration.screenWidthDp, configuration.screenHeightDp, density.density) {
+        DisplayRequest(configuration.screenWidthDp, configuration.screenHeightDp, scale = 2)
+    }
+}

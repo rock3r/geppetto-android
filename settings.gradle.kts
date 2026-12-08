@@ -12,5 +12,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "marionette-android"
+rootProject.name = "geppetto-android"
 include(":app", ":ard", ":ard-session")

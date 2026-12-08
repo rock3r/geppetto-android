@@ -6,7 +6,7 @@ plugins {
 kotlin { jvmToolchain(21) }
 
 application {
-    mainClass = "dev.sebastiano.marionette.session.ArdctlKt"
+    mainClass = "dev.sebastiano.geppetto.session.ArdctlKt"
     applicationName = "ardctl"
 }
 
