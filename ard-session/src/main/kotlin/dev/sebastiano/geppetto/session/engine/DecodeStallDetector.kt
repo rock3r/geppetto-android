@@ -41,6 +41,11 @@ class DecodeStallDetector(
         submittedCount += 1
     }
 
+    /** A picture noted as submitted was turned away by the decoder after all. */
+    fun noteRefused() {
+        if (submittedCount > deliveredCount) submittedCount -= 1
+    }
+
     /** The decoder gave a result for a picture: an image, or a failure, either way a sign of life. */
     fun noteDelivered() {
         // A late result for a picture already forgotten counts for nothing.

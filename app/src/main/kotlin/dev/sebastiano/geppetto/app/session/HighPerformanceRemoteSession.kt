@@ -117,16 +117,20 @@ class HighPerformanceRemoteSession(request: ConnectionRequest) : RemoteSession {
             inFlight[timestamp] = picture.ssrc
             // A decoder never holds many pictures; whatever stays this long never came out.
             while (inFlight.size > MAX_IN_FLIGHT) inFlight.remove(inFlight.keys.first())
+            // Counted before the decoder has it: a fast decoder can answer before feed returns.
+            stall.noteSubmitted()
         }
         val fed = renderer.feed(picture.annexB, timestamp, picture.isKeyframe)
         if (!fed) {
-            synchronized(lock) { inFlight.remove(timestamp) }
+            synchronized(lock) {
+                inFlight.remove(timestamp)
+                stall.noteRefused()
+            }
             if (BuildConfig.DEBUG) Log.d(TAG, "keyframe wanted: the decoder is waiting for one (picture ${picture.width} × ${picture.height}, keyframe=${picture.isKeyframe})")
             engine.requestKeyframe()
             return
         }
         val stalled = synchronized(lock) {
-            stall.noteSubmitted()
             stall.isStalled(TimeSource.Monotonic.markNow()).also { if (it) inFlight.clear() }
         }
         if (stalled) {
@@ -146,6 +150,11 @@ class HighPerformanceRemoteSession(request: ConnectionRequest) : RemoteSession {
         }
     }
 
+    override fun clearSurface(surface: Surface) {
+        val current = synchronized(lock) { this.surface === surface }
+        if (current) setSurface(null)
+    }
+
     override fun logInAsSelf() = engine.chooseOwnSession()
 
     override fun movePointer(x: Int, y: Int) = engine.movePointer(x, y)
@@ -162,6 +171,8 @@ class HighPerformanceRemoteSession(request: ConnectionRequest) : RemoteSession {
 
     override fun requestDisplaySize(widthPoints: Int, heightPoints: Int, scale: Int) =
         engine.requestDisplaySize(widthPoints, heightPoints, scale)
+
+    override fun releaseAll() = engine.releaseAll()
 
     override fun close() {
         if (isClosed) return

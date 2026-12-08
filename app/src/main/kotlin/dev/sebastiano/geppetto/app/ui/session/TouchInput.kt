@@ -27,76 +27,100 @@ import dev.sebastiano.geppetto.app.session.RemoteSession
 suspend fun PointerInputScope.touchInput(
     session: RemoteSession,
     onView: (centroid: Offset, pan: Offset, zoom: Float) -> Unit,
+    isOnPicture: (Offset) -> Boolean,
     toMac: (Float, Float) -> Pair<Int, Int>,
 ) {
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false)
         val start = down.position
         val startTime = down.uptimeMillis
+        // A finger that lands on the black bars beside the picture points at nothing on the Mac.
+        val onPicture = isOnPicture(start)
         var (x, y) = toMac(start.x, start.y)
-        session.movePointer(x, y)
+        if (onPicture) session.movePointer(x, y)
         var moved = false
         var dragging = false
         var scrolling = false
         var viewing = false
         var twoFingers = false
+        var fingers = 0
         var lastCentroid = Offset.Zero
         var lastSpan = 0f
         var startCentroid = Offset.Zero
         var startSpan = 0f
-        while (true) {
-            val event = awaitPointerEvent()
-            val pressed = event.changes.filter { it.pressed }
-            if (pressed.isEmpty()) break
-            if (pressed.size >= 2) {
-                val centroid = pressed.fold(Offset.Zero) { sum, change -> sum + change.position } / pressed.size.toFloat()
-                val span = pressed.map { (it.position - centroid).getDistance() }.average().toFloat()
-                if (!twoFingers) {
-                    twoFingers = true
-                    startCentroid = centroid
-                    startSpan = span
-                    if (dragging) session.releasePointer(PointerButton.Primary, x, y)
-                    dragging = false
-                } else if (!scrolling && !viewing) {
-                    val slop = viewConfiguration.touchSlop
-                    when {
-                        kotlin.math.abs(span - startSpan) > slop -> viewing = true
-                        (centroid - startCentroid).getDistance() > slop -> scrolling = true
+        var cancelled = false
+        var lastUptime = startTime
+        try {
+            while (true) {
+                val event = awaitPointerEvent()
+                event.changes.firstOrNull()?.let { lastUptime = it.uptimeMillis }
+                val pressed = event.changes.filter { it.pressed }
+                if (pressed.isEmpty()) {
+                    // Something else took the lift (the system, or a view above): the gesture was called off.
+                    cancelled = event.changes.any { it.isConsumed }
+                    break
+                }
+                if (pressed.size >= 2) {
+                    val centroid = pressed.fold(Offset.Zero) { sum, change -> sum + change.position } / pressed.size.toFloat()
+                    val span = pressed.map { (it.position - centroid).getDistance() }.average().toFloat()
+                    if (!twoFingers) {
+                        twoFingers = true
+                        startCentroid = centroid
+                        startSpan = span
+                        if (dragging) session.releasePointer(PointerButton.Primary, x, y)
+                        dragging = false
+                    } else if (pressed.size != fingers) {
+                        // A finger joined or left: the centre and spread jump, which is not a movement.
+                        if (!scrolling && !viewing) {
+                            startCentroid = centroid
+                            startSpan = span
+                        }
+                    } else if (!scrolling && !viewing) {
+                        val slop = viewConfiguration.touchSlop
+                        when {
+                            kotlin.math.abs(span - startSpan) > slop -> viewing = true
+                            (centroid - startCentroid).getDistance() > slop -> scrolling = true
+                        }
+                    } else if (scrolling) {
+                        val delta = centroid - lastCentroid
+                        session.scroll(delta.x / density, delta.y / density)
+                    } else {
+                        val factor = if (lastSpan > 0f && span > 0f) span / lastSpan else 1f
+                        onView(centroid, centroid - lastCentroid, factor)
                     }
-                } else if (scrolling) {
-                    val delta = centroid - lastCentroid
-                    session.scroll(delta.x / density, delta.y / density)
-                } else {
-                    val factor = if (lastSpan > 0f && span > 0f) span / lastSpan else 1f
-                    onView(centroid, centroid - lastCentroid, factor)
+                    fingers = pressed.size
+                    lastCentroid = centroid
+                    lastSpan = span
+                    event.changes.forEach { it.consume() }
+                    continue
                 }
-                lastCentroid = centroid
-                lastSpan = span
-                event.changes.forEach { it.consume() }
-                continue
-            }
-            if (twoFingers) continue
-            val change = pressed.first()
-            if (!moved && (change.position - start).getDistance() > viewConfiguration.touchSlop) {
-                moved = true
-                if (change.uptimeMillis - startTime >= viewConfiguration.longPressTimeoutMillis) {
-                    dragging = true
-                    session.pressPointer(PointerButton.Primary, x, y)
+                fingers = pressed.size
+                if (twoFingers || !onPicture) continue
+                val change = pressed.first()
+                if (!moved && (change.position - start).getDistance() > viewConfiguration.touchSlop) {
+                    moved = true
+                    if (change.uptimeMillis - startTime >= viewConfiguration.longPressTimeoutMillis) {
+                        dragging = true
+                        session.pressPointer(PointerButton.Primary, x, y)
+                    }
                 }
+                if (moved && change.positionChange() != Offset.Zero) {
+                    val mapped = toMac(change.position.x, change.position.y)
+                    x = mapped.first
+                    y = mapped.second
+                    session.movePointer(x, y)
+                }
+                change.consume()
             }
-            if (moved && change.positionChange() != Offset.Zero) {
-                val mapped = toMac(change.position.x, change.position.y)
-                x = mapped.first
-                y = mapped.second
-                session.movePointer(x, y)
-            }
-            change.consume()
+        } finally {
+            // However the gesture ends (lifted, called off, or this input handler stopped), the
+            // Mac's button must not stay down.
+            if (dragging) session.releasePointer(PointerButton.Primary, x, y)
         }
         when {
-            twoFingers -> Unit
-            dragging -> session.releasePointer(PointerButton.Primary, x, y)
-            !moved -> {
-                val held = currentEvent.changes.firstOrNull()?.uptimeMillis?.minus(startTime) ?: 0
+            cancelled || twoFingers || dragging || moved || !onPicture -> Unit
+            else -> {
+                val held = lastUptime - startTime
                 val button = if (held >= viewConfiguration.longPressTimeoutMillis) PointerButton.Secondary else PointerButton.Primary
                 session.pressPointer(button, x, y)
                 session.releasePointer(button, x, y)

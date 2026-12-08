@@ -11,6 +11,7 @@ class UnavailableSession : RemoteSession {
         MutableStateFlow(SessionState.Ended("This build cannot connect yet: the protocol layer is not finished.", canRetry = false))
 
     override fun setSurface(surface: Surface?) = Unit
+    override fun clearSurface(surface: Surface) = Unit
     override fun logInAsSelf() = Unit
     override fun movePointer(x: Int, y: Int) = Unit
     override fun pressPointer(button: PointerButton, x: Int, y: Int) = Unit
@@ -19,5 +20,6 @@ class UnavailableSession : RemoteSession {
     override fun key(keysym: Int, down: Boolean) = Unit
     override fun type(text: String) = Unit
     override fun requestDisplaySize(widthPoints: Int, heightPoints: Int, scale: Int) = Unit
+    override fun releaseAll() = Unit
     override fun close() = Unit
 }

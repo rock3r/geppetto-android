@@ -899,9 +899,23 @@ class HighPerformanceSession(
 
     /** Watches the picture leg: blocked at the start, stalled or broken for good later. */
     private suspend fun watchMedia() {
+        var checkedAt = clock.markNow()
         while (scope.isActive && !isFinished.get()) {
             delay(options.timing.healthCheckInterval)
             val now = clock.markNow()
+            // A check far later than asked means this process was frozen (Android does that to an
+            // app in the background). Its unread packets say nothing about the path: start counting again.
+            val gap = now - checkedAt
+            checkedAt = now
+            if (gap > options.timing.healthCheckInterval + FROZEN_MARGIN) {
+                note("this process was not running for $gap; watching the pictures again from now")
+                if (mediaWatchEpoch != null) mediaWatchEpoch = now
+                // A session still starting gets back the time it lost.
+                firstPictureDeadline += gap
+                answeredAt = answeredAt?.plus(gap)
+                streamRestartedForStallAt = null
+                continue
+            }
             val receiver = receiver
             val statistics = receiver?.videoStatistics(0)
             val epoch = mediaWatchEpoch
@@ -1306,3 +1320,6 @@ class HighPerformanceSession(
         scope.coroutineContext[Job]?.cancel()
     }
 }
+
+/** How much later than asked a health check may come before the process counts as having been frozen. */
+private val FROZEN_MARGIN = 3.seconds

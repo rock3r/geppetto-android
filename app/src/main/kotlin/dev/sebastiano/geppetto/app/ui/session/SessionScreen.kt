@@ -25,6 +25,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -48,6 +49,8 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import dev.sebastiano.geppetto.app.session.RemoteSession
@@ -77,12 +80,10 @@ fun SessionScreen(
             .focusable()
             .onKeyEvent { event -> HardwareKeys.send(session, event) },
     ) {
-        val streaming = state as? SessionState.Streaming
-        if (streaming != null) {
-            RemoteSurface(session, streaming, viewport, Modifier.align(Alignment.Center))
-        } else {
-            // Keep a surface ready while connecting, so the first picture has somewhere to go.
-            RemoteSurface(session, null, viewport, Modifier.align(Alignment.Center))
+        // One surface for the whole visit, ready while connecting, so the first picture has somewhere
+        // to go and is not lost when streaming starts. A new session (after a retry) gets a new one.
+        key(session) {
+            RemoteSurface(session, state as? SessionState.Streaming, viewport, Modifier.align(Alignment.Center))
         }
         when (state) {
             SessionState.Connecting -> ProgressCard(macName, "Connecting…", Modifier.align(Alignment.Center), onLeave)
@@ -103,6 +104,9 @@ fun SessionScreen(
         keyboardFocus.requestFocus()
         onDispose { }
     }
+    // A key or button held when the app leaves the screen would never be let go: its release
+    // goes to whatever the phone shows next.
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { session.releaseAll() }
 }
 
 @Composable
@@ -119,13 +123,13 @@ private fun RemoteSurface(session: RemoteSession, streaming: SessionState.Stream
             .fillMaxSize()
             .clipToBounds()
             .onSizeChanged { viewport.container = Size(it.width.toFloat(), it.height.toFloat()) }
-            .pointerInput(session, streaming) {
-                if (streaming != null) {
-                    touchInput(session, onView = viewport::transform) { x, y ->
+            .pointerInput(session, streamWidth, streamHeight) {
+                if (streamWidth > 0 && streamHeight > 0) {
+                    touchInput(session, onView = viewport::transform, isOnPicture = { viewport.bounds.contains(it) }) { x, y ->
                         val point = viewport.toContent(Offset(x, y))
                         Pair(
-                            point.x.toInt().coerceIn(0, streaming.width - 1),
-                            point.y.toInt().coerceIn(0, streaming.height - 1),
+                            point.x.toInt().coerceIn(0, streamWidth - 1),
+                            point.y.toInt().coerceIn(0, streamHeight - 1),
                         )
                     }
                 }
@@ -137,7 +141,7 @@ private fun RemoteSurface(session: RemoteSession, streaming: SessionState.Stream
                     holder.addCallback(object : SurfaceHolder.Callback {
                         override fun surfaceCreated(holder: SurfaceHolder) = session.setSurface(holder.surface)
                         override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = Unit
-                        override fun surfaceDestroyed(holder: SurfaceHolder) = session.setSurface(null)
+                        override fun surfaceDestroyed(holder: SurfaceHolder) = session.clearSurface(holder.surface)
                     })
                 }
             },

@@ -199,6 +199,9 @@ class ARDConnection(
             offering.contains(SecurityType.diffieHellman) || offering.contains(SecurityType.rsa)
 
         private const val READ_SIZE = 1 shl 18
+
+        /** How much later than asked a check may come before the process counts as having been frozen. */
+        private val FROZEN_MARGIN: Duration = 3.seconds
     }
 
     // Handshake
@@ -573,16 +576,27 @@ class ARDConnection(
      * sends its heartbeat every [heartbeatInterval], so a silence of [controlSilenceLimit] means
      * the path or the Mac is gone (it lost power, the network went away) while the socket stays
      * open. Checks every [pollInterval]. Cancel it to stop watching.
+     *
+     * A check that comes much later than asked means this process was not running (Android
+     * freezes an app in the background). What the Mac sent meanwhile is still unread, so the count
+     * starts again from that moment instead of ending a connection that may be fine.
      */
     suspend fun awaitSilence(
         limit: Duration = controlSilenceLimit,
         since: ComparableTimeMark? = null,
         pollInterval: Duration = 1.seconds,
     ) {
+        var from = since
+        var checkedAt = timeSource.markNow()
+        var wait = Duration.ZERO
         while (true) {
-            val silence = silence(since)
+            val now = timeSource.markNow()
+            if (now - checkedAt > wait + FROZEN_MARGIN) from = now
+            checkedAt = now
+            val silence = silence(from)
             if (silence >= limit) return
-            delay(minOf(limit - silence, pollInterval))
+            wait = minOf(limit - silence, pollInterval)
+            delay(wait)
         }
     }
 

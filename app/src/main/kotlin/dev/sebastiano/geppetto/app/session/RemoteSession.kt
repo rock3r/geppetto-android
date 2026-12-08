@@ -35,6 +35,9 @@ interface RemoteSession {
     /** Where decoded pictures are drawn, or `null` while there is no surface (the app is in the background). */
     fun setSurface(surface: Surface?)
 
+    /** [surface] is going away. Another surface may already have taken its place; that one stays. */
+    fun clearSurface(surface: Surface)
+
     /** The user chose a session of their own when someone else was signed in. */
     fun logInAsSelf()
 
@@ -56,6 +59,9 @@ interface RemoteSession {
 
     /** Tells the Mac the size the viewer would like, in points, after a rotation or resize. */
     fun requestDisplaySize(widthPoints: Int, heightPoints: Int, scale: Int)
+
+    /** Lets go of every key and button held on the Mac (the app went to the background mid-gesture). */
+    fun releaseAll()
 
     fun close()
 }

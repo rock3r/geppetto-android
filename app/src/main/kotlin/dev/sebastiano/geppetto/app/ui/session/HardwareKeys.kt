@@ -20,8 +20,8 @@ object HardwareKeys {
             KeyEventType.KeyUp -> false
             else -> return false
         }
-        // Repeats come from the viewer (upstream: 225 ms, then every 30 ms); Android's own repeats are
-        // passed through as further key-down events, which the Mac treats the same way.
+        // Repeats come from the viewer, as the Mac expects (upstream: 225 ms, then every 30 ms). The
+        // session ignores a press of a key already down, so Android's own repeats change nothing.
         val keysym = keysym(native) ?: return false
         session.key(keysym, down)
         return true
