@@ -21,6 +21,9 @@ import kotlin.concurrent.thread
 class RendererCheckActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Debug check only: draw over the lock screen so it can run unattended. It does not unlock.
+        setShowWhenLocked(true)
+        setTurnScreenOn(true)
         val view = SurfaceView(this)
         setContentView(view)
         view.holder.addCallback(object : SurfaceHolder.Callback {
