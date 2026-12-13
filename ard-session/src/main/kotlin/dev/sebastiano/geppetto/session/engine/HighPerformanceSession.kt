@@ -52,6 +52,7 @@ import java.security.SecureRandom
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.math.roundToInt
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -935,6 +936,8 @@ class HighPerformanceSession(
     /** Watches the picture leg: blocked at the start, stalled or broken for good later. */
     private suspend fun watchMedia() {
         var checkedAt = clock.markNow()
+        // The picture leg's counts when the stream was last started again, to measure loss since.
+        var countsAtRestart = 0L to 0L
         while (scope.isActive && !isFinished.get()) {
             delay(options.timing.healthCheckInterval)
             val now = clock.markNow()
@@ -966,7 +969,8 @@ class HighPerformanceSession(
                     }
                 }
                 if (now >= firstPictureDeadline) {
-                    finish(State.Ended("No picture arrived from the Mac.", canRetry = true))
+                    val lost = statistics?.lostShareSince() ?: 0.0
+                    finish(State.Ended(heavyLossReason(lost) ?: "No picture arrived from the Mac.", canRetry = true))
                     return
                 }
                 continue
@@ -982,13 +986,25 @@ class HighPerformanceSession(
             if (last == null || now - last >= options.timing.stallRestartMemory) {
                 streamRestartedForStallAt = now
                 mediaWatchEpoch = now
+                countsAtRestart = statistics.packets to statistics.expectedPackets
                 note("starting the stream again on the same connection")
                 reassertVirtualDisplays()
             } else {
-                finish(State.Ended("The Mac's pictures stopped.", canRetry = true))
+                val lost = statistics.lostShareSince(countsAtRestart.first, countsAtRestart.second)
+                finish(State.Ended(heavyLossReason(lost) ?: "The Mac's pictures stopped.", canRetry = true))
                 return
             }
         }
+    }
+
+    /**
+     * Why pictures fail on a path that loses [lostShare] of them: a keyframe is sent as dozens of
+     * packets and needs every one. `null` when the loss is too small to blame.
+     */
+    private fun heavyLossReason(lostShare: Double): String? {
+        if (lostShare < MediaLegStatistics.HEAVY_LOSS) return null
+        note("${(lostShare * 100).roundToInt()}% of picture packets were lost")
+        return lossReason(lostShare)
     }
 
     // Input (ARDSessionCore)
@@ -1361,3 +1377,12 @@ class HighPerformanceSession(
 
 /** How much later than asked a health check may come before the process counts as having been frozen. */
 private val FROZEN_MARGIN = 3.seconds
+
+/**
+ * What a viewer is told when [lostShare] of the Mac's picture packets never reach it. It says what
+ * was measured and no more: where on the path they are lost is not known from this side.
+ */
+internal fun lossReason(lostShare: Double): String {
+    val percent = (lostShare * 100).roundToInt().coerceIn(1, 100)
+    return "About $percent% of the Mac's picture packets never reached this device, so no whole picture could be shown."
+}

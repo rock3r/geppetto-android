@@ -96,6 +96,29 @@ data class MediaLegStatistics(
      */
     var bandwidthEstimate: Int = 0,
 ) {
+    /**
+     * The share of the Mac's picture packets that never arrived since [packetsBefore] of
+     * [expectedBefore] had, from 0 to 1. It is 0 until [LOSS_SAMPLE] packets were sent since then,
+     * too few to judge the path by.
+     */
+    fun lostShareSince(packetsBefore: Long = 0, expectedBefore: Long = 0): Double {
+        val expected = expectedPackets - expectedBefore
+        if (expected < LOSS_SAMPLE) return 0.0
+        val lost = (expected - (packets - packetsBefore)).coerceAtLeast(0)
+        return lost.toDouble() / expected
+    }
+
+    companion object {
+        /** The fewest packets a loss share is worked out from. */
+        const val LOSS_SAMPLE = 200L
+
+        /**
+         * A loss share at or above this one keeps a keyframe, sent as dozens of packets, from ever
+         * arriving whole. Measured: with 27 to 30% lost, no picture ever arrived.
+         */
+        const val HEAVY_LOSS = 0.05
+    }
+
     /** What a watchdog should make of a picture leg. */
     enum class Health {
         HEALTHY,

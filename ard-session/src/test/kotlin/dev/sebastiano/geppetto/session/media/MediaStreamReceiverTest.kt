@@ -863,6 +863,27 @@ class MediaHealthTest {
         // Silence is the plainer finding when both hold.
         assertEquals(MediaLegStatistics.Health.SILENT, health(heard = 80.seconds, waiting = 70.seconds, now = 100.seconds))
     }
+
+    @Test fun lossIsTheShareOfNumberedPacketsThatNeverCame() {
+        val statistics = MediaLegStatistics(packets = 3296, expectedPackets = 4618)
+        assertEquals(0.286, statistics.lostShareSince(), 0.001)
+    }
+
+    @Test fun tooFewPacketsSayNothingAboutLoss() {
+        assertEquals(0.0, MediaLegStatistics(packets = 100, expectedPackets = 199).lostShareSince())
+    }
+
+    /** After a long clean stretch, only what came since the restart tells whether the path got worse. */
+    @Test fun lossCanBeMeasuredFromALaterPoint() {
+        val statistics = MediaLegStatistics(packets = 100_000 + 700, expectedPackets = 100_000 + 1_000)
+        assertTrue(statistics.lostShareSince() < MediaLegStatistics.HEAVY_LOSS)
+        assertEquals(0.3, statistics.lostShareSince(packetsBefore = 100_000, expectedBefore = 100_000), 0.001)
+    }
+
+    @Test fun moreArrivingThanNumberedIsNoLoss() {
+        // Duplicates can make the count run ahead of the numbering.
+        assertEquals(0.0, MediaLegStatistics(packets = 520, expectedPackets = 500).lostShareSince())
+    }
 }
 
 private fun <T> MutableList<T>.swap(a: Int, b: Int) {

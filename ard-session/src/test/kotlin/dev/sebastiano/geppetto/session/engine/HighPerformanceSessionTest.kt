@@ -528,4 +528,11 @@ class HighPerformanceSessionTest {
         assertEquals(0, harness.mac.offerCount)
         assertIs<State.StartingVideo>(harness.session.state.value)
     }
+
+    @Test fun heavyLossIsNamedWithItsShare() {
+        assertEquals(
+            "About 29% of the Mac's picture packets never reached this device, so no whole picture could be shown.",
+            lossReason(0.286),
+        )
+    }
 }
