@@ -2,6 +2,7 @@
 package dev.sebastiano.geppetto.app.ui.session
 
 import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerInputScope
@@ -32,6 +33,8 @@ suspend fun PointerInputScope.touchInput(
 ) {
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false)
+        // A mouse is handled by mouseInput, button by button.
+        if (down.type == PointerType.Mouse) return@awaitEachGesture
         val start = down.position
         val startTime = down.uptimeMillis
         // A finger that lands on the black bars beside the picture points at nothing on the Mac.

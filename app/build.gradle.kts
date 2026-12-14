@@ -50,6 +50,9 @@ dependencies {
     implementation(libs.androidx.navigation3.ui)
     implementation(libs.androidx.lifecycle.viewmodel.navigation3)
     implementation(libs.androidx.compose.material.icons.core)
+    implementation(libs.jsch)
     debugImplementation(libs.androidx.compose.ui.tooling)
     testImplementation(libs.junit)
+    // Android's org.json is a stub in local unit tests.
+    testImplementation(libs.org.json)
 }

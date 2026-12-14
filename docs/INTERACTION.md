@@ -3,7 +3,9 @@
 This spec says what every gesture, button and key does on the session screen. New features must
 fit into it. If a feature needs a gesture or a button that is already taken, change this spec first.
 
-Status: draft, 2026-12-14. Nothing here is built yet unless the "Today" column says so.
+Status: draft, 2026-12-14. Built so far: the control strip, the keyboard button and extra-keys row,
+hardware mouse support, and the Shortcuts sheet (reading over SSH with a password, else the macOS
+defaults). Editing or hiding shortcuts in Geppetto is not built yet.
 
 ## Principles
 
@@ -130,6 +132,9 @@ in System Settings › Keyboard › Keyboard Shortcuts, so a built-in list would
   settings. The plan is to read the preferences over SSH when the Mac has Remote Login turned on,
   with the same user name and password as the session. The SSH library must be Apache-2.0 or
   similar (for example sshj). Geppetto runs one fixed read-only command and nothing else.
+- Measured on Coso on 2026-12-14: its SSH server accepts only public keys
+  (`Auth fail for methods 'publickey'`), so a password sign-in cannot read the shortcuts there.
+  Macs set up like this need a key that Geppetto holds, or the in-app list below.
 - When SSH is not available, the sheet uses the macOS default combinations and says so on the
   sheet. The user can then change or hide any action for that Mac.
 - An action that is turned off on the Mac is hidden.

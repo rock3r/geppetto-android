@@ -22,6 +22,8 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.take
+import dev.sebastiano.geppetto.app.shortcuts.ShortcutSet
 
 /**
  * Owns one session for one Mac. It lives as long as the session screen's back-stack entry, so a
@@ -40,6 +42,11 @@ class SessionViewModel(
     // the screen shows "Connecting…" meanwhile.
     private val _session = MutableStateFlow<RemoteSession>(StartingSession)
     val session: StateFlow<RemoteSession> = _session.asStateFlow()
+
+    private val _shortcuts = MutableStateFlow<ShortcutSet?>(null)
+
+    /** The Mac shortcuts the sheet offers; `null` until they have been read. */
+    val shortcuts: StateFlow<ShortcutSet?> = _shortcuts.asStateFlow()
 
     init {
         viewModelScope.launch {
@@ -64,6 +71,15 @@ class SessionViewModel(
             .map { it !is SessionState.Ended }
             .distinctUntilChanged()
             .onEach { live -> if (live) graph.sessionKeepAlive.start(mac.name) else graph.sessionKeepAlive.stop() }
+            .launchIn(viewModelScope)
+        // The Mac's own shortcut settings, read once a session is streaming; a new session reads them
+        // again, so a change made on the Mac shows up.
+        @OptIn(ExperimentalCoroutinesApi::class)
+        _session.flatMapLatest { session -> session.state.filter { it is SessionState.Streaming }.take(1) }
+            .onEach {
+                val password = password ?: return@onEach
+                _shortcuts.value = graph.shortcutReader.read(mac.host, mac.username, password)
+            }
             .launchIn(viewModelScope)
         graph.sessionKeepAlive.disconnects
             .onEach { disconnect() }

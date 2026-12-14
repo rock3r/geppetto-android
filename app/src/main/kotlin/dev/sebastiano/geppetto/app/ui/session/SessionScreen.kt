@@ -1,6 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 package dev.sebastiano.geppetto.app.ui.session
 
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.pointer.PointerEventPass
+import dev.sebastiano.geppetto.app.shortcuts.ShortcutSet
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import androidx.compose.foundation.background
@@ -16,7 +33,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -38,11 +54,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.foundation.focusable
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalView
@@ -60,31 +72,51 @@ import dev.sebastiano.geppetto.app.session.SessionState
  * The Mac's screen. The connection state is shown here, on this screen, from the first frame after
  * the user taps a Mac (the user is never kept waiting on the list).
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SessionScreen(
     macName: String,
     session: RemoteSession,
     state: SessionState,
+    shortcuts: ShortcutSet?,
     onLeave: () -> Unit,
     onRetry: () -> Unit,
     onSignInAgain: () -> Unit,
 ) {
-    ImmersiveWhileStreaming(state is SessionState.Streaming)
-    val keyboardFocus = remember { FocusRequester() }
+    val streaming = state is SessionState.Streaming
+    ImmersiveWhileStreaming(streaming)
     val viewport = remember { Viewport() }
-    Box(
-        Modifier
-            .fillMaxSize()
-            .background(Color.Black)
-            .focusRequester(keyboardFocus)
-            .focusable()
-            // Keys typed before the picture shows would reach the Mac later, wherever its focus is then.
-            .onKeyEvent { event -> state is SessionState.Streaming && HardwareKeys.send(session, event) },
-    ) {
-        // One surface for the whole visit, ready while connecting, so the first picture has somewhere
-        // to go and is not lost when streaming starts. A new session (after a retry) gets a new one.
-        key(session) {
-            RemoteSurface(session, state as? SessionState.Streaming, viewport, Modifier.align(Alignment.Center))
+    val currentSession by rememberUpdatedState(session)
+    val keyboard = remember { KeyboardInput { currentSession } }
+    val ime = rememberImeController()
+    val imeOpen = WindowInsets.isImeVisible
+    var controlsOpen by rememberSaveable { mutableStateOf(false) }
+    var shortcutsOpen by rememberSaveable { mutableStateOf(false) }
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+        // Holds the window's focus, so a hardware keyboard always reaches the Mac, and is what the
+        // phone's keyboard types into. Keys typed before the picture shows would reach the Mac
+        // later, wherever its focus is then, so they are dropped.
+        ImeBridge(
+            controller = ime,
+            keyboard = keyboard,
+            onHardwareKey = { event -> streaming && HardwareKeys.send(currentSession, KeyEvent(event)) },
+            modifier = Modifier.size(1.dp),
+        )
+        Column(Modifier.fillMaxSize()) {
+            // One surface for the whole visit, ready while connecting, so the first picture has
+            // somewhere to go and is not lost when streaming starts. A new session (after a retry)
+            // gets a new one. With the phone's keyboard open, the picture sits above it.
+            key(session) {
+                RemoteSurface(
+                    session,
+                    state as? SessionState.Streaming,
+                    viewport,
+                    onTouch = { controlsOpen = false },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            if (streaming && imeOpen) ExtraKeysRow(keyboard)
+            Spacer(Modifier.windowInsetsPadding(WindowInsets.ime.only(WindowInsetsSides.Bottom)))
         }
         when (state) {
             SessionState.Connecting -> ProgressCard(macName, "Connecting…", Modifier.align(Alignment.Center), onLeave)
@@ -98,12 +130,24 @@ fun SessionScreen(
                 dismissButton = { TextButton(onClick = onLeave) { Text("Cancel") } },
             )
             is SessionState.Ended -> EndedCard(macName, state, Modifier.align(Alignment.Center), onLeave, onRetry, onSignInAgain)
-            is SessionState.Streaming -> SessionControls(onLeave, viewport, Modifier.align(Alignment.TopEnd).safeDrawingPadding())
+            is SessionState.Streaming -> ControlStrip(
+                open = controlsOpen,
+                onOpenChange = { controlsOpen = it },
+                keyboardOpen = imeOpen,
+                onKeyboard = { if (imeOpen) ime.hide() else ime.show() },
+                onShortcuts = {
+                    controlsOpen = false
+                    shortcutsOpen = true
+                },
+                zoomed = viewport.isZoomed,
+                onFit = viewport::fit,
+                onDisconnect = onLeave,
+                modifier = Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top)),
+            )
         }
-    }
-    DisposableEffect(Unit) {
-        keyboardFocus.requestFocus()
-        onDispose { }
+        if (streaming && shortcutsOpen) {
+            ShortcutsSheet(shortcuts, onPick = { it.send(currentSession) }, onDismiss = { shortcutsOpen = false })
+        }
     }
     // A key or button held when the app leaves the screen would never be let go: its release
     // goes to whatever the phone shows next.
@@ -111,7 +155,7 @@ fun SessionScreen(
 }
 
 @Composable
-private fun RemoteSurface(session: RemoteSession, streaming: SessionState.Streaming?, viewport: Viewport, modifier: Modifier) {
+private fun RemoteSurface(session: RemoteSession, streaming: SessionState.Streaming?, viewport: Viewport, onTouch: () -> Unit, modifier: Modifier) {
     val streamWidth = streaming?.width ?: 0
     val streamHeight = streaming?.height ?: 0
     // A new picture size (after a rotation) starts zoomed out.
@@ -124,6 +168,24 @@ private fun RemoteSurface(session: RemoteSession, streaming: SessionState.Stream
             .fillMaxSize()
             .clipToBounds()
             .onSizeChanged { viewport.container = Size(it.width.toFloat(), it.height.toFloat()) }
+            // Any touch on the Mac's screen closes the controls; the touch itself still goes to the Mac.
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    onTouch()
+                }
+            }
+            .pointerInput(session, streamWidth, streamHeight) {
+                if (streamWidth > 0 && streamHeight > 0) {
+                    mouseInput(session, isOnPicture = { viewport.bounds.contains(it) }) { x, y ->
+                        val point = viewport.toContent(Offset(x, y))
+                        Pair(
+                            point.x.toInt().coerceIn(0, streamWidth - 1),
+                            point.y.toInt().coerceIn(0, streamHeight - 1),
+                        )
+                    }
+                }
+            }
             .pointerInput(session, streamWidth, streamHeight) {
                 if (streamWidth > 0 && streamHeight > 0) {
                     touchInput(session, onView = viewport::transform, isOnPicture = { viewport.bounds.contains(it) }) { x, y ->
@@ -195,14 +257,6 @@ private fun EndedCard(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun SessionControls(onLeave: () -> Unit, viewport: Viewport, modifier: Modifier) {
-    Row(modifier.padding(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (viewport.isZoomed) FilledTonalButton(onClick = viewport::fit) { Text("Fit") }
-        FilledTonalButton(onClick = onLeave) { Text("Disconnect") }
     }
 }
 

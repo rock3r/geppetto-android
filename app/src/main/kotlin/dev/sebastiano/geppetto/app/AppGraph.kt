@@ -11,6 +11,7 @@ import dev.sebastiano.geppetto.app.data.SavedMac
 import dev.sebastiano.geppetto.app.session.HighPerformanceRemoteSession
 import dev.sebastiano.geppetto.app.session.RemoteSessionFactory
 import dev.sebastiano.geppetto.app.session.SessionService
+import dev.sebastiano.geppetto.app.shortcuts.ShortcutReader
 
 /** The app's long-lived objects. Small enough that a DI framework would cost more than it saves. */
 class AppGraph(context: Context) {
@@ -19,6 +20,8 @@ class AppGraph(context: Context) {
     val settings = AppSettings(context)
     val discovery = MacDiscovery(context)
     val sessionKeepAlive = SessionService.KeepAlive(context.applicationContext)
+    /** Reads each Mac's keyboard shortcuts over SSH; host keys it trusted are kept here. */
+    val shortcutReader = ShortcutReader(java.io.File(context.noBackupFilesDir, "ssh_known_hosts"))
     /** Opens real sessions. Previews and tests put a factory of `UnavailableSession`s here. */
     var sessionFactory: RemoteSessionFactory = RemoteSessionFactory {
         HighPerformanceRemoteSession(it, keepsNetworkInBackground = { sessionKeepAlive.isRunning })

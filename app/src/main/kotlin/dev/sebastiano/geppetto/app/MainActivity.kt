@@ -160,6 +160,7 @@ private fun App() {
                     macName = mac.name,
                     session = session,
                     state = state,
+                    shortcuts = model.shortcuts.collectAsStateWithLifecycle().value,
                     onLeave = { backStack.remove(key) },
                     onRetry = model::retry,
                     onSignInAgain = {
