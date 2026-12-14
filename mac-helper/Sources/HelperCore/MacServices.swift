@@ -14,6 +14,8 @@ public final class MacServices: HelperServices {
 
     /// Whether `focus.watch` may show the system's Accessibility prompt. Off in headless mode.
     private let mayPrompt: Bool
+    /// The Accessibility prompt shows at most once per run, not on every phone connection.
+    private var prompted = false
     private let focus: FocusWatcher
     private var focusWatchers = Set<ObjectIdentifier>()
     private var pollTimer: Timer?
@@ -178,8 +180,9 @@ public final class MacServices: HelperServices {
 
     public func addFocusWatcher(_ watcher: ObjectIdentifier) -> JSON {
         focusWatchers.insert(watcher)
-        if !AXIsProcessTrusted() && mayPrompt {
+        if !AXIsProcessTrusted() && mayPrompt && !prompted {
             // The system prompt, shown only when a phone first asks for focus events.
+            prompted = true
             let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
             _ = AXIsProcessTrustedWithOptions(options)
         }
