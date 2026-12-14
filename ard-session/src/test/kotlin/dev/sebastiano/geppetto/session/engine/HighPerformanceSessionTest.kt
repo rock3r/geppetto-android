@@ -18,12 +18,12 @@
 // aLayoutThatIsNotTheSessionsIsReassertedOnlyOnce, inputIsHeldAroundADisplayChange,
 // teardownLetsGoOfHeldInputAndClosesBeforeReturning, aSessionEndedByAProtocolViolationStillLetsGoOfHeldKeys,
 // mediaThatNeverArrivesIsReportedAsBlockedSoon, inputIsHeldUntilTheMacWillTakeItThenArrivesInOrder.
-// Added: the end-to-end test, the pointer nudge, viewer-side key repeat, sealed input and
-// acknowledgements.
+// Added: the end-to-end test, the pointer nudge, viewer-side key repeat, sealed input,
+// acknowledgements, and the paused stream (in place of returningFromTheBackgroundStartsAFreshStream).
 //
 // Left out, because this session does not have what they test: theComputersOwnDisplaysAreMadeAsVirtualOnesOfTheirSize
 // and virtualDisplaysAreAskedForLikeTheMacsOwnScreens (the session always asks for a size),
-// returningFromTheBackgroundStartsAFreshStream (no suspend), sustainedLossStepsDownThenEnds and
+// sustainedLossStepsDownThenEnds and
 // the HDR tests (no constrained profile, no HDR), aSecondDisplayWithoutAPortFailsAtOnce,
 // twoDisplaysEachGetAStream and aSecondLegThatNeverArrivesIsNoticed (one display only),
 // resizesInARowSupersedeEachOther, aDisplayIsLiveAgainOnceAChangeTheMacNeverAnswersTimesOut and
@@ -257,6 +257,25 @@ class HighPerformanceSessionTest {
         harness.media.stopMedia()
         val ended = harness.ended()
         assertEquals("The Mac's pictures stopped.", ended.reason)
+    }
+
+    /**
+     * In the background the stream is paused: a new configuration ends the Mac's stream, and no
+     * offer follows until the viewer wants pictures again. Silence meanwhile ends nothing.
+     */
+    @Test
+    fun aPausedStreamGetsNoOfferUntilItResumes() {
+        val harness = Harness(timing = quick.copy(mediaSilenceLimit = 700.milliseconds, healthCheckInterval = 100.milliseconds)).start()
+        harness.streaming()
+        harness.session.pauseMedia()
+        until("the configuration that ends the stream") { negotiation(harness.mac) == "coc" }
+        Thread.sleep(1_500)
+        assertEquals("coc", negotiation(harness.mac))
+        assertFalse(harness.session.state.value is State.Ended)
+        harness.session.resumeMedia()
+        until("an offer on the ports already named") { negotiation(harness.mac) == "coco" }
+        until("the new stream's pictures") { harness.media.streamCount == 2 }
+        assertFalse(harness.session.state.value is State.Ended)
     }
 
     @Test

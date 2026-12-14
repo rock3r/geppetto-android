@@ -438,6 +438,9 @@ class HighPerformanceSession(
 
     @Volatile
     private var mediaWatchEpoch: TimeSource.Monotonic.ValueTimeMark? = null
+
+    /** The viewer wants no stream for now (the app is in the background). Touched only on [engine]. */
+    private var paused = false
     private var streamRestartedForStallAt: TimeSource.Monotonic.ValueTimeMark? = null
 
     private fun mode(pointWidth: Int, pointHeight: Int, scale: Int): VirtualDisplayMode =
@@ -679,6 +682,7 @@ class HighPerformanceSession(
      * offer is unanswered. A second offer while one is starting breaks the Mac's capture.
      */
     private suspend fun offerIfReady(): Boolean {
+        if (paused) return false
         val state = negotiation ?: return false
         val layout = layout ?: return false
         val ports = state.ports ?: return false
@@ -858,6 +862,45 @@ class HighPerformanceSession(
         }
     }
 
+    /**
+     * Stops the picture and sound stream while nobody can see it, so the Mac encodes and sends
+     * nothing. The connection stays open; [resumeMedia] starts a new stream.
+     *
+     * There is no message that pauses a stream. A display configuration ends it, and the Mac then
+     * waits with its ports named until an offer comes. Measured on a real Mac (2026-12-14): closing
+     * the media ports alone, or dropping the media-stream encoding, left it sending about 250
+     * datagrams a second; after the configuration it sent none.
+     */
+    fun pauseMedia() {
+        scope.launch(engine) {
+            if (paused || isFinished.get()) return@launch
+            paused = true
+            note("pausing the stream while the app is in the background")
+            receiver?.stop()
+            receiver = null
+            negotiation?.boundPorts = null
+            // A new display configuration ends the Mac's stream; the Mac then names its ports and
+            // waits for an offer, which is not sent until the stream is wanted again.
+            reassertVirtualDisplays()
+        }
+    }
+
+    /** Starts a new stream after [pauseMedia], on fresh ports, as after a stall. */
+    fun resumeMedia() {
+        scope.launch(engine) {
+            if (!paused || isFinished.get()) return@launch
+            paused = false
+            note("starting the stream again after a pause")
+            val now = clock.markNow()
+            // The watchdog judges the new stream from now, with its usual limits.
+            if (mediaWatchEpoch != null) mediaWatchEpoch = now else firstPictureDeadline = now + options.timing.firstPictureTimeout
+            answeredAt = null
+            streamRestartedForStallAt = null
+            // Ports the Mac named during the pause take an offer at once; otherwise ask for new ones.
+            if (!offerIfReady()) reassertVirtualDisplays()
+        }
+    }
+
     /** Starts the stream afresh on the same connection: new ports and a new offer. */
     fun restartStream() {
         scope.launch(engine) { reassertVirtualDisplays() }
@@ -945,6 +988,8 @@ class HighPerformanceSession(
             // app in the background). Its unread packets say nothing about the path: start counting again.
             val gap = now - checkedAt
             checkedAt = now
+            // A paused stream sends nothing, which says nothing about the path.
+            if (paused) continue
             if (gap > options.timing.healthCheckInterval + FROZEN_MARGIN) {
                 note("this process was not running for $gap; watching the pictures again from now")
                 if (mediaWatchEpoch != null) mediaWatchEpoch = now

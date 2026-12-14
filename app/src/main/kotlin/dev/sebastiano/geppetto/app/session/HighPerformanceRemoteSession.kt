@@ -9,10 +9,13 @@ import dev.sebastiano.geppetto.session.engine.DecodeStallDetector
 import dev.sebastiano.geppetto.session.engine.HighPerformanceSession
 import dev.sebastiano.geppetto.session.transport.Endpoint
 import kotlin.time.TimeSource
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -45,6 +48,9 @@ class HighPerformanceRemoteSession(
 
     /** Set once a surface went away and none replaced it: the app is in the background. Under [lock]. */
     private var inBackground = false
+
+    /** Pauses the stream once the app has stayed in the background a while. Under [lock]. */
+    private var pause: Job? = null
     private val stall = DecodeStallDetector()
 
     /** The SSRC each picture in the decoder came with, by RTP timestamp. Under [lock]. */
@@ -169,8 +175,22 @@ class HighPerformanceRemoteSession(
 
     override fun setSurface(surface: Surface?) {
         synchronized(lock) {
-            if (this.surface != null && surface == null) inBackground = true
-            if (surface != null) inBackground = false
+            if (this.surface != null && surface == null) {
+                inBackground = true
+                // Nobody sees the pictures: stop the Mac encoding and sending them. A surface that
+                // comes straight back (a resize) keeps the stream.
+                pause?.cancel()
+                pause = scope.launch {
+                    delay(PAUSE_AFTER)
+                    engine.pauseMedia()
+                }
+            }
+            if (surface != null) {
+                inBackground = false
+                pause?.cancel()
+                pause = null
+                engine.resumeMedia()
+            }
             this.surface = surface
         }
         renderer.setSurface(surface)
@@ -235,6 +255,7 @@ class HighPerformanceRemoteSession(
     private companion object {
         const val TAG = "HighPerformance"
         const val MAX_IN_FLIGHT = 64
+        val PAUSE_AFTER = 2.seconds
         const val BACKGROUND_CUT_REASON =
             "Android cut Geppetto's network while it was in the background, so the session ended."
     }
