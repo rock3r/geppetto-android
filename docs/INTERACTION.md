@@ -1,0 +1,153 @@
+# Geppetto: session interaction spec
+
+This spec says what every gesture, button and key does on the session screen. New features must
+fit into it. If a feature needs a gesture or a button that is already taken, change this spec first.
+
+Status: draft, 2026-12-14. Nothing here is built yet unless the "Today" column says so.
+
+## Principles
+
+- The Mac's screen comes first. Controls are hidden until the user asks for them.
+- Input goes out at once. No gesture waits for an animation.
+- One gesture has one meaning in a given mode. A mode change is always visible on screen.
+- Every action that a gesture does can also be done from a button. Gestures are a shortcut, not the
+  only way.
+- Mac shortcuts come from the Mac's own settings, not from a list built into Geppetto (see
+  [Mac shortcuts](#mac-shortcuts)).
+
+## Input sources
+
+| Source | Today | Planned |
+|---|---|---|
+| Touch, direct mode | Built | Changed as below |
+| Touch, trackpad mode | Not built | New |
+| Hardware keyboard | Built | No change |
+| On-screen keyboard | The session can type text, but no button opens the keyboard | Keyboard button and an extra-keys row |
+| Hardware mouse | Treated as a finger: pressing and moving drags; hovering, the right button and the wheel do nothing | Full mouse support |
+
+## Touch, direct mode
+
+In direct mode the Mac's pointer jumps to the finger. This is the default mode.
+
+| Gesture | Today | Planned |
+|---|---|---|
+| Tap | Click | Click |
+| Two-finger tap | Nothing | Right-click |
+| Press and hold, then lift | Right-click | Precise mode (below), no click |
+| Press and hold, then move | Drag | Precise mode (below) |
+| Tap, then press and move | Nothing | Drag: the button stays down until the finger lifts |
+| One finger moves | Moves the pointer | Moves the pointer |
+| Two fingers move together | Scroll | Scroll |
+| Two fingers pinch | Zoom the picture | Zoom the picture |
+
+Right-click moves to the two-finger tap because press-and-hold becomes precise mode. Drag moves to
+"tap, then press and move", which is the drag gesture on a Mac trackpad.
+
+### Precise mode
+
+Precise mode is for small targets: window edges, menu items, text selection.
+
+- It starts when a finger is held still for the long-press time.
+- The pointer then moves at half the speed of the finger.
+- A loupe shows the area around the pointer, magnified, above the finger so the finger does not
+  cover it. The loupe moves to the other side near a screen edge.
+- Lifting the finger leaves the pointer where it is. Nothing is clicked.
+- While the finger is down, a tap with a second finger clicks. Holding the second finger down
+  presses the button, so moving the first finger drags.
+- A short vibration marks the start of precise mode.
+
+## Touch, trackpad mode
+
+In trackpad mode the phone's screen works like a Mac trackpad. The pointer moves by the finger's
+movement and does not jump to the finger. A pointer is drawn locally so the user always sees it.
+
+| Gesture | Action |
+|---|---|
+| One finger moves | Moves the pointer by the finger's movement, with acceleration |
+| Tap | Click |
+| Two-finger tap | Right-click |
+| Tap, then press and move | Drag |
+| Two fingers move together | Scroll |
+| Two fingers pinch | Zoom the picture |
+| Press and hold | Precise mode, the same as in direct mode |
+| Three fingers up or sideways | Reserved for Mission Control and switching desktops (see [Mac shortcuts](#mac-shortcuts)) |
+
+When the picture is zoomed in, it follows the pointer so the pointer stays on screen.
+
+## Hardware mouse
+
+- Hovering moves the pointer.
+- The left, right and middle buttons are sent as they are.
+- The wheel and a mouse's horizontal wheel scroll.
+- Gestures from an Android touchpad (scroll and pinch) are treated as a Mac trackpad's.
+- Optional: pointer capture, so the phone's own pointer is hidden and moves are relative. This
+  matters on external screens and in desktop mode.
+
+## Control strip
+
+The controls are a small handle at the top edge of the screen. A tap on the handle opens the
+strip. The strip closes when the user taps the Mac's screen. The handle can be dragged along the
+edge so it does not cover what the user needs.
+
+The open strip holds, in this order:
+
+| Button | Action | Phase |
+|---|---|---|
+| Keyboard | Opens or closes the on-screen keyboard | 1 |
+| Shortcuts | Opens the Mac shortcuts sheet | 1 |
+| Mode | Switches between direct and trackpad mode | 2 |
+| Fit | Zooms out to fit the picture (shown only when zoomed in) | Built |
+| Disconnect | Ends the session | Built |
+| Clipboard, Screenshot, Record, Displays and desktops | Later, see [Later work](#later-work) | Later |
+
+## On-screen keyboard
+
+- The Keyboard button opens the phone's keyboard. Text goes to the Mac as it is typed.
+- Above the keyboard, a row adds the keys a phone keyboard lacks: Esc, Tab, ⌘, ⌥, ⌃, ⇧, the four
+  arrows, and a key that opens the F-keys and Delete-forward.
+- A modifier key is "sticky". One tap holds it for the next key only. Two taps lock it until it is
+  tapped again. A locked modifier is drawn filled.
+- The row stays while the keyboard is open, and it also works with a hardware keyboard attached.
+
+Open question: the keyboard cannot open by itself when a text field on the Mac gets focus.
+Geppetto knows of no message in the High Performance protocol that says a text field has focus
+(not checked in depth). Until one is found, the user opens the keyboard with the button.
+
+## Mac shortcuts
+
+The Shortcuts sheet lists actions, not key combinations: Mission Control, application windows,
+show desktop, the desktop to the left or right, desktop 1 to 9, the application switcher,
+Spotlight, the Launchpad or Apps view, and Lock Screen.
+
+The key combination for each action comes from the Mac. A user can change or turn off any of these
+in System Settings › Keyboard › Keyboard Shortcuts, so a built-in list would be wrong.
+
+- Where the combinations live: the Mac stores them in the `com.apple.symbolichotkeys` preferences,
+  under `AppleSymbolicHotKeys`. Each entry has an ID, an `enabled` flag, and the key code and
+  modifiers. Checked on Coso on 2026-12-14: Mission Control (ID 32) is ⌃↑ and is on; Spotlight
+  (ID 64) is **off** on that Mac. A built-in ⌘Space would have done nothing there.
+- How Geppetto reads them: nothing in the ARD protocol, as far as is known, reads a Mac's
+  settings. The plan is to read the preferences over SSH when the Mac has Remote Login turned on,
+  with the same user name and password as the session. The SSH library must be Apache-2.0 or
+  similar (for example sshj). Geppetto runs one fixed read-only command and nothing else.
+- When SSH is not available, the sheet uses the macOS default combinations and says so on the
+  sheet. The user can then change or hide any action for that Mac.
+- An action that is turned off on the Mac is hidden.
+- Geppetto reads the combinations again at the start of each session, so changes on the Mac show
+  up without any action in Geppetto.
+
+Lock Screen is a special case: it may not be an entry in `AppleSymbolicHotKeys`. Check this before
+building it.
+
+## Later work
+
+These do not change the gestures above. Each gets its own spec section when it starts.
+
+1. **Seamless clipboard.** The ported protocol has pasteboard messages. Not yet checked in High
+   Performance mode.
+2. **Screenshots and screen recording.** A screenshot comes from the decoded picture. A recording
+   writes the Mac's HEVC stream into an MP4 file without decoding and encoding it again.
+3. **Displays and desktops.** Choose which of the Mac's screens to show (needs research: High
+   Performance mode streams a virtual display). Manage virtual desktops: list them, switch, add and
+   remove. Foldables that fold or unfold during a session, and external screens.
+4. **File transfer.** Needs research first.
