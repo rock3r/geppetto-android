@@ -175,8 +175,10 @@ These do not change the gestures above. Each gets its own spec section when it s
    directions. What the Mac copies arrives on the phone as soon as the Mac announces it. What the
    phone copies goes to the Mac when Geppetto has the window focus: Android lets only the focused
    app read the clipboard, so a copy made in another app goes over when the user comes back.
-   Clips that Android marks as sensitive (password managers mark theirs) are never sent. A switch
-   in Settings turns sharing off. Pictures and rich text were added later the same day: HTML
+   Each phone copy goes over once: a later session does not send it again, and a clip that came
+   from the Mac never goes back to it. Clips that Android marks as sensitive (password managers
+   mark theirs) are never sent. A switch in Settings turns sharing off. The sensitive clips and
+   the switch were checked on a Pixel with Coso (2026-12-15). Pictures and rich text were added later the same day: HTML
    goes both ways next to the plain text, and one picture goes as PNG or JPEG (other formats
    from the phone become PNG). A picture from the Mac is kept in Geppetto's cache and offered to
    other apps through a content URI. A picture too large for the Mac's limit (about 7 MB
