@@ -316,8 +316,8 @@ app does with each call:
   `secure` changes nothing.
 - The Shortcuts sheet lists the desktops. Tapping one sends its "Switch to Desktop N" shortcut.
 - Settings lists paired Macs, with Forget.
-- **Not tried on a phone or with the menu bar app yet.** Only the unit tests and the headless
-  live test have run.
+- Checked on a Pixel 7 Pro with the menu bar app (2026-12-14): pairing, the shortcuts, the
+  desktops and focus events all work.
 
 The calls, for reference. All are in `dev.sebastiano.geppetto.app.helper`.
 

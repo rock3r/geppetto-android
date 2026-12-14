@@ -86,7 +86,8 @@ movement and does not jump to the finger. A pointer is drawn locally so the user
 
 A three-finger swipe sends the action's key combination from the Shortcuts sheet, with the
 user's edits. Hiding an action in the sheet does not turn off its swipe. One swipe sends one
-action; the fingers must lift before the next. Built, not tried on a Mac.
+action; the fingers must lift before the next. Built, and checked on a Pixel 7 Pro with a Mac
+(2026-12-14): left and right change desktops, and up opens and closes Mission Control.
 
 When the picture is zoomed in, it follows the pointer so the pointer stays on screen.
 
@@ -116,7 +117,7 @@ The open strip holds, in this order:
 | Disconnect | Ends the session | Built |
 | Screenshot | Saves the Mac's screen to Pictures/Geppetto | Built |
 | Record / Stop recording | Records the Mac's screen to Movies/Geppetto | Built |
-| Files | Sends files to the Mac and gets files from it | Built, not tried on a Mac |
+| Files | Sends files to the Mac and gets files from it | Built, and checked with a Mac |
 | Show on external screen / Show on phone | Moves the Mac's display to a second screen, and back. Shown only when one is connected | Built, not tried |
 
 ## On-screen keyboard
@@ -179,8 +180,9 @@ These do not change the gestures above. Each gets its own spec section when it s
    goes both ways next to the plain text, and one picture goes as PNG or JPEG (other formats
    from the phone become PNG). A picture from the Mac is kept in Geppetto's cache and offered to
    other apps through a content URI. A picture too large for the Mac's limit (about 7 MB
-   compressed) is left out, and the text still goes. Pictures and rich text are **not tried on a
-   Mac yet**.
+   compressed) is left out, and the text still goes. Checked with a Mac (2026-12-14): a picture
+   copied on the Mac arrives on the phone. A picture from the phone to the Mac and rich text
+   are not tried yet.
 2. **Screenshots and screen recording.** Screenshots are built (2026-12-14): the strip's
    Screenshot button saves the Mac's screen as the phone last drew it, at the stream's full size,
    to Pictures/Geppetto. As on a Mac, the pointer is left out. Checked on a Pixel with Coso: a
@@ -234,5 +236,6 @@ These do not change the gestures above. Each gets its own spec section when it s
    sharing from Android's Files app all worked.
 5. **The Mac helper.** An optional companion app on the Mac. See [HELPER.md](HELPER.md). Built
    and wired on 2026-12-14: it pairs from the Shortcuts sheet, gives the Mac's shortcuts and
-   desktops, and opens the phone's keyboard when a text field on the Mac gets focus. **Not tried
-   on a phone yet.**
+   desktops, and opens the phone's keyboard when a text field on the Mac gets focus. Checked on a
+   Pixel 7 Pro with a Mac (2026-12-14): pairing, the shortcuts, the desktops and the keyboard
+   opening all work.

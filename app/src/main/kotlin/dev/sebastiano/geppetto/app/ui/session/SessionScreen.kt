@@ -144,6 +144,11 @@ fun SessionScreen(
         }
     }
     DisposableEffect(Unit) { onDispose { if (recording.isRecording) recording.stop() } }
+    // In the background the stream pauses, and Android may end the app before it comes back: an
+    // unfinished file can't be played. Save the recording now.
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+        if (recording.isRecording) stopRecording("Geppetto went to the background.")
+    }
     val pointer = remember { PointerState(pointerMode) }
     // With the picture on another screen, this one is a trackpad: there is nothing here to point at.
     LaunchedEffect(pointerMode, showOnExternal) { pointer.mode = if (showOnExternal) PointerMode.Trackpad else pointerMode }
