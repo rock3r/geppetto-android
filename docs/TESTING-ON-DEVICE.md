@@ -61,6 +61,13 @@ ends it at once, which checks that Geppetto survives the copying app's end:
 adb shell am instrument -w -e copy picture -e class dev.sebastiano.geppetto.gesture.CopyPicture dev.sebastiano.geppetto.gesture.test/androidx.test.runner.AndroidJUnitRunner
 ```
 
+`-e copy html` copies rich text instead. To see what the phone's clipboard holds, the tool
+borrows the shell's right to read it in the background:
+
+```bash
+adb shell am instrument -w -e read clipboard -e class dev.sebastiano.geppetto.gesture.ReadClipboard dev.sebastiano.geppetto.gesture.test/androidx.test.runner.AndroidJUnitRunner
+```
+
 On the Mac, `osascript -e "clipboard info"` lists what the clipboard holds. It needs no
 Automation permission. Empty the Mac's clipboard after the test with `pbcopy < /dev/null`.
 

@@ -15,7 +15,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * Puts a test picture on the phone's clipboard, as a copy in another app would. It runs only when
+ * Puts a test picture, or rich text with `-e copy html`, on the phone's clipboard, as a copy in
+ * another app would. It runs only when
  * asked:
  *
  *     adb shell am instrument -w -e copy picture -e class dev.sebastiano.geppetto.gesture.CopyPicture \
@@ -27,9 +28,14 @@ import org.junit.runner.RunWith
 class CopyPicture {
     @Test
     fun copy() {
-        assumeTrue("Pass -e copy picture to copy", InstrumentationRegistry.getArguments().getString("copy") == "picture")
+        val what = InstrumentationRegistry.getArguments().getString("copy")
+        assumeTrue("Pass -e copy picture or -e copy html to copy", what == "picture" || what == "html")
         val context = InstrumentationRegistry.getInstrumentation().context
-        val clip = ClipData.newUri(context.contentResolver, "Geppetto test picture", PictureProvider.URI)
+        val clip = if (what == "html") {
+            ClipData.newHtmlText("Geppetto test text", "Geppetto bold test", "<p>Geppetto <b>bold</b> test</p>")
+        } else {
+            ClipData.newUri(context.contentResolver, "Geppetto test picture", PictureProvider.URI)
+        }
         val done = CountDownLatch(1)
         Handler(Looper.getMainLooper()).post {
             context.getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
@@ -64,5 +70,47 @@ class SharePicture {
         context.startActivity(intent)
         // Stay alive while Geppetto reads the picture's name.
         Thread.sleep((InstrumentationRegistry.getArguments().getString("hold")?.toLong() ?: 5) * 1000)
+    }
+}
+
+/**
+ * Prints what the phone's clipboard holds, with the shell's right to read it in the background.
+ * It runs only when asked:
+ *
+ *     adb shell am instrument -w -e read clipboard -e class dev.sebastiano.geppetto.gesture.ReadClipboard \
+ *         dev.sebastiano.geppetto.gesture.test/androidx.test.runner.AndroidJUnitRunner
+ */
+@RunWith(AndroidJUnit4::class)
+class ReadClipboard {
+    @Test
+    fun read() {
+        assumeTrue("Pass -e read clipboard to read", InstrumentationRegistry.getArguments().getString("read") == "clipboard")
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val automation = instrumentation.uiAutomation
+        automation.adoptShellPermissionIdentity("android.permission.READ_CLIPBOARD_IN_BACKGROUND")
+        try {
+            val lines = mutableListOf<String>()
+            val done = CountDownLatch(1)
+            Handler(Looper.getMainLooper()).post {
+                val clipboard = instrumentation.context.getSystemService(ClipboardManager::class.java)
+                val clip = clipboard.primaryClip
+                if (clip == null) {
+                    lines += "clipboard: empty or unreadable"
+                } else {
+                    lines += "types: " + (0 until clip.description.mimeTypeCount).joinToString { clip.description.getMimeType(it) }
+                    for (index in 0 until clip.itemCount) {
+                        val item = clip.getItemAt(index)
+                        lines += "item $index text: ${item.text}"
+                        lines += "item $index html: ${item.htmlText}"
+                        lines += "item $index uri: ${item.uri}"
+                    }
+                }
+                done.countDown()
+            }
+            done.await()
+            instrumentation.sendStatus(0, android.os.Bundle().apply { putString("stream", lines.joinToString("\n", postfix = "\n")) })
+        } finally {
+            automation.dropShellPermissionIdentity()
+        }
     }
 }
