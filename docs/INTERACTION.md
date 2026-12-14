@@ -5,8 +5,8 @@ fit into it. If a feature needs a gesture or a button that is already taken, cha
 
 Status: draft, 2026-12-14. Built so far: the control strip, the keyboard button and extra-keys row,
 hardware mouse support, and the Shortcuts sheet (reading over SSH with a password, else the macOS
-defaults), direct and trackpad mode, precise mode with its loupe, and the drawn pointer. Editing or
-hiding shortcuts in Geppetto is not built yet. Three-finger gestures in trackpad mode are not built.
+defaults), editing and hiding shortcuts, direct and trackpad mode, precise mode with its loupe,
+and the drawn pointer. Three-finger gestures in trackpad mode are not built.
 
 ## Principles
 
@@ -146,7 +146,11 @@ in System Settings › Keyboard › Keyboard Shortcuts, so a built-in list would
      read-only command. Built, with JSch (BSD licence). Measured on Coso on 2026-12-14: its SSH
      server accepts only public keys (`Auth fail for methods 'publickey'`), so this source does
      not work there. Geppetto will not hold its own SSH key; the helper replaces that idea.
-  3. The user's own edits in Geppetto, per Mac (not built yet).
+  3. The user's own edits in Geppetto, per Mac. Built on 2026-12-14: the sheet's Edit button
+     lists every action with a tick box to show or hide it. Tapping an action opens a dialog to
+     pick its modifiers and its key (a typed character, or a named key such as an arrow or F1 to
+     F20). "Use the Mac's" drops one edit; "Undo all my changes" drops them all. An action the
+     Mac has turned off, or that has no default (Desktop 1 to 9, Apps), can get keys this way.
   4. The macOS defaults. The sheet then says the combinations may not match the Mac.
 - The user can change or hide any action for a Mac. An edit applies on top of sources 2 and 4.
 - An action that is turned off on the Mac is hidden.

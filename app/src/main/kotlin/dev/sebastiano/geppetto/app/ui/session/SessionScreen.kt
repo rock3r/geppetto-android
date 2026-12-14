@@ -32,6 +32,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
+import dev.sebastiano.geppetto.app.shortcuts.ShortcutEdits
 import dev.sebastiano.geppetto.app.shortcuts.ShortcutSet
 import android.view.SurfaceHolder
 import android.view.SurfaceView
@@ -95,6 +96,8 @@ fun SessionScreen(
     session: RemoteSession,
     state: SessionState,
     shortcuts: ShortcutSet?,
+    shortcutEdits: ShortcutEdits,
+    onShortcutEditsChange: (ShortcutEdits) -> Unit,
     pointerMode: PointerMode,
     onPointerMode: (PointerMode) -> Unit,
     shareClipboard: Boolean,
@@ -285,7 +288,7 @@ fun SessionScreen(
             FilesSheet(session, transfers, home = session.remoteHome, onDismiss = { filesOpen = false })
         }
         if (streaming && shortcutsOpen) {
-            ShortcutsSheet(shortcuts, onPick = { it.send(currentSession) }, onDismiss = { shortcutsOpen = false })
+            ShortcutsSheet(shortcuts, shortcutEdits, onShortcutEditsChange, onPick = { it.send(currentSession) }, onDismiss = { shortcutsOpen = false })
         }
     }
     // A key or button held when the app leaves the screen would never be let go: its release

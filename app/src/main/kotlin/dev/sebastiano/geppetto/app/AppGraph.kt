@@ -21,6 +21,8 @@ class AppGraph(context: Context) {
     val discovery = MacDiscovery(context)
     val sessionKeepAlive = SessionService.KeepAlive(context.applicationContext)
     /** Reads each Mac's keyboard shortcuts over SSH; host keys it trusted are kept here. */
+    /** The user's own changes to each Mac's shortcuts. */
+    val shortcutEdits = dev.sebastiano.geppetto.app.shortcuts.ShortcutEditsStore(context)
     val shortcutReader = ShortcutReader(java.io.File(context.noBackupFilesDir, "ssh_known_hosts"))
     /** Opens real sessions. Previews and tests put a factory of `UnavailableSession`s here. */
     var sessionFactory: RemoteSessionFactory = RemoteSessionFactory {
