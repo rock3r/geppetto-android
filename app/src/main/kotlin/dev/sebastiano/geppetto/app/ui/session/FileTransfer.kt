@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 package dev.sebastiano.geppetto.app.ui.session
 
+import dev.sebastiano.geppetto.app.data.openUnstableInputStream
+import dev.sebastiano.geppetto.app.data.unstableQuery
 import android.content.ContentValues
 import android.content.Context
 import android.net.Uri
@@ -218,22 +220,20 @@ class FileTransferController(private val context: Context, private val scope: Co
                 var name: String? = null
                 var size: Long? = null
                 var modified: Instant? = null
-                resolver.query(uri, null, null, null, null)?.use { cursor ->
-                    if (cursor.moveToFirst()) {
-                        cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME).takeIf { it >= 0 }?.let { name = cursor.getString(it) }
-                        cursor.getColumnIndex(OpenableColumns.SIZE).takeIf { it >= 0 && !cursor.isNull(it) }
-                            ?.let { size = cursor.getLong(it) }
-                        cursor.getColumnIndex("last_modified").takeIf { it >= 0 && !cursor.isNull(it) }
-                            ?.let { modified = Instant.ofEpochMilli(cursor.getLong(it)) }
-                    }
+                resolver.unstableQuery(uri, null) { cursor ->
+                    cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME).takeIf { it >= 0 }?.let { name = cursor.getString(it) }
+                    cursor.getColumnIndex(OpenableColumns.SIZE).takeIf { it >= 0 && !cursor.isNull(it) }
+                        ?.let { size = cursor.getLong(it) }
+                    cursor.getColumnIndex("last_modified").takeIf { it >= 0 && !cursor.isNull(it) }
+                        ?.let { modified = Instant.ofEpochMilli(cursor.getLong(it)) }
                 }
                 val fileName = safeName(name ?: uri.lastPathSegment ?: "File from Android")
                 val known = size
                 if (known != null && known >= 0) {
-                    return ContentSource(fileName, known, modified, { resolver.openInputStream(uri)!! }, null)
+                    return ContentSource(fileName, known, modified, { resolver.openUnstableInputStream(uri)!! }, null)
                 }
                 val copy = File.createTempFile("upload", null, context.cacheDir)
-                resolver.openInputStream(uri)!!.use { input -> copy.outputStream().use { input.copyTo(it) } }
+                resolver.openUnstableInputStream(uri)!!.use { input -> copy.outputStream().use { input.copyTo(it) } }
                 return ContentSource(fileName, copy.length(), modified, { copy.inputStream() }, copy)
             }
 

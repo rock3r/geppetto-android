@@ -1,5 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <application android:label="Geppetto gesture tool" />
+    <application android:label="Geppetto gesture tool">
+        <!-- Serves the test picture that CopyPicture puts on the clipboard. The tests run in this
+             app's process, so the provider lives here. -->
+        <provider
+            android:name="dev.sebastiano.geppetto.gesture.PictureProvider"
+            android:authorities="dev.sebastiano.geppetto.gesture.picture"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+    </application>
 </manifest>

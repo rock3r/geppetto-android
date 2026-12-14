@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package dev.sebastiano.geppetto.app
 
+import dev.sebastiano.geppetto.app.data.unstableQuery
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
@@ -85,9 +86,7 @@ class MainActivity : ComponentActivity() {
 
 /** The name another app gave a shared file, if it says. */
 private fun displayName(context: android.content.Context, uri: Uri): String? = try {
-    context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
-        if (cursor.moveToFirst()) cursor.getString(0) else null
-    }
+    context.contentResolver.unstableQuery(uri, arrayOf(OpenableColumns.DISPLAY_NAME)) { it.getString(0) }
 } catch (_: Exception) {
     null
 }

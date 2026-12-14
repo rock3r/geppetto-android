@@ -181,8 +181,8 @@ These do not change the gestures above. Each gets its own spec section when it s
    from the phone become PNG). A picture from the Mac is kept in Geppetto's cache and offered to
    other apps through a content URI. A picture too large for the Mac's limit (about 7 MB
    compressed) is left out, and the text still goes. Checked with a Mac (2026-12-14): a picture
-   copied on the Mac arrives on the phone. A picture from the phone to the Mac and rich text
-   are not tried yet.
+   copied on the Mac arrives on the phone, and a picture copied on the phone arrives on the Mac
+   (2026-12-15). Rich text is not tried yet.
 2. **Screenshots and screen recording.** Screenshots are built (2026-12-14): the strip's
    Screenshot button saves the Mac's screen as the phone last drew it, at the stream's full size,
    to Pictures/Geppetto. As on a Mac, the pointer is left out. Checked on a Pixel with Coso: a

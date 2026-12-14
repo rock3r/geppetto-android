@@ -52,6 +52,42 @@ Writing to `/dev/input` with `sendevent` does not work on a phone with SELinux e
 The phone fetches the Mac's clipboard only when the Mac announces a change during the session.
 Copy on the Mac after the session starts, not before.
 
+Android has no shell command that copies a picture. The gesture tool can: it copies a 320 × 200
+PNG (orange, with a blue square in the top-left corner) while Geppetto is on screen. Without
+`-e hold`, the tool stays alive for 5 seconds so Geppetto can read the picture. `-e hold 0`
+ends it at once, which checks that Geppetto survives the copying app's end:
+
+```bash
+adb shell am instrument -w -e copy picture -e class dev.sebastiano.geppetto.gesture.CopyPicture dev.sebastiano.geppetto.gesture.test/androidx.test.runner.AndroidJUnitRunner
+```
+
+On the Mac, `osascript -e "clipboard info"` lists what the clipboard holds. It needs no
+Automation permission. Empty the Mac's clipboard after the test with `pbcopy < /dev/null`.
+
+## Sharing to Geppetto
+
+`am start` cannot share a file with Geppetto, because Geppetto has no right to read it. The
+gesture tool shares its test picture with the read permission granted:
+
+```bash
+adb shell am instrument -w -e share picture -e class dev.sebastiano.geppetto.gesture.SharePicture dev.sebastiano.geppetto.gesture.test/androidx.test.runner.AndroidJUnitRunner
+```
+
+## Typing
+
+Keys typed on the phone go to whatever app is in front on the Mac, and other programs on the Mac
+may change that app at any time. Before each burst of typing, check which app is in front, and
+stop if it is not the one you meant. Over SSH, `lsappinfo` cannot see the logged-in user's apps,
+but the WindowServer log can:
+
+```bash
+log show --last 30m --style compact --predicate 'process == "WindowServer" AND eventMessage CONTAINS "frontmostProcess:"' | grep -o 'frontmostProcess: [^ ]* ([^)]*)' | tail -1
+```
+
+`adb shell input text` sends keys the way a hardware keyboard does, not the way the phone's
+keyboard does. Do not use `input keycombination` with Meta: Android keeps Meta shortcuts for
+itself (Meta+S takes a screenshot, and Meta+A opens Circle to Search).
+
 ## External screen
 
 Android's simulated secondary display (`overlay_display_devices`) draws its window over the top

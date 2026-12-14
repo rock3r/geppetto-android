@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 package dev.sebastiano.geppetto.app.ui.session
 
+import dev.sebastiano.geppetto.app.data.openUnstableInputStream
+import dev.sebastiano.geppetto.app.data.unstableType
 import android.content.ClipData
 import android.content.ClipDescription
 import android.content.ClipboardManager
@@ -166,11 +168,11 @@ private fun macClip(context: Context, data: ClipData, description: ClipDescripti
 /** A copied picture as PNG or JPEG bytes. Other formats are turned into PNG. Very large ones are skipped. */
 private fun readImage(context: Context, uri: Uri, description: ClipDescription): Pair<String, ByteArray>? = try {
     val resolver = context.contentResolver
-    val type = resolver.getType(uri) ?: (0 until description.mimeTypeCount).map(description::getMimeType).firstOrNull { it.startsWith("image/") }
+    val type = resolver.unstableType(uri) ?: (0 until description.mimeTypeCount).map(description::getMimeType).firstOrNull { it.startsWith("image/") }
     if (type == null || !type.startsWith("image/")) {
         null
     } else {
-        val bytes = resolver.openInputStream(uri)?.use { input ->
+        val bytes = resolver.openUnstableInputStream(uri)?.use { input ->
             val buffer = ByteArrayOutputStream()
             val chunk = ByteArray(64 * 1024)
             while (true) {
