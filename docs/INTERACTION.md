@@ -169,7 +169,12 @@ These do not change the gestures above. Each gets its own spec section when it s
    phone copies goes to the Mac when Geppetto has the window focus: Android lets only the focused
    app read the clipboard, so a copy made in another app goes over when the user comes back.
    Clips that Android marks as sensitive (password managers mark theirs) are never sent. A switch
-   in Settings turns sharing off. Images and rich text are not shared yet.
+   in Settings turns sharing off. Pictures and rich text were added later the same day: HTML
+   goes both ways next to the plain text, and one picture goes as PNG or JPEG (other formats
+   from the phone become PNG). A picture from the Mac is kept in Geppetto's cache and offered to
+   other apps through a content URI. A picture too large for the Mac's limit (about 7 MB
+   compressed) is left out, and the text still goes. Pictures and rich text are **not tried on a
+   Mac yet**.
 2. **Screenshots and screen recording.** Screenshots are built (2026-12-14): the strip's
    Screenshot button saves the Mac's screen as the phone last drew it, at the stream's full size,
    to Pictures/Geppetto. As on a Mac, the pointer is left out. Checked on a Pixel with Coso: a

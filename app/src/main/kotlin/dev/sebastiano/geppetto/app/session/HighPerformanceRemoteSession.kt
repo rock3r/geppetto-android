@@ -265,6 +265,31 @@ class HighPerformanceRemoteSession(
         }
     }
 
+    override suspend fun remoteClipboard(): SharedClip? {
+        val items = engine.fetchPasteboard()
+        val text = items.firstNotNullOfOrNull { it.text }
+        val html = items.firstNotNullOfOrNull { item -> item.representations[SharedClip.HTML]?.let(::decodeHtml) }
+        val image = items.firstNotNullOfOrNull { item ->
+            listOf(SharedClip.PNG, SharedClip.JPEG).firstNotNullOfOrNull { type -> item.representations[type]?.let { type to it } }
+        }
+        val clip = SharedClip(text, html, image?.second, image?.first)
+        return clip.takeUnless { it.isEmpty }
+    }
+
+    override fun sendClipboard(clip: SharedClip) {
+        val representations = LinkedHashMap<String, ByteArray>()
+        clip.text?.takeIf { it.isNotEmpty() }?.let { representations[ClipboardItem.PLAIN_TEXT] = it.encodeToByteArray() }
+        clip.html?.takeIf { it.isNotEmpty() }?.let { representations[SharedClip.HTML] = it.encodeToByteArray() }
+        if (clip.image != null && clip.imageType != null) representations[clip.imageType] = clip.image
+        if (representations.isEmpty()) return
+        try {
+            // A picture too large to send is left out and the text still goes.
+            engine.sendPasteboard(listOf(ClipboardItem(representations)))
+        } catch (_: PasteboardTooLargeException) {
+            engine.note("the clipboard is too large to send to the Mac")
+        }
+    }
+
     override val canTransferFiles: Boolean get() = true
 
     // A Mac's home folders are named after the short user name. A full name ("Ada Lovelace") also
@@ -333,4 +358,11 @@ class HighPerformanceRemoteSession(
         const val BACKGROUND_CUT_REASON =
             "Android cut Geppetto's network while it was in the background, so the session ended."
     }
+}
+
+/** A Mac's `public.html` flavor: UTF-8, or UTF-16 when it starts with a byte order mark. */
+internal fun decodeHtml(bytes: ByteArray): String = when {
+    bytes.size >= 2 && bytes[0] == 0xFE.toByte() && bytes[1] == 0xFF.toByte() -> String(bytes, 2, bytes.size - 2, Charsets.UTF_16BE)
+    bytes.size >= 2 && bytes[0] == 0xFF.toByte() && bytes[1] == 0xFE.toByte() -> String(bytes, 2, bytes.size - 2, Charsets.UTF_16LE)
+    else -> bytes.decodeToString()
 }

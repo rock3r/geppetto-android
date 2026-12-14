@@ -83,6 +83,14 @@ interface RemoteSession {
     /** Puts [text] on the Mac's clipboard. */
     fun sendClipboardText(text: String) = Unit
 
+    /** What the Mac's clipboard holds in the forms Geppetto shares, or `null` when it holds none of them. */
+    suspend fun remoteClipboard(): SharedClip? = remoteClipboardText()?.let { SharedClip(text = it) }
+
+    /** Puts [clip] on the Mac's clipboard. */
+    fun sendClipboard(clip: SharedClip) {
+        clip.text?.let(::sendClipboardText)
+    }
+
     /** Whether [uploadFile] and [downloadFile] work in this session. */
     val canTransferFiles: Boolean get() = false
 
@@ -136,4 +144,37 @@ data class ConnectionRequest(
 
 fun interface RemoteSessionFactory {
     fun open(request: ConnectionRequest): RemoteSession
+}
+
+/**
+ * Clipboard content in the forms Geppetto shares between the phone and the Mac: plain text, HTML
+ * (rich text), and one picture as PNG or JPEG bytes.
+ */
+class SharedClip(
+    val text: String? = null,
+    val html: String? = null,
+    val image: ByteArray? = null,
+    /** The Mac's type for [image]: `public.png` or `public.jpeg`. */
+    val imageType: String? = null,
+) {
+    val isEmpty: Boolean get() = text.isNullOrEmpty() && html.isNullOrEmpty() && image == null
+
+    /** Equal for equal content; used to drop echoes. */
+    val signature: String by lazy {
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+        for (part in listOf(text?.encodeToByteArray(), html?.encodeToByteArray(), image, imageType?.encodeToByteArray())) {
+            digest.update(byteArrayOf(if (part == null) 0 else 1))
+            if (part != null) {
+                digest.update(java.nio.ByteBuffer.allocate(4).putInt(part.size).array())
+                digest.update(part)
+            }
+        }
+        digest.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    companion object {
+        const val PNG = "public.png"
+        const val JPEG = "public.jpeg"
+        const val HTML = "public.html"
+    }
 }
