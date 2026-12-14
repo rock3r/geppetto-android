@@ -12,6 +12,7 @@ import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.unit.IntSize
+import dev.sebastiano.geppetto.app.shortcuts.MacAction
 import dev.sebastiano.geppetto.app.data.PointerMode
 import dev.sebastiano.geppetto.app.session.PointerButton
 import dev.sebastiano.geppetto.app.session.RemoteSession
@@ -53,6 +54,9 @@ class PointerState(mode: PointerMode) {
  * Both modes:
  * - two fingers tapping together: secondary click;
  * - two fingers moving together: scroll; pinching: zoom the picture ([onView]);
+ * - three fingers swiping (trackpad mode only): up for Mission Control, down for the app's
+ *   windows, left or right for the next desktop, as on a Mac trackpad ([onSwipe]). One swipe
+ *   sends one action; the fingers must lift before the next.
  * - one finger held still: precise mode. The pointer moves at half the finger's speed and the
  *   loupe shows. A second finger presses the button while it is down (tap to click, hold to drag).
  *   Lifting the first finger leaves the pointer where it is, without a click.
@@ -64,8 +68,10 @@ suspend fun PointerInputScope.touchInput(
     pointer: PointerState,
     viewport: Viewport,
     contentSize: IntSize,
+    onSwipe: (MacAction) -> Unit,
     onPreciseStart: () -> Unit,
 ) = coroutineScope {
+    val swipeDistance = SWIPE_DISTANCE_DP * density
     val slop = viewConfiguration.touchSlop
     val longPress = viewConfiguration.longPressTimeoutMillis
     val doubleTap = viewConfiguration.doubleTapTimeoutMillis
@@ -206,6 +212,14 @@ suspend fun PointerInputScope.touchInput(
                 if (pressed.size >= 2) {
                     val centroid = pressed.fold(Offset.Zero) { sum, change -> sum + change.position } / pressed.size.toFloat()
                     val span = pressed.map { (it.position - centroid).getDistance() }.average().toFloat()
+                    if (mode == PointerMode.Trackpad && pressed.size >= 3 && phase != Phase.ThreeFingers) {
+                        // A third finger turns any two-finger gesture into a swipe.
+                        if (buttonDown) release(PointerButton.Primary)
+                        buttonDown = false
+                        payOwedClick()
+                        phase = Phase.ThreeFingers
+                        twoStartCentroid = centroid
+                    }
                     when (phase) {
                         Phase.Undecided, Phase.Moving, Phase.Dragging -> {
                             if (buttonDown) release(PointerButton.Primary)
@@ -230,6 +244,14 @@ suspend fun PointerInputScope.touchInput(
                         Phase.Pinching -> if (pressed.size == fingers) {
                             val factor = if (lastSpan > 0f && span > 0f) span / lastSpan else 1f
                             viewport.transform(centroid, centroid - lastCentroid, factor)
+                        }
+                        Phase.ThreeFingers -> if (pressed.size != fingers) {
+                            twoStartCentroid = centroid
+                        } else {
+                            swipeAction(centroid - twoStartCentroid, swipeDistance)?.let { action ->
+                                onSwipe(action)
+                                phase = Phase.Finished
+                            }
                         }
                         else -> Unit
                     }
@@ -303,10 +325,29 @@ suspend fun PointerInputScope.touchInput(
 }
 
 private enum class Phase {
-    Undecided, Moving, Dragging, Precise, TwoFingers, Scrolling, Pinching, Finished;
+    Undecided, Moving, Dragging, Precise, TwoFingers, Scrolling, Pinching, ThreeFingers, Finished;
 
-    val isTwoFinger: Boolean get() = this == TwoFingers || this == Scrolling || this == Pinching
+    val isTwoFinger: Boolean get() = this == TwoFingers || this == Scrolling || this == Pinching || this == ThreeFingers
 }
+
+/**
+ * The action a three-finger swipe by [moved] asks for, once it has gone [distance] along one
+ * axis. Swiping left shows the desktop on the right, as on a Mac trackpad.
+ */
+internal fun swipeAction(moved: Offset, distance: Float): MacAction? {
+    val x = abs(moved.x)
+    val y = abs(moved.y)
+    if (maxOf(x, y) < distance) return null
+    return when {
+        y >= x && moved.y < 0 -> MacAction.MissionControl
+        y >= x -> MacAction.ApplicationWindows
+        moved.x < 0 -> MacAction.DesktopRight
+        else -> MacAction.DesktopLeft
+    }
+}
+
+/** How far three fingers move before the swipe counts, in dp. */
+private const val SWIPE_DISTANCE_DP = 48f
 
 /** Precise mode moves the pointer at this fraction of the finger's speed. */
 private const val PRECISE_SPEED = 0.5f

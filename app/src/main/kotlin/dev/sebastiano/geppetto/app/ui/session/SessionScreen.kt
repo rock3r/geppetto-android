@@ -32,6 +32,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
+import dev.sebastiano.geppetto.app.shortcuts.MacAction
 import dev.sebastiano.geppetto.app.shortcuts.ShortcutEdits
 import dev.sebastiano.geppetto.app.shortcuts.ShortcutSet
 import android.view.SurfaceHolder
@@ -174,6 +175,10 @@ fun SessionScreen(
                     surface,
                     showPicture = !showOnExternal,
                     onTouch = { controlsOpen = false },
+                    onSwipe = { action ->
+                        // Hidden actions still work by gesture: hiding only tidies the sheet.
+                        shortcutEdits.comboFor(action, shortcuts ?: ShortcutSet.defaults())?.send(session)
+                    },
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -316,9 +321,11 @@ private fun RemoteSurface(
     surface: PictureSurface,
     showPicture: Boolean,
     onTouch: () -> Unit,
+    onSwipe: (MacAction) -> Unit,
     modifier: Modifier,
 ) {
     val haptics = LocalHapticFeedback.current
+    val currentOnSwipe by rememberUpdatedState(onSwipe)
     val cursor by session.cursor.collectAsStateWithLifecycle()
     val streamWidth = streaming?.width ?: 0
     val streamHeight = streaming?.height ?: 0
@@ -352,9 +359,14 @@ private fun RemoteSurface(
             }
             .pointerInput(session, streamWidth, streamHeight) {
                 if (streamWidth > 0 && streamHeight > 0) {
-                    touchInput(session, pointer, viewport, IntSize(streamWidth, streamHeight)) {
-                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                    }
+                    touchInput(
+                        session,
+                        pointer,
+                        viewport,
+                        IntSize(streamWidth, streamHeight),
+                        onSwipe = { currentOnSwipe(it) },
+                        onPreciseStart = { haptics.performHapticFeedback(HapticFeedbackType.LongPress) },
+                    )
                 }
             },
     ) {

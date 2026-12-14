@@ -6,7 +6,7 @@ fit into it. If a feature needs a gesture or a button that is already taken, cha
 Status: draft, 2026-12-14. Built so far: the control strip, the keyboard button and extra-keys row,
 hardware mouse support, and the Shortcuts sheet (reading over SSH with a password, else the macOS
 defaults), editing and hiding shortcuts, direct and trackpad mode, precise mode with its loupe,
-and the drawn pointer. Three-finger gestures in trackpad mode are not built.
+and the drawn pointer, and three-finger swipes in trackpad mode.
 
 ## Principles
 
@@ -80,7 +80,13 @@ movement and does not jump to the finger. A pointer is drawn locally so the user
 | Two fingers move together | Scroll |
 | Two fingers pinch | Zoom the picture |
 | Press and hold | Precise mode, the same as in direct mode |
-| Three fingers up or sideways | Reserved for Mission Control and switching desktops (see [Mac shortcuts](#mac-shortcuts)) |
+| Three fingers swipe up | Mission Control |
+| Three fingers swipe down | App windows |
+| Three fingers swipe left or right | The desktop on the right or on the left, as on a Mac trackpad |
+
+A three-finger swipe sends the action's key combination from the Shortcuts sheet, with the
+user's edits. Hiding an action in the sheet does not turn off its swipe. One swipe sends one
+action; the fingers must lift before the next. Built, not tried on a Mac.
 
 When the picture is zoomed in, it follows the pointer so the pointer stays on screen.
 
