@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
@@ -25,6 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import dev.sebastiano.geppetto.app.helper.HelperDisplay
@@ -107,7 +109,7 @@ fun HelperPanel(state: HelperSheetState) {
         when (val status = state.status) {
             HelperStatus.NotFound -> Note(
                 "Geppetto Helper on the Mac reads its shortcuts and desktops, and opens this keyboard when you click a text field. " +
-                    "To pair it, choose Pair a Phone in its menu on the Mac. It shows up here then.",
+                    "To pair it, choose Pair a Phone in its menu on the Mac, or open the Geppetto Helper app again. It shows up here then.",
             )
             is HelperStatus.CanPair -> PairForm(status, state.onPair)
             is HelperStatus.Connected -> Note(
@@ -131,8 +133,17 @@ private fun PairForm(status: HelperStatus.CanPair, onPair: suspend (String) -> S
     var problem by remember { mutableStateOf<String?>(null) }
     var pairing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    fun submit() {
+        if (code.length != 6 || pairing) return
+        pairing = true
+        scope.launch {
+            problem = onPair(code)
+            pairing = false
+            if (problem != null) code = ""
+        }
+    }
     val user = status.helper.userName.takeIf { it.isNotBlank() }?.let { " for $it" }.orEmpty()
-    Note("The helper on ${status.helper.computerName}$user is ready to pair. Type the six-digit code its menu shows.")
+    Note("The helper on ${status.helper.computerName}$user is ready to pair. Type the six-digit code it shows on the Mac.")
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         OutlinedTextField(
             value = code,
@@ -140,18 +151,13 @@ private fun PairForm(status: HelperStatus.CanPair, onPair: suspend (String) -> S
             label = { Text("Code") },
             singleLine = true,
             isError = problem != null,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+            // The keyboard covers the Pair button in landscape: its Done key pairs as well.
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { submit() }),
             modifier = Modifier.weight(1f),
         )
         Button(
-            onClick = {
-                pairing = true
-                scope.launch {
-                    problem = onPair(code)
-                    pairing = false
-                    if (problem != null) code = ""
-                }
-            },
+            onClick = ::submit,
             enabled = code.length == 6 && !pairing,
         ) { Text(if (pairing) "Pairing…" else "Pair") }
     }

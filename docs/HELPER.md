@@ -172,6 +172,10 @@ active attacker. Three tries per window give a chance of 3 in 1,000,000 for each
 opens. A known weakness: an attacker can use up the three tries on purpose, so that the user must
 open the window again. That is an annoyance, not a break.
 
+Opening the app again while it runs (from Finder, Spotlight or `open`) also starts pairing.
+The code then shows in a small window as well as next to the icon. This matters on Macs where
+a menu bar manager hides the icon, or where the menu bar has no room for it.
+
 ## Encryption
 
 A paired connection starts with a key exchange in the style of the Noise "KK" pattern: both sides

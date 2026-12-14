@@ -8,6 +8,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var statusItem: NSStatusItem!
     private var server: HelperServer!
     private var services: MacServices!
+    private var codePanel: NSPanel?
+    private var codeLabel: NSTextField?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let state: HelperState
@@ -44,6 +46,54 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func refresh() {
         // The code also shows next to the icon, so the user can read it without opening the menu.
         statusItem?.button?.title = server.pairing.isOpen ? " " + formatted(server.pairing.code ?? "") : ""
+        if server.pairing.isOpen, let code = server.pairing.code {
+            codeLabel?.stringValue = formatted(code)
+        } else {
+            closeCodePanel()
+        }
+    }
+
+    /// Opening the app again while it runs (Finder, Spotlight, `open`) starts pairing. A menu bar
+    /// manager can hide the icon, so pairing must not depend on reaching the menu.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        startPairing()
+        return false
+    }
+
+    /// A small window with the code, so it can be read even where the menu bar has no room.
+    private func showCodePanel() {
+        guard server.pairing.isOpen, let code = server.pairing.code else { return }
+        if codePanel == nil {
+            let panel = NSPanel(
+                contentRect: NSRect(x: 0, y: 0, width: 340, height: 150),
+                styleMask: [.titled, .closable, .utilityWindow],
+                backing: .buffered,
+                defer: false,
+            )
+            panel.title = "Pair a Phone"
+            panel.isFloatingPanel = true
+            panel.hidesOnDeactivate = false
+            panel.isReleasedWhenClosed = false
+            let title = NSTextField(labelWithString: "Type this code in Geppetto on your phone:")
+            let label = NSTextField(labelWithString: "")
+            label.font = .monospacedDigitSystemFont(ofSize: 40, weight: .semibold)
+            label.alignment = .center
+            let stop = NSButton(title: "Stop Pairing", target: self, action: #selector(stopPairing))
+            let stack = NSStackView(views: [title, label, stop])
+            stack.orientation = .vertical
+            stack.spacing = 10
+            stack.edgeInsets = NSEdgeInsets(top: 16, left: 16, bottom: 16, right: 16)
+            panel.contentView = stack
+            panel.center()
+            codePanel = panel
+            codeLabel = label
+        }
+        codeLabel?.stringValue = formatted(code)
+        codePanel?.orderFrontRegardless()
+    }
+
+    private func closeCodePanel() {
+        codePanel?.orderOut(nil)
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
@@ -102,7 +152,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return String(code.prefix(3)) + " " + String(code.suffix(3))
     }
 
-    @objc private func startPairing() { server.pairing.open() }
+    @objc private func startPairing() {
+        if !server.pairing.isOpen { _ = server.pairing.open() }
+        refresh()
+        showCodePanel()
+    }
     @objc private func stopPairing() { server.pairing.close() }
 
     @objc private func removePhone(_ sender: NSMenuItem) {
