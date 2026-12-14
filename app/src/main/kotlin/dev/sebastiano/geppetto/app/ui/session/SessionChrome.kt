@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 package dev.sebastiano.geppetto.app.ui.session
 
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -58,6 +60,7 @@ fun ControlStrip(
     onTrackpad: (Boolean) -> Unit,
     zoomed: Boolean,
     onFit: () -> Unit,
+    onScreenshot: () -> Unit,
     onDisconnect: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -81,11 +84,16 @@ fun ControlStrip(
         ) {
             if (open) {
                 Surface(
+                    // On a narrow screen the buttons scroll sideways rather than run off the edge.
+                    modifier = Modifier.widthIn(max = with(LocalDensity.current) { width.toDp() }),
                     shape = RoundedCornerShape(bottomStart = 16.dp, bottomEnd = 16.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     tonalElevation = 3.dp,
                 ) {
-                    Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(
+                        Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
                         TextButton(
                             onClick = onKeyboard,
                             modifier = Modifier.semantics { stateDescription = if (keyboardOpen) "Open" else "Closed" },
@@ -97,6 +105,7 @@ fun ControlStrip(
                             modifier = Modifier.semantics { stateDescription = if (trackpad) "Trackpad mode" else "Direct mode" },
                         ) { Text(if (trackpad) "Trackpad" else "Direct") }
                         if (zoomed) TextButton(onClick = onFit) { Text("Fit") }
+                        TextButton(onClick = onScreenshot) { Text("Screenshot") }
                         TextButton(onClick = onDisconnect) { Text("Disconnect") }
                     }
                 }

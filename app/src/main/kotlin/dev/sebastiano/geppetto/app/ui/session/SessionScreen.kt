@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 package dev.sebastiano.geppetto.app.ui.session
 
+import android.widget.Toast
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.IntSize
@@ -95,6 +99,9 @@ fun SessionScreen(
     ImmersiveWhileStreaming(streaming)
     if (streaming) ClipboardSync(session, shareClipboard)
     val viewport = remember { Viewport() }
+    val surface = remember { PictureSurface() }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val pointer = remember { PointerState(pointerMode) }
     LaunchedEffect(pointerMode) { pointer.mode = pointerMode }
     val currentSession by rememberUpdatedState(session)
@@ -123,6 +130,7 @@ fun SessionScreen(
                     state as? SessionState.Streaming,
                     viewport,
                     pointer,
+                    surface,
                     onTouch = { controlsOpen = false },
                     modifier = Modifier.weight(1f),
                 )
@@ -155,6 +163,14 @@ fun SessionScreen(
                 onTrackpad = { on -> onPointerMode(if (on) PointerMode.Trackpad else PointerMode.Direct) },
                 zoomed = viewport.isZoomed,
                 onFit = viewport::fit,
+                onScreenshot = {
+                    controlsOpen = false
+                    val view = surface.view
+                    if (view != null) scope.launch {
+                        val saved = saveScreenshot(context, view, macName)
+                        Toast.makeText(context, if (saved != null) "Screenshot saved to $saved" else "Could not take a screenshot", Toast.LENGTH_SHORT).show()
+                    }
+                },
                 onDisconnect = onLeave,
                 modifier = Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top)),
             )
@@ -174,10 +190,10 @@ private fun RemoteSurface(
     streaming: SessionState.Streaming?,
     viewport: Viewport,
     pointer: PointerState,
+    surface: PictureSurface,
     onTouch: () -> Unit,
     modifier: Modifier,
 ) {
-    val surface = remember { PictureSurface() }
     val haptics = LocalHapticFeedback.current
     val cursor by session.cursor.collectAsStateWithLifecycle()
     val streamWidth = streaming?.width ?: 0

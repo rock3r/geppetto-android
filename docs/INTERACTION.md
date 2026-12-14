@@ -108,7 +108,8 @@ The open strip holds, in this order:
 | Direct / Trackpad | Shows the current mode; a tap switches to the other one. Geppetto remembers the choice. | Built |
 | Fit | Zooms out to fit the picture (shown only when zoomed in) | Built |
 | Disconnect | Ends the session | Built |
-| Screenshot, Record, Displays and desktops | Later, see [Later work](#later-work) | Later |
+| Screenshot | Saves the Mac's screen to Pictures/Geppetto | Built |
+| Record, Displays and desktops | Later, see [Later work](#later-work) | Later |
 
 ## On-screen keyboard
 
@@ -163,8 +164,11 @@ These do not change the gestures above. Each gets its own spec section when it s
    app read the clipboard, so a copy made in another app goes over when the user comes back.
    Clips that Android marks as sensitive (password managers mark theirs) are never sent. A switch
    in Settings turns sharing off. Images and rich text are not shared yet.
-2. **Screenshots and screen recording.** A screenshot comes from the decoded picture. A recording
-   writes the Mac's HEVC stream into an MP4 file without decoding and encoding it again.
+2. **Screenshots and screen recording.** Screenshots are built (2026-12-14): the strip's
+   Screenshot button saves the Mac's screen as the phone last drew it, at the stream's full size,
+   to Pictures/Geppetto. As on a Mac, the pointer is left out. Checked on a Pixel with Coso: a
+   1440 × 2976 PNG. Recording is not built yet: it will write the Mac's HEVC stream into an MP4
+   file without decoding and encoding it again.
 3. **Displays and desktops.** Choose which of the Mac's screens to show (needs research: High
    Performance mode streams a virtual display). Manage virtual desktops: list them, switch, add and
    remove. Foldables that fold or unfold during a session, and external screens.
