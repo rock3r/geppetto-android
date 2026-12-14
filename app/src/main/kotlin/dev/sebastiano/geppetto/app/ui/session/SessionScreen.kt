@@ -86,12 +86,14 @@ fun SessionScreen(
     shortcuts: ShortcutSet?,
     pointerMode: PointerMode,
     onPointerMode: (PointerMode) -> Unit,
+    shareClipboard: Boolean,
     onLeave: () -> Unit,
     onRetry: () -> Unit,
     onSignInAgain: () -> Unit,
 ) {
     val streaming = state is SessionState.Streaming
     ImmersiveWhileStreaming(streaming)
+    if (streaming) ClipboardSync(session, shareClipboard)
     val viewport = remember { Viewport() }
     val pointer = remember { PointerState(pointerMode) }
     LaunchedEffect(pointerMode) { pointer.mode = pointerMode }

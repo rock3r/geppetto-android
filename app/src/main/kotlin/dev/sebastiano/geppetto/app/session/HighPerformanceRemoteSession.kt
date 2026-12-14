@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 package dev.sebastiano.geppetto.app.session
 
+import dev.sebastiano.geppetto.ard.protocol.ClipboardItem
+import dev.sebastiano.geppetto.ard.protocol.PasteboardTooLargeException
+import kotlinx.coroutines.flow.Flow
 import dev.sebastiano.geppetto.ard.core.CursorState
 import android.util.Log
 import android.view.Surface
@@ -240,6 +243,19 @@ class HighPerformanceRemoteSession(
 
     override fun requestDisplaySize(widthPoints: Int, heightPoints: Int, scale: Int) =
         engine.requestDisplaySize(widthPoints, heightPoints, scale)
+
+    override val remoteClipboardChanges: Flow<Unit> get() = engine.pasteboardChanges
+
+    override suspend fun remoteClipboardText(): String? =
+        engine.fetchPasteboard().firstNotNullOfOrNull { it.text }
+
+    override fun sendClipboardText(text: String) {
+        try {
+            engine.sendPasteboard(listOf(ClipboardItem(text)))
+        } catch (_: PasteboardTooLargeException) {
+            engine.note("the clipboard is too large to send to the Mac")
+        }
+    }
 
     override fun releaseAll() = engine.releaseAll()
 

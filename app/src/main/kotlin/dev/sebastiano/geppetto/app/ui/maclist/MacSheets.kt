@@ -167,6 +167,8 @@ fun SettingsSheet(
     /** False when the phone has no fingerprint, face or screen lock to confirm with. */
     canConfirm: Boolean,
     onConfirmPasswordsChange: (Boolean) -> Unit,
+    shareClipboard: Boolean,
+    onShareClipboardChange: (Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
@@ -188,6 +190,17 @@ fun SettingsSheet(
                     )
                 }
                 Switch(checked = confirmPasswords, onCheckedChange = onConfirmPasswordsChange, enabled = canConfirm || confirmPasswords)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.weight(1f)) {
+                    Text("Share the clipboard", style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        "Text you copy on the Mac arrives on this phone, and text you copy here goes to the Mac. Passwords copied here are never sent.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(checked = shareClipboard, onCheckedChange = onShareClipboardChange)
             }
         }
     }

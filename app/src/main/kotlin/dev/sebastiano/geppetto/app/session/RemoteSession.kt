@@ -3,7 +3,9 @@ package dev.sebastiano.geppetto.app.session
 
 import dev.sebastiano.geppetto.ard.core.CursorState
 import android.view.Surface
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.emptyFlow
 
 /** What a connection to a Mac is doing, in the words the session screen shows. */
 sealed interface SessionState {
@@ -68,6 +70,15 @@ interface RemoteSession {
 
     /** Tells the Mac the size the viewer would like, in points, after a rotation or resize. */
     fun requestDisplaySize(widthPoints: Int, heightPoints: Int, scale: Int)
+
+    /** Emits when the Mac says its clipboard changed (sometimes again with the same contents). */
+    val remoteClipboardChanges: Flow<Unit> get() = emptyFlow()
+
+    /** The text on the Mac's clipboard, or `null` when it holds no text. */
+    suspend fun remoteClipboardText(): String? = null
+
+    /** Puts [text] on the Mac's clipboard. */
+    fun sendClipboardText(text: String) = Unit
 
     /** Lets go of every key and button held on the Mac (the app went to the background mid-gesture). */
     fun releaseAll()

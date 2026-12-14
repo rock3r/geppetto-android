@@ -108,7 +108,7 @@ The open strip holds, in this order:
 | Direct / Trackpad | Shows the current mode; a tap switches to the other one. Geppetto remembers the choice. | Built |
 | Fit | Zooms out to fit the picture (shown only when zoomed in) | Built |
 | Disconnect | Ends the session | Built |
-| Clipboard, Screenshot, Record, Displays and desktops | Later, see [Later work](#later-work) | Later |
+| Screenshot, Record, Displays and desktops | Later, see [Later work](#later-work) | Later |
 
 ## On-screen keyboard
 
@@ -157,8 +157,12 @@ sends their fixed macOS combinations. Neither is checked on a Mac yet.
 
 These do not change the gestures above. Each gets its own spec section when it starts.
 
-1. **Seamless clipboard.** The ported protocol has pasteboard messages. Not yet checked in High
-   Performance mode.
+1. **Seamless clipboard.** Built for text, on 2026-12-14, and checked on a Pixel with Coso in both
+   directions. What the Mac copies arrives on the phone as soon as the Mac announces it. What the
+   phone copies goes to the Mac when Geppetto has the window focus: Android lets only the focused
+   app read the clipboard, so a copy made in another app goes over when the user comes back.
+   Clips that Android marks as sensitive (password managers mark theirs) are never sent. A switch
+   in Settings turns sharing off. Images and rich text are not shared yet.
 2. **Screenshots and screen recording.** A screenshot comes from the decoded picture. A recording
    writes the Mac's HEVC stream into an MP4 file without decoding and encoding it again.
 3. **Displays and desktops.** Choose which of the Mac's screens to show (needs research: High

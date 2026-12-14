@@ -74,3 +74,6 @@ One row per file ported from Marionette (upstream commit 854290c). All upstream 
 | ard-session/src/main/kotlin/dev/sebastiano/geppetto/session/Ardctl.kt | Tools/marionettectl/Sources/marionettectl/HighPerformance.swift | password only from GEPPETTO_TEST_PASSWORD |
 | ard-session/src/test/kotlin/dev/sebastiano/geppetto/session/ArdctlTest.kt | (new code) | |
 | app/src/main/kotlin/dev/sebastiano/geppetto/app/session/HighPerformanceRemoteSession.kt | (new code) | Android glue to HevcRenderer |
+| ard/src/main/kotlin/dev/sebastiano/geppetto/ard/protocol/PasteboardArchive.kt | Packages/AppleScreenSharing/Sources/ARDProtocol/PasteboardArchive.swift, ClipboardItem from Packages/RemoteDesktopCore/Sources/RemoteDesktopCore/Capabilities.swift | MIME table instead of UTType; describe() left out |
+| ard/src/test/kotlin/dev/sebastiano/geppetto/ard/protocol/PasteboardArchiveTest.kt | Packages/AppleScreenSharing/Tests/ARDProtocolTests/InputAndPasteboardTests.swift | PasteboardArchiveTests suite |
+| app/src/main/kotlin/dev/sebastiano/geppetto/app/ui/session/ClipboardSync.kt | (new code) | echo rules follow Packages/MarionetteKit/Sources/MarionetteKit/ClipboardBridge.swift, not ported |

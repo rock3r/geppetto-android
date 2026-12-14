@@ -114,6 +114,8 @@ private fun App() {
                         confirmPasswords = confirmPasswords,
                         canConfirm = remember { model.canConfirmPasswords() },
                         onConfirmPasswordsChange = model::setConfirmPasswords,
+                        shareClipboard = graph.settings.shareClipboard.collectAsStateWithLifecycle().value,
+                        onShareClipboardChange = graph.settings::setShareClipboard,
                         onDismiss = { settingsOpen = false },
                     )
                 }
@@ -163,6 +165,7 @@ private fun App() {
                     shortcuts = model.shortcuts.collectAsStateWithLifecycle().value,
                     pointerMode = graph.settings.pointerMode.collectAsStateWithLifecycle().value,
                     onPointerMode = graph.settings::setPointerMode,
+                    shareClipboard = graph.settings.shareClipboard.collectAsStateWithLifecycle().value,
                     onLeave = { backStack.remove(key) },
                     onRetry = model::retry,
                     onSignInAgain = {

@@ -5,7 +5,7 @@
 // Changed: translated from Swift to Kotlin with coroutines, and cut down to one session object for
 // one virtual display (one picture leg). The engine actor is a single-threaded dispatcher; the
 // core's shared state is a lock around the input state. Standard mode, sound, HDR, the step down to
-// the constrained profile, the pasteboard, file transfer, touches and gestures are left out.
+// the constrained profile, file transfer, touches and gestures are left out.
 // Decoding is the caller's: pictures are handed over as Annex B access units, and the caller
 // acknowledges the ones that decoded. The session-select prompt is a state the caller answers with
 // [HighPerformanceSession.chooseOwnSession]. The display updates are armed as the live run of
@@ -33,6 +33,11 @@ import dev.sebastiano.geppetto.ard.protocol.PixelFormat
 import dev.sebastiano.geppetto.ard.protocol.RectangleBody
 import dev.sebastiano.geppetto.ard.protocol.SecurityType
 import dev.sebastiano.geppetto.ard.protocol.ServerEvent
+import dev.sebastiano.geppetto.ard.protocol.ClipboardItem
+import dev.sebastiano.geppetto.ard.protocol.PasteboardArchive
+import dev.sebastiano.geppetto.ard.protocol.PasteboardData
+import dev.sebastiano.geppetto.ard.protocol.PasteboardTooLargeException
+import dev.sebastiano.geppetto.ard.wire.WireException
 import dev.sebastiano.geppetto.ard.protocol.SessionSelectCommand
 import dev.sebastiano.geppetto.ard.protocol.SessionSelectResult
 import dev.sebastiano.geppetto.ard.protocol.VirtualDisplayMode
@@ -50,7 +55,9 @@ import dev.sebastiano.geppetto.session.transport.TransportException
 import dev.sebastiano.geppetto.session.transport.TransportProvider
 import java.security.SecureRandom
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.roundToInt
 import kotlin.time.Duration
@@ -68,7 +75,12 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
@@ -229,6 +241,17 @@ class HighPerformanceSession(
 
     /** The Mac's cursor: its shape, where it is, and whether it shows. */
     val cursor: StateFlow<CursorState> = _cursor.asStateFlow()
+
+    private val _pasteboardChanges = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+
+    /**
+     * Emits when the Mac says its pasteboard changed. A Mac also announces its pasteboard again,
+     * unchanged, after clicks and copy shortcuts, so a change here is not always new contents.
+     */
+    val pasteboardChanges: SharedFlow<Unit> = _pasteboardChanges.asSharedFlow()
+
+    private val pasteboardWaiters = ConcurrentHashMap<UInt, CompletableDeferred<List<ClipboardItem>>>()
+    private val nextPasteboardToken = AtomicInteger(1)
 
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
 
@@ -522,6 +545,7 @@ class HighPerformanceSession(
             is ServerEvent.Status -> handle(event.status)
             is ServerEvent.Rectangle -> handle(event.rectangle)
             is ServerEvent.Notice -> note("${event.notice}")
+            is ServerEvent.Pasteboard -> deliverPasteboard(event.data)
             else -> {}
         }
     }
@@ -537,6 +561,7 @@ class HighPerformanceSession(
             // A login or logout moved the session to another user's displays. A virtual display
             // belongs to the user session it was made in, so ask for ours again.
             MiscStatus.userSessionChanged -> reassertVirtualDisplays()
+            MiscStatus.pasteboardChanged -> _pasteboardChanges.tryEmit(Unit)
             else -> {}
         }
     }
@@ -1179,6 +1204,44 @@ class HighPerformanceSession(
         }
     }
 
+    // Pasteboard
+
+    /**
+     * Asks the Mac for its pasteboard and waits for the reply, for a while: a fetch nobody answers
+     * fails after [PASTEBOARD_FETCH_LIMIT].
+     */
+    suspend fun fetchPasteboard(): List<ClipboardItem> {
+        val connection = connection ?: throw IllegalStateException("not connected")
+        val token = nextPasteboardToken.getAndIncrement().toUInt()
+        val waiter = CompletableDeferred<List<ClipboardItem>>()
+        pasteboardWaiters[token] = waiter
+        try {
+            connection.send(ClientMessage.pasteboardFetch(token))
+            return withTimeout(PASTEBOARD_FETCH_LIMIT) { waiter.await() }
+        } finally {
+            pasteboardWaiters.remove(token)
+        }
+    }
+
+    private fun deliverPasteboard(data: PasteboardData) {
+        val waiter = pasteboardWaiters.remove(data.token) ?: return
+        try {
+            waiter.complete(PasteboardArchive.items(data))
+        } catch (error: WireException) {
+            waiter.completeExceptionally(error)
+        }
+    }
+
+    /**
+     * Puts [items] on the Mac's pasteboard. Throws [PasteboardTooLargeException] when even their
+     * text is more than a Mac is sent.
+     */
+    fun sendPasteboard(items: List<ClipboardItem>) {
+        if (isFinished.get()) return
+        val message = PasteboardArchive.message(items)
+        connection?.send(message)
+    }
+
     /** Lets go of every key and button held on the Mac. */
     fun releaseAll() {
         synchronized(inputLock) { deliverInput(releaseEverything()) }
@@ -1406,6 +1469,8 @@ class HighPerformanceSession(
         receiver?.stop()
         receiver = null
         password = null
+        for (waiter in pasteboardWaiters.values) waiter.cancel()
+        pasteboardWaiters.clear()
         _state.value = reason
         ownSessionChosen.cancel()
         // Closing runs outside the session's scope, which is cancelled here.
@@ -1431,3 +1496,6 @@ internal fun lossReason(lostShare: Double): String {
     val percent = (lostShare * 100).roundToInt().coerceIn(1, 100)
     return "About $percent% of the Mac's picture packets never reached this device, so no whole picture could be shown."
 }
+
+/** How long a pasteboard fetch waits for the Mac's answer. */
+private val PASTEBOARD_FETCH_LIMIT = 10.seconds

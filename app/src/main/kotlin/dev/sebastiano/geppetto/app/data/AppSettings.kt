@@ -32,6 +32,16 @@ class AppSettings(private val context: Context) {
         _pointerMode.value = mode
     }
 
+    private val _shareClipboard = MutableStateFlow(preferences.getBoolean(SHARE_CLIPBOARD, true))
+
+    /** Whether the phone's and the Mac's clipboards are kept in step during a session. On by default. */
+    val shareClipboard: StateFlow<Boolean> = _shareClipboard.asStateFlow()
+
+    fun setShareClipboard(on: Boolean) {
+        preferences.edit().putBoolean(SHARE_CLIPBOARD, on).apply()
+        _shareClipboard.value = on
+    }
+
     /** Whether this phone has a fingerprint, face or screen lock to confirm with. */
     fun canConfirm(): Boolean = context.getSystemService(BiometricManager::class.java)
         ?.canAuthenticate(USER_CHECKS) == BiometricManager.BIOMETRIC_SUCCESS
@@ -41,6 +51,7 @@ class AppSettings(private val context: Context) {
         private const val FILE = "settings"
         private const val CONFIRM_PASSWORDS = "confirm-passwords"
         private const val POINTER_MODE = "pointer-mode"
+        private const val SHARE_CLIPBOARD = "share-clipboard"
     }
 }
 
