@@ -260,6 +260,8 @@ fun FilesSheet(
     session: RemoteSession,
     transfers: FileTransferController,
     home: String?,
+    shared: List<Uri>,
+    onSharedHandled: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     var destination by rememberSaveable { mutableStateOf("~/Downloads") }
@@ -285,6 +287,21 @@ fun FilesSheet(
                 Text("This connection can't transfer files.", style = MaterialTheme.typography.bodyMedium)
             }
             TransferStatus(transfers)
+            if (shared.isNotEmpty()) {
+                val what = if (shared.size == 1) "1 file" else "${shared.size} files"
+                Text("Shared with Geppetto: $what", style = MaterialTheme.typography.titleMedium)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = {
+                            transfers.send(session, shared, destination.trim().ifEmpty { "~/Downloads" })
+                            onSharedHandled()
+                        },
+                        enabled = session.canTransferFiles && !transfers.isRunning,
+                    ) { Text("Send to ${destination.trim().ifEmpty { "~/Downloads" }}") }
+                    OutlinedButton(onClick = onSharedHandled) { Text("Don't send") }
+                }
+                HorizontalDivider()
+            }
 
             Text("Send to the Mac", style = MaterialTheme.typography.titleMedium)
             OutlinedTextField(

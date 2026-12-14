@@ -21,6 +21,12 @@ class AppGraph(context: Context) {
     val discovery = MacDiscovery(context)
     val sessionKeepAlive = SessionService.KeepAlive(context.applicationContext)
     /** Reads each Mac's keyboard shortcuts over SSH; host keys it trusted are kept here. */
+    /**
+     * Files another app shared with Geppetto, waiting for a session to send them to its Mac. The
+     * session screen's Files sheet offers them, and clears this once the user decides.
+     */
+    val sharedFiles = kotlinx.coroutines.flow.MutableStateFlow<List<android.net.Uri>>(emptyList())
+
     /** The user's own changes to each Mac's shortcuts. */
     val shortcutEdits = dev.sebastiano.geppetto.app.shortcuts.ShortcutEditsStore(context)
     val shortcutReader = ShortcutReader(java.io.File(context.noBackupFilesDir, "ssh_known_hosts"))

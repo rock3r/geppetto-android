@@ -5,6 +5,10 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
+import androidx.core.content.IntentCompat
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -56,7 +60,26 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        if (savedInstanceState == null) takeShared(intent)
         setContent { GeppettoTheme { App() } }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        takeShared(intent)
+    }
+
+    /** Files shared from another app wait for a session; its Files sheet offers to send them. */
+    private fun takeShared(intent: Intent?) {
+        val uris = when (intent?.action) {
+            Intent.ACTION_SEND -> listOfNotNull(IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java))
+            Intent.ACTION_SEND_MULTIPLE -> IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java).orEmpty()
+            else -> return
+        }
+        if (uris.isEmpty()) return
+        graph.sharedFiles.value = uris
+        val count = if (uris.size == 1) "the file" else "the ${uris.size} files"
+        Toast.makeText(this, "Open a session and choose Files to send $count to the Mac.", Toast.LENGTH_LONG).show()
     }
 }
 
@@ -179,6 +202,8 @@ private fun App() {
                     pointerMode = graph.settings.pointerMode.collectAsStateWithLifecycle().value,
                     onPointerMode = graph.settings::setPointerMode,
                     shareClipboard = graph.settings.shareClipboard.collectAsStateWithLifecycle().value,
+                    sharedFiles = graph.sharedFiles.collectAsStateWithLifecycle().value,
+                    onSharedFilesHandled = { graph.sharedFiles.value = emptyList() },
                     externalScreen = externalScreen,
                     showOnExternal = showOnExternal,
                     onShowOnExternal = { onExternal = it },

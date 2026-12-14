@@ -216,6 +216,10 @@ These do not change the gestures above. Each gets its own spec section when it s
      resource forks are left out. A path that starts with `~` is first sent as it is; if the Mac
      does not find it, Geppetto tries it inside `/Users/<user name>`.
 
+   - **Share to Geppetto.** Another app can share files with Geppetto ("Send to Mac" in Android's
+     share sheet). They wait until a session shows the Mac; the Files sheet then opens and offers
+     to send them, or not.
+
    One transfer runs at a time. It goes on with the sheet closed, and a small "Files" button at
    the top right shows how far it has got. Checked with unit tests against upstream's recorded
    messages from macOS 27; **not tried against a Mac yet**.

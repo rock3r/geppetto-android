@@ -101,6 +101,8 @@ fun SessionScreen(
     pointerMode: PointerMode,
     onPointerMode: (PointerMode) -> Unit,
     shareClipboard: Boolean,
+    sharedFiles: List<android.net.Uri>,
+    onSharedFilesHandled: () -> Unit,
     externalScreen: ExternalScreen?,
     showOnExternal: Boolean,
     onShowOnExternal: (Boolean) -> Unit,
@@ -147,6 +149,8 @@ fun SessionScreen(
     var shortcutsOpen by rememberSaveable { mutableStateOf(false) }
     var filesOpen by rememberSaveable { mutableStateOf(false) }
     val transfers = remember { FileTransferController(context.applicationContext, scope) }
+    // Files shared from another app: the Files sheet opens to offer them once the Mac is on screen.
+    LaunchedEffect(streaming, sharedFiles) { if (streaming && sharedFiles.isNotEmpty()) filesOpen = true }
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         // Holds the window's focus, so a hardware keyboard always reaches the Mac, and is what the
         // phone's keyboard types into. Keys typed before the picture shows would reach the Mac
@@ -285,7 +289,14 @@ fun SessionScreen(
             }
         }
         if (streaming && filesOpen) {
-            FilesSheet(session, transfers, home = session.remoteHome, onDismiss = { filesOpen = false })
+            FilesSheet(
+                session,
+                transfers,
+                home = session.remoteHome,
+                shared = sharedFiles,
+                onSharedHandled = onSharedFilesHandled,
+                onDismiss = { filesOpen = false },
+            )
         }
         if (streaming && shortcutsOpen) {
             ShortcutsSheet(shortcuts, shortcutEdits, onShortcutEditsChange, onPick = { it.send(currentSession) }, onDismiss = { shortcutsOpen = false })
