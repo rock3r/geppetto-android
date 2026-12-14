@@ -73,7 +73,7 @@ class SessionService : Service() {
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_session)
             .setContentTitle("Connected to $macName")
-            .setContentText("The session stays open while you use other apps.")
+            .setContentText("The session stays open for 3 minutes while you use other apps.")
             .setOngoing(true)
             .setSilent(true)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)

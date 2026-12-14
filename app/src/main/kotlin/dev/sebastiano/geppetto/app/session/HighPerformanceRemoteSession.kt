@@ -9,6 +9,7 @@ import dev.sebastiano.geppetto.session.engine.DecodeStallDetector
 import dev.sebastiano.geppetto.session.engine.HighPerformanceSession
 import dev.sebastiano.geppetto.session.transport.Endpoint
 import kotlin.time.TimeSource
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -183,6 +184,10 @@ class HighPerformanceRemoteSession(
                 pause = scope.launch {
                     delay(PAUSE_AFTER)
                     engine.pauseMedia()
+                    // The Mac keeps its screen for the session, dark, for as long as the session
+                    // lasts. A phone left in a pocket must not hold it for hours.
+                    delay(BACKGROUND_LIMIT - PAUSE_AFTER)
+                    endInBackground()
                 }
             }
             if (surface != null) {
@@ -199,6 +204,14 @@ class HighPerformanceRemoteSession(
             if (BuildConfig.DEBUG) Log.d(TAG, "keyframe wanted: a new surface")
             engine.requestKeyframe()
         }
+    }
+
+    private fun endInBackground() {
+        if (isClosed) return
+        Log.i(TAG, "ending the session after ${BACKGROUND_LIMIT} in the background")
+        failed = SessionState.Ended(BACKGROUND_LIMIT_REASON, canRetry = true)
+        _state.value = failed!!
+        close()
     }
 
     override val macProvedItself: Boolean get() = engine.macProvedItself
@@ -256,6 +269,9 @@ class HighPerformanceRemoteSession(
         const val TAG = "HighPerformance"
         const val MAX_IN_FLIGHT = 64
         val PAUSE_AFTER = 2.seconds
+        val BACKGROUND_LIMIT = 3.minutes
+        const val BACKGROUND_LIMIT_REASON =
+            "The session ended after 3 minutes in the background, so the Mac's screen is free again."
         const val BACKGROUND_CUT_REASON =
             "Android cut Geppetto's network while it was in the background, so the session ended."
     }
