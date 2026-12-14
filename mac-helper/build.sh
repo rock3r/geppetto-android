@@ -24,8 +24,11 @@ cp "$BIN" "$APP/Contents/MacOS/GeppettoHelper"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 printf 'APPL????' > "$APP/Contents/PkgInfo"
 
-# Ad hoc signature. macOS ties the Accessibility permission to the bundle ID and the signature,
-# so a rebuilt ad hoc app may need the permission again.
-codesign --force --sign - --identifier dev.sebastiano.geppetto.helper --options runtime "$APP"
-codesign --verify --strict "$APP"
+# macOS ties the Accessibility permission and firewall rules to the signature. An ad hoc
+# signature changes with every build, so each rebuild needs them granted again. Set
+# GEPPETTO_HELPER_IDENTITY to a Developer ID (the one Spectre uses) to keep them across builds:
+#   GEPPETTO_HELPER_IDENTITY="Developer ID Application: Sebastiano Poggi (PVDFPZ5D64)" ./build.sh
+# An app built elsewhere can be signed again on the Mac that holds the identity with
+# ./sign.sh "path/to/Geppetto Helper.app".
+"$(dirname "$0")/sign.sh" "$APP"
 echo "Built $APP"

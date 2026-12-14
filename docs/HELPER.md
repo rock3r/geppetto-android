@@ -276,6 +276,13 @@ which `shortcuts.get` now tells it.
 - Updates: the menu bar menu checks the project's releases for a newer version and offers it. No
   automatic install in the first version. Not built yet.
 
+
+Sign the helper with the Developer ID that Spectre uses, which is on Coso. With an ad hoc
+signature, the firewall, Little Snitch and the Accessibility permission all see each rebuild as a
+new app. With the Developer ID they keep their grants, because the signature then names the
+bundle ID and the team. `sign.sh` signs an app that was built elsewhere. Run it in a GUI session
+on the Mac that holds the identity: over SSH the keychain is locked (`errSecInternalComponent`).
+
 ## Risks and open questions
 
 - **Desktops (Spaces) have no public API.** Listing them works on this Mac with private SkyLight
