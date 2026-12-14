@@ -111,7 +111,7 @@ The open strip holds, in this order:
 | Screenshot | Saves the Mac's screen to Pictures/Geppetto | Built |
 | Record / Stop recording | Records the Mac's screen to Movies/Geppetto | Built |
 | Files | Sends files to the Mac and gets files from it | Built, not tried on a Mac |
-| Displays and desktops | Later, see [Later work](#later-work) | Later |
+| Show on external screen / Show on phone | Moves the Mac's display to a second screen, and back. Shown only when one is connected | Built, not tried |
 
 ## On-screen keyboard
 
@@ -176,9 +176,25 @@ These do not change the gestures above. Each gets its own spec section when it s
    they arrived, because the Mac does not announce its RTP clock rate and on Coso it is not 90 kHz.
    Checked on a Pixel with Coso: a 12.5-second HEVC Main file at 1440 × 2976 that ffmpeg decodes
    without errors. The pointer is not in the recording, and neither is sound.
-3. **Displays and desktops.** Choose which of the Mac's screens to show (needs research: High
-   Performance mode streams a virtual display). Manage virtual desktops: list them, switch, add and
-   remove. Foldables that fold or unfold during a session, and external screens.
+3. **Displays and desktops.** What High Performance mode allows, read in upstream source: the Mac
+   does not stream its own screens in this mode. It makes new virtual displays at the size the
+   viewer asks for, one per video stream. So "which screen to show" means "where to show the
+   Mac's virtual display, and at what size". Built on 2026-12-14:
+   - **Foldables and resizing.** When the window changes shape (a fold, an unfold, a rotation,
+     split screen), Geppetto asks the Mac for a display of the new shape. This was already in
+     place for rotation; folding uses the same path.
+   - **External screens.** When the phone has a second screen (a monitor by cable, or a wireless
+     display), the strip shows "Show on external screen". The Mac's display then takes that
+     screen's size: 2x (Retina) for a screen of 2560 pixels or more, 1x below that, so text on a
+     1080p television is readable. Geppetto draws the Mac's pointer there too. The phone becomes
+     a trackpad, and its keyboard still types. "Show on phone" brings it back. Unplugging the
+     screen also brings it back. **Not tried yet**: the Pixel 7 Pro has no video output, so this
+     needs another phone or Android's simulated secondary display (Developer options).
+   - **Not built: two displays at once** (one on the phone, one on the external screen). The Mac
+     supports it with a second video stream; Geppetto's session handles one stream today.
+   - **Desktops (Spaces).** The Shortcuts sheet already has Mission Control, the desktop on the
+     left and right, and desktops 1 to 9 (where the Mac has those shortcuts turned on). Listing
+     desktops and adding or removing them needs the Mac helper.
 4. **File transfer.** Built on 2026-12-14, with Screen Sharing's own file transfer (message `0x22`,
    ported from upstream `FileTransfer.swift` and `ARDFileTransfers.swift`). The strip's Files button
    opens a sheet with two parts:

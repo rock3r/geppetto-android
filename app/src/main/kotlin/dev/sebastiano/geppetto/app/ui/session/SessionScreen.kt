@@ -52,6 +52,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -97,6 +98,9 @@ fun SessionScreen(
     pointerMode: PointerMode,
     onPointerMode: (PointerMode) -> Unit,
     shareClipboard: Boolean,
+    externalScreen: ExternalScreen?,
+    showOnExternal: Boolean,
+    onShowOnExternal: (Boolean) -> Unit,
     onLeave: () -> Unit,
     onRetry: () -> Unit,
     onSignInAgain: () -> Unit,
@@ -130,7 +134,8 @@ fun SessionScreen(
     }
     DisposableEffect(Unit) { onDispose { if (recording.isRecording) recording.stop() } }
     val pointer = remember { PointerState(pointerMode) }
-    LaunchedEffect(pointerMode) { pointer.mode = pointerMode }
+    // With the picture on another screen, this one is a trackpad: there is nothing here to point at.
+    LaunchedEffect(pointerMode, showOnExternal) { pointer.mode = if (showOnExternal) PointerMode.Trackpad else pointerMode }
     val currentSession by rememberUpdatedState(session)
     val keyboard = remember { KeyboardInput { currentSession } }
     val ime = rememberImeController()
@@ -160,12 +165,25 @@ fun SessionScreen(
                     viewport,
                     pointer,
                     surface,
+                    showPicture = !showOnExternal,
                     onTouch = { controlsOpen = false },
                     modifier = Modifier.weight(1f),
                 )
             }
             if (streaming && imeOpen) ExtraKeysRow(keyboard)
             Spacer(Modifier.windowInsetsPadding(WindowInsets.ime.only(WindowInsetsSides.Bottom)))
+        }
+        if (showOnExternal && externalScreen != null) {
+            key(session) {
+                ExternalPicture(externalScreen, session, state as? SessionState.Streaming, surface, onGone = { onShowOnExternal(false) })
+            }
+            Text(
+                "The Mac is on ${externalScreen.name}. Use this screen as a trackpad.",
+                style = MaterialTheme.typography.bodyLarge,
+                color = Color.White.copy(alpha = 0.7f),
+                textAlign = TextAlign.Center,
+                modifier = Modifier.align(Alignment.Center).padding(32.dp),
+            )
         }
         when (state) {
             SessionState.Connecting -> ProgressCard(macName, "Connecting…", Modifier.align(Alignment.Center), onLeave)
@@ -192,8 +210,14 @@ fun SessionScreen(
                     controlsOpen = false
                     filesOpen = true
                 },
-                trackpad = pointerMode == PointerMode.Trackpad,
-                onTrackpad = { on -> onPointerMode(if (on) PointerMode.Trackpad else PointerMode.Direct) },
+                trackpad = pointerMode == PointerMode.Trackpad || showOnExternal,
+                onTrackpad = { on -> if (!showOnExternal) onPointerMode(if (on) PointerMode.Trackpad else PointerMode.Direct) },
+                externalScreenName = externalScreen?.name,
+                showOnExternal = showOnExternal,
+                onShowOnExternal = {
+                    controlsOpen = false
+                    onShowOnExternal(it)
+                },
                 zoomed = viewport.isZoomed,
                 onFit = viewport::fit,
                 onScreenshot = {
@@ -276,6 +300,7 @@ private fun RemoteSurface(
     viewport: Viewport,
     pointer: PointerState,
     surface: PictureSurface,
+    showPicture: Boolean,
     onTouch: () -> Unit,
     modifier: Modifier,
 ) {
@@ -319,7 +344,7 @@ private fun RemoteSurface(
                 }
             },
     ) {
-        AndroidView(
+        if (showPicture) AndroidView(
             factory = { context ->
                 SurfaceView(context).also { surface.view = it }.apply {
                     holder.addCallback(object : SurfaceHolder.Callback {

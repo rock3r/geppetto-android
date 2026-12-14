@@ -58,4 +58,23 @@ class DisplaySizingTest {
         assertEquals(0, request.widthPoints % 2)
         assertEquals(0, request.heightPoints % 2)
     }
+
+    @Test
+    fun a1080pScreenGetsA1xDisplayOfItsOwnSize() {
+        val request = externalDisplayRequest(ExternalScreen(2, "TV", 1920, 1080), anySize)
+        assertEquals(DisplayRequest(1920, 1080, 1), request)
+    }
+
+    @Test
+    fun a4kScreenGetsARetinaDisplay() {
+        val request = externalDisplayRequest(ExternalScreen(2, "Monitor", 3840, 2160), anySize)
+        assertEquals(DisplayRequest(1920, 1080, 2), request)
+    }
+
+    @Test
+    fun anExternalDisplayShrinksUntilTheDecoderTakesIt() {
+        val request = externalDisplayRequest(ExternalScreen(2, "Monitor", 5120, 2880)) { width, _ -> width <= 4096 }
+        assertTrue(request.widthPoints * request.scale <= 4096)
+        assertEquals(0, request.widthPoints % 2)
+    }
 }

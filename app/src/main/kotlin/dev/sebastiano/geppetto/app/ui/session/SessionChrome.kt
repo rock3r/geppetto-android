@@ -59,6 +59,9 @@ fun ControlStrip(
     onFiles: () -> Unit,
     trackpad: Boolean,
     onTrackpad: (Boolean) -> Unit,
+    externalScreenName: String?,
+    showOnExternal: Boolean,
+    onShowOnExternal: (Boolean) -> Unit,
     zoomed: Boolean,
     onFit: () -> Unit,
     onScreenshot: () -> Unit,
@@ -108,6 +111,14 @@ fun ControlStrip(
                             onClick = { onTrackpad(!trackpad) },
                             modifier = Modifier.semantics { stateDescription = if (trackpad) "Trackpad mode" else "Direct mode" },
                         ) { Text(if (trackpad) "Trackpad" else "Direct") }
+                        if (externalScreenName != null) {
+                            TextButton(
+                                onClick = { onShowOnExternal(!showOnExternal) },
+                                modifier = Modifier.semantics {
+                                    stateDescription = if (showOnExternal) "Showing on $externalScreenName" else "Showing on this phone"
+                                },
+                            ) { Text(if (showOnExternal) "Show on phone" else "Show on external screen") }
+                        }
                         if (zoomed) TextButton(onClick = onFit) { Text("Fit") }
                         TextButton(onClick = onScreenshot) { Text("Screenshot") }
                         TextButton(onClick = onRecord) { Text(if (recording) "Stop recording" else "Record") }

@@ -40,6 +40,8 @@ import dev.sebastiano.geppetto.app.ui.maclist.rememberDraftHolder
 import dev.sebastiano.geppetto.app.ui.session.DisplayRequest
 import dev.sebastiano.geppetto.app.video.HevcRenderer
 import dev.sebastiano.geppetto.app.ui.session.displayRequestFor
+import dev.sebastiano.geppetto.app.ui.session.externalDisplayRequest
+import dev.sebastiano.geppetto.app.ui.session.rememberExternalScreen
 import dev.sebastiano.geppetto.app.ui.session.SessionScreen
 import dev.sebastiano.geppetto.app.ui.session.SessionViewModel
 import dev.sebastiano.geppetto.app.ui.theme.GeppettoTheme
@@ -151,7 +153,16 @@ private fun App() {
             }
             entry<SessionKey> { key ->
                 val mac = graph.macStore.find(key.macId) ?: return@entry
-                val display = rememberDisplayRequest()
+                val externalScreen = rememberExternalScreen()
+                var onExternal by rememberSaveable { mutableStateOf(false) }
+                val showOnExternal = onExternal && externalScreen != null
+                val phoneDisplay = rememberDisplayRequest()
+                // On an external screen the Mac's display takes that screen's size instead of the phone's.
+                val display = if (showOnExternal) {
+                    remember(externalScreen) { externalDisplayRequest(externalScreen!!, HevcRenderer::supportsSize) }
+                } else {
+                    phoneDisplay
+                }
                 val model = viewModel { SessionViewModel(graph, mac, display) }
                 // A rotation or resize keeps the session and asks the Mac for a display of the new shape.
                 LaunchedEffect(display) { model.displayChanged(display) }
@@ -166,6 +177,9 @@ private fun App() {
                     pointerMode = graph.settings.pointerMode.collectAsStateWithLifecycle().value,
                     onPointerMode = graph.settings::setPointerMode,
                     shareClipboard = graph.settings.shareClipboard.collectAsStateWithLifecycle().value,
+                    externalScreen = externalScreen,
+                    showOnExternal = showOnExternal,
+                    onShowOnExternal = { onExternal = it },
                     onLeave = { backStack.remove(key) },
                     onRetry = model::retry,
                     onSignInAgain = {
