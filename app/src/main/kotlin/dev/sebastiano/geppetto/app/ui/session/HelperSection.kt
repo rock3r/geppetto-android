@@ -76,8 +76,11 @@ fun DesktopsSection(state: HelperSheetState, comboFor: (MacAction) -> KeyCombo?,
                 // display that has the pointer. Numbering per display matches the common case.
                 var number = 0
                 for (space in display.spaces) {
-                    val label = if (space.type == HelperSpace.Type.Desktop) "${++number}" else "Full screen"
-                    val combo = if (space.type == HelperSpace.Type.Desktop) desktopActions.getOrNull(number - 1)?.let(comboFor) else null
+                    if (space.type == HelperSpace.Type.Desktop) number++
+                    // A copy: the semantics block runs later, when number has its last value.
+                    val desktop = number
+                    val label = if (space.type == HelperSpace.Type.Desktop) "$desktop" else "Full screen"
+                    val combo = if (space.type == HelperSpace.Type.Desktop) desktopActions.getOrNull(desktop - 1)?.let(comboFor) else null
                     if (space.type == HelperSpace.Type.Desktop && combo == null) anyMissing = true
                     FilterChip(
                         selected = space.id == display.current,
@@ -85,7 +88,7 @@ fun DesktopsSection(state: HelperSheetState, comboFor: (MacAction) -> KeyCombo?,
                         enabled = combo != null,
                         label = { Text(label) },
                         modifier = Modifier.semantics {
-                            contentDescription = if (space.type == HelperSpace.Type.Desktop) "Desktop $number" else "Full-screen app"
+                            contentDescription = if (space.type == HelperSpace.Type.Desktop) "Desktop $desktop" else "Full-screen app"
                         },
                     )
                 }
