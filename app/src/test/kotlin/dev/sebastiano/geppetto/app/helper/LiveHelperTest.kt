@@ -1,0 +1,74 @@
+// SPDX-License-Identifier: Apache-2.0
+package dev.sebastiano.geppetto.app.helper
+
+import java.io.File
+import java.nio.file.Files
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Assume.assumeTrue
+import org.junit.Test
+
+/**
+ * Runs the Android client against the real Swift helper, in its headless mode (loopback only, no
+ * Bonjour, no login item, no Accessibility prompt). Skipped unless the helper was built on this Mac
+ * with `swift build` or `swift build -c release` in mac-helper/.
+ */
+class LiveHelperTest {
+    private fun binary(): File? {
+        if (!System.getProperty("os.name").orEmpty().contains("Mac")) return null
+        val root = SharedVectors.file?.parentFile?.parentFile ?: return null
+        return listOf(".build/release/GeppettoHelper", ".build/debug/GeppettoHelper").map { File(root, it) }.firstOrNull { it.canExecute() }
+    }
+
+    @Test
+    fun pairsAndTalksToTheSwiftHelper() = runBlocking {
+        val binary = binary()
+        assumeTrue("the Swift helper is not built", binary != null)
+        val dir = Files.createTempDirectory("live-helper").toFile()
+        val process = ProcessBuilder(
+            binary!!.path, "--headless", "--state-dir", File(dir, "helper").path, "--pair-code", "271828", "--exit-after", "60",
+        ).redirectErrorStream(true).start()
+        try {
+            val output = process.inputStream.bufferedReader()
+            val port = output.readLine()?.removePrefix("LISTENING ")?.trim()?.toIntOrNull() ?: error("helper did not start")
+            val store = HelperPairingStore(File(dir, "phone.json"))
+
+            try {
+                HelperPairing.pair("127.0.0.1", port, "999999", "Live test", store)
+                fail("expected a wrong code")
+            } catch (expected: HelperException.WrongCode) {
+                assertEquals(2, expected.triesLeft)
+            }
+            val paired = HelperPairing.pair("127.0.0.1", port, "271828", "Live test", store)
+            val client = HelperClient.connect("127.0.0.1", port, paired, store)
+            try {
+                assertTrue(client.features.containsAll(listOf("shortcuts", "displays", "spaces", "focus")))
+                assertTrue(client.shortcutsJson().has("AppleSymbolicHotKeys"))
+                val displays = client.displays()
+                assertTrue("at least one display", displays.isNotEmpty())
+                println("live helper displays: $displays")
+                try {
+                    println("live helper spaces: ${client.spaces()}")
+                } catch (unsupported: HelperException.Unsupported) {
+                    println("live helper spaces: unsupported (${unsupported.message})")
+                }
+                println("live helper focus active: ${client.watchFocus()}")
+                client.unwatchFocus()
+                try {
+                    client.switchSpace(1)
+                    fail("expected unsupported")
+                } catch (expected: HelperException.Unsupported) {
+                }
+            } finally {
+                client.close()
+            }
+        } finally {
+            process.outputStream.close() // the headless helper exits when its standard input closes
+            if (!process.waitFor(5, TimeUnit.SECONDS)) process.destroyForcibly()
+            dir.deleteRecursively()
+        }
+    }
+}

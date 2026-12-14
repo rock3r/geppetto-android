@@ -1,6 +1,9 @@
 # Geppetto Helper for Mac: design
 
-Status: design draft, 2026-12-14. Nothing here is built.
+Status: first version built, 2026-12-14. The Mac app is in `mac-helper/` and the Android client in
+`app/src/main/kotlin/dev/sebastiano/geppetto/app/helper/`. Both pass their tests, and the Android
+client passed a test against the real helper on this Mac. Nobody has used it from a phone yet, and
+the UI does not call it yet (see [Wiring](#wiring)).
 
 The Geppetto Helper is an optional, small Mac app. It gives Geppetto the facts and actions that
 the screen-sharing protocol does not offer: the Mac's keyboard shortcuts, which text field has
@@ -49,10 +52,14 @@ whatever window has focus at that moment.
 3. The user opens the app on the Mac, through the session. The helper is signed with Developer
    ID and notarized, so Gatekeeper shows only the normal "downloaded from the internet" question.
 4. The helper asks to move itself to the Applications folder, and adds itself as a login item
-   (`SMAppService`), so it starts with the user's session.
+   (`SMAppService`), so it starts with the user's session. Version 1 adds the login item on its
+   first start from an app bundle, and the menu has an "Open at Login" switch. It does not offer the
+   move to Applications yet.
 5. The helper asks for the Accessibility permission, and explains it in one sentence. The user
    grants it in System Settings, through the session. Only focus reporting needs it. The other
-   features work without it.
+   features work without it. Version 1 shows the system's prompt the first time a phone asks for
+   focus events (`focus.watch`), not at first start. The menu shows whether the permission is
+   granted, with a shortcut to the right page of System Settings.
 6. Pairing starts (next section).
 
 ## Discovery and pairing
@@ -62,13 +69,16 @@ whatever window has focus at that moment.
 - It advertises itself with Bonjour as `_geppetto-helper._tcp`. The record names the Mac (its
   computer name) and the signed-in user's short name, so Geppetto can pick the helper of the user
   whose screen it shows.
-- Pairing uses a six-digit code. The helper shows the code on the Mac. The user reads it on the
-  session screen and types it on the phone. Both sides use the code in a password-authenticated
-  key exchange (SPAKE2 or SRP-6a; Geppetto already has an SRP implementation for sign-in). Each
-  side then stores the other's long-term public key. A wrong code fails, and the helper allows at
-  most three tries per pairing.
-- After pairing, every connection is TLS 1.3 with mutual authentication. Each side checks that the
-  other presents the stored key. No certificate authority is involved.
+- Pairing uses a six-digit code. The user chooses "Pair a Phone…" in the helper's menu. The helper
+  then shows a fresh random code in the menu and next to its menu bar icon, for five minutes. The
+  user reads it on the session screen and types it on the phone. Both sides use the code in SRP-6a,
+  a password-authenticated key exchange (see [Pairing](#pairing)). Each side then stores the other's
+  long-term public key.
+- A wrong code fails. The helper allows three tries per pairing window. After the third wrong code,
+  or after five minutes, or after one phone pairs, the window closes, and the user must choose
+  "Pair a Phone…" again. Only one phone can pair at a time.
+- After pairing, every connection runs an authenticated key exchange with both stored keys, and
+  then encrypts every frame (see [Encryption](#encryption)). No certificate authority is involved.
 - The menu bar menu lists paired phones and can remove any of them. Geppetto's Mac settings can
   remove the pairing from the phone's side.
 
@@ -77,9 +87,11 @@ whatever window has focus at that moment.
 - Geppetto connects to the helper on the local network when a session starts, and closes the
   connection when the session ends. A session never waits for the helper: if the helper does not
   answer within two seconds, Geppetto goes on without it.
-- The helper listens only while at least one phone is paired.
+- The helper listens only while at least one phone is paired, or while the pairing window is open.
+  It advertises itself with Bonjour only while it listens.
 - Messages are JSON objects, one per frame, each frame prefixed with its length (32-bit, big
-  endian). JSON keeps both sides easy to debug. The volume is small.
+  endian). JSON keeps both sides easy to debug. The volume is small. A frame holds at most 1 MiB,
+  including the 16-byte tag of an encrypted frame. Binary values are standard Base64 text.
 - The first message from each side is `hello`, with the protocol version and the features it
   supports. Each side uses only the features both support, so the two apps can be updated
   separately.
@@ -94,7 +106,7 @@ Requests from Geppetto, and the helper's answers:
 | `focus.watch` / `focus.unwatch` | Starts or stops `focus` events | Accessibility |
 | `displays.list` | Each display: ID, name, size in points and pixels, whether it is built in, main, or a screen-sharing virtual display | None |
 | `spaces.list` | The desktops on each display, and which one is showing | None (see risks) |
-| `spaces.switch`, `spaces.add`, `spaces.remove` | Done, or an error with a reason | To be found out (see risks) |
+| `spaces.switch`, `spaces.add`, `spaces.remove` | Version 1 always answers the error `unsupported` (see [Message details](#message-details)) | None |
 
 Events from the helper:
 
@@ -104,9 +116,148 @@ Events from the helper:
 | `shortcuts.changed` | The user changed a shortcut on the Mac. Geppetto reads them again. |
 | `spaces.changed`, `displays.changed` | Desktops or displays changed. |
 
+## Pairing
+
+This section and the next replace the earlier plan for TLS 1.3 with mutual authentication.
+Decision, 2026-12-14: TLS with a pre-shared key or with self-signed certificates checked against
+stored keys is hard to set up on Android without a third-party library. The scheme below uses only
+CryptoKit on the Mac and `java.security` / `javax.crypto` on Android. It is built from standard
+parts (SRP-6a, P-256 Diffie-Hellman, HKDF-SHA256, AES-256-GCM). No part is new cryptography.
+
+SRP-6a follows RFC 2945 and RFC 5054, with SHA-256 as the hash H and the 2048-bit group of
+RFC 5054 appendix A (generator 2). `PAD(x)` writes x as 256 big-endian bytes. The user name I is
+the fixed text `geppetto`, and the password is the six-digit code. The phone is the SRP client and
+the helper is the SRP server.
+
+| Value | Definition |
+|---|---|
+| k | H(N \| PAD(g)) |
+| x | H(salt \| H(I \| ":" \| code)) |
+| v | g^x mod N |
+| A | g^a mod N; a is 32 random bytes |
+| B | (k·v + g^b) mod N; b is 32 random bytes |
+| u | H(PAD(A) \| PAD(B)); 0 is refused |
+| S (phone) | (B − k·g^x)^(a + u·x) mod N |
+| S (helper) | (A·v^u)^b mod N |
+| K | H(PAD(S)) |
+| M1 | H((H(PAD(N)) xor H(PAD(g))) \| H(I) \| salt \| PAD(A) \| PAD(B) \| K) |
+| M2 | H(PAD(A) \| M1 \| K) |
+
+The exchange (plain JSON frames until `pair.confirm`):
+
+1. Phone: `{"type":"pair.start","version":1}`.
+2. Helper: `{"type":"pair.challenge","salt":…,"B":…}`, with a fresh 16-byte salt. If the pairing
+   window is closed: `{"type":"error","code":"pairing-closed",…}`. If another phone is pairing:
+   code `busy`.
+3. Phone: `{"type":"pair.proof","A":…,"M1":…}`. Each side refuses a public value that is 0 or not
+   below N.
+4. Helper: if M1 is wrong, `{"type":"error","code":"wrong-code","triesLeft":n}` and it closes the
+   connection. Otherwise `{"type":"pair.confirm","M2":…}`. The phone checks M2. A wrong M2 means the
+   other side did not know the code, and the phone stops.
+5. Both sides derive the pairing keys:
+   `HKDF-SHA256(ikm = K, salt = H("geppetto-helper/1 pairing" | PAD(A) | PAD(B) | salt),
+   info = "geppetto-helper/1 pairing keys", 64 bytes)`. The first 32 bytes encrypt phone-to-helper
+   frames, the last 32 bytes encrypt helper-to-phone frames.
+6. Phone, encrypted: `{"type":"pair.identity","publicKey":…,"name":"Pixel 9"}`, with its long-term
+   P-256 public key (X9.63 form, 65 bytes).
+7. Helper, encrypted: `{"type":"pair.identity","publicKey":…,"helperId":…,"computer":…,"user":…}`.
+   Then it closes the connection. The phone reconnects for a session.
+
+An ID is the first 16 bytes of the SHA-256 of a public key, written as hex. The Bonjour record's `id`
+is the helper's ID.
+
+Why this is safe enough with six digits: an attacker on the network gets one guess per try, and
+cannot test guesses offline from what it sees, because SRP does not leak the code to a passive or an
+active attacker. Three tries per window give a chance of 3 in 1,000,000 for each window the user
+opens. A known weakness: an attacker can use up the three tries on purpose, so that the user must
+open the window again. That is an annoyance, not a break.
+
+## Encryption
+
+A paired connection starts with a key exchange in the style of the Noise "KK" pattern: both sides
+already know each other's long-term key.
+
+1. Phone: `{"type":"session.start","version":1,"phoneId":…,"ephemeral":…}`, with a fresh P-256 key.
+   If the helper does not know `phoneId`: `{"type":"error","code":"unknown-phone",…}`.
+2. Helper: `{"type":"session.accept","ephemeral":…}`, with its own fresh P-256 key.
+3. Both sides compute four P-256 Diffie-Hellman results (the shared point's x coordinate, 32 bytes):
+   ee (phone ephemeral, helper ephemeral), es (phone ephemeral, helper static), se (phone static,
+   helper ephemeral) and ss (phone static, helper static). Then
+   `HKDF-SHA256(ikm = ee | es | se | ss, salt = H("geppetto-helper/1 session" | phone static |
+   helper static | phone ephemeral | helper ephemeral), info = "geppetto-helper/1 session keys",
+   64 bytes)`, split as for pairing.
+4. Phone, encrypted: `hello`. Helper, encrypted: `hello`. Only the holder of the phone's private key
+   can make keys that open the phone's hello, and only the holder of the helper's private key can
+   seal the helper's hello. A frame that fails to open ends the connection without an answer.
+
+Every encrypted frame is AES-256-GCM, with no associated data, and the payload is the ciphertext
+followed by the 16-byte tag. The nonce is 4 zero bytes and a 64-bit big-endian counter. Each
+direction has its own key and its own counter, which starts at 0 and goes up by one per frame. So a
+nonce is never used twice with one key, and a frame that is dropped, repeated or moved fails to open.
+
+Storage. The helper keeps its private key and the paired phones in
+`~/Library/Application Support/Geppetto Helper/state.json` (mode 0600, folder 0700). The phone keeps
+its private key and the paired helpers in one JSON file that the app should place in
+`noBackupFilesDir`. Neither uses the Keychain or the Android Keystore yet; both are possible later
+steps.
+
+Test vectors: `mac-helper/TestVectors/interop.json`. The Swift tests and the Android tests both check
+that the same inputs give the same bytes, for SRP, both key schedules and two sealed frames. The SRP
+values were also checked with a short Python script using plain integers.
+
+## Message details
+
+Every request is `{"type":"request","id":n,"method":…,"params":{}}`. Every answer is
+`{"type":"response","id":n,"result":{…}}` or `{"type":"response","id":n,"error":{"code":…,"message":…}}`.
+Events are `{"type":"event","event":…,"data":{…}}`. The helper's `hello` also carries `computer`,
+`user` and `helperId`. Features in version 1: `shortcuts`, `displays`, `spaces`, `focus`, `events`.
+
+| Method | Result |
+|---|---|
+| `shortcuts.get` | `{"AppleSymbolicHotKeys":{…}}`, the same JSON as `defaults export com.apple.symbolichotkeys - \| plutil -convert json -o - -` |
+| `displays.list` | `{"displays":[{"id","name","uuid","frame":{"x","y","width","height"},"pixelWidth","pixelHeight","scale","builtIn","main","virtual","vendor","model"}]}` |
+| `spaces.list` | `{"displays":[{"display": display UUID or "Main","current": space id,"spaces":[{"id","uuid","type":"desktop"\|"fullscreen"\|"other","index"}]}]}` |
+| `focus.watch` | `{"active":true}`, or `false` while the Accessibility permission is missing. Events start by themselves once it is granted. |
+| `focus.unwatch` | `{}` |
+| `spaces.switch`, `spaces.add`, `spaces.remove` | Always the error `unsupported` in version 1 |
+
+The `focus` event: `{"focused": takes text,"secure": password field,"role","subrole","frame":{…},"app": bundle ID}`.
+The frame and the display frames are in points, in the Mac's global coordinates, with the origin at
+the top left of the main display. The helper never reads the element's value.
+
+Error codes: `pairing-closed`, `busy`, `wrong-code`, `unknown-phone`, `malformed`, `version`
+(plain text, before encryption); `unsupported`, `unknown-method`, `failed` (in a response).
+
+How each fact is read, and what is known about it:
+
+| Fact | Source | Checked |
+|---|---|---|
+| Shortcuts | `CFPreferencesCopyAppValue` on `com.apple.symbolichotkeys` | Read on this Mac through the live test |
+| Shortcut changes | No notification exists; the helper compares every 3 seconds while a phone is connected | Not checked by hand |
+| Displays | `CGGetActiveDisplayList`, `CGDisplayBounds`, the display mode, `NSScreen` | Read on this Mac (one AirPlay display) |
+| `virtual` | A guess: not built in, and vendor 0 or a name with "virtual" or "screen sharing" | Not checked on a High Performance session. Vendor and model are sent so the guess can be fixed. |
+| Display changes | `CGDisplayRegisterReconfigurationCallback` | Not checked by hand |
+| Desktops | Private `SLSCopyManagedDisplaySpaces` and `SLSMainConnectionID`, loaded with `dlsym` (falls back to the `CGS` names). If missing, `spaces.list` answers `unsupported`. | Read on this Mac (two desktops) |
+| Desktop changes | `NSWorkspace.activeSpaceDidChangeNotification`, plus a 3-second comparison for added or removed desktops | Not checked by hand |
+| Focus | `AXObserver` on the front app for `kAXFocusedUIElementChangedNotification`, moved on each app switch. The menu bar app also sets `AXManualAccessibility` on the front app, so Electron apps expose their fields. | The request worked in the live test; the reported values were not checked |
+
+Why desktops cannot be switched, added or removed in version 1: macOS has no public API for it.
+The private `CGSManagedDisplaySetCurrentSpace` changes the desktop without updating the Dock, which
+leaves Mission Control in a broken state. Tools that do it well (for example yabai) inject code into
+the Dock, which needs System Integrity Protection turned off. Driving Mission Control through
+Accessibility is fragile and slow. Geppetto should switch desktops with the Mac's own shortcuts,
+which `shortcuts.get` now tells it.
+
 ## Building and releasing
 
-- Language: Swift, with AppKit. It is a menu bar app (`LSUIElement`), with no Dock icon.
+- Language: Swift, with AppKit. It is a menu bar app (`LSUIElement`), with no Dock icon. It is a
+  Swift package with no third-party code: `HelperCore` (protocol, crypto, Mac facts) and
+  `GeppettoHelper` (the app). `mac-helper/build.sh` builds `build/Geppetto Helper.app` and signs it
+  ad hoc. `swift test` runs the tests.
+- `GeppettoHelper --headless --state-dir DIR [--port N] [--pair-code 123456]` runs it without the
+  menu bar, Bonjour, the login item or the Accessibility prompt, on 127.0.0.1 only. It prints
+  `LISTENING <port>` and quits when standard input closes. The Android test `LiveHelperTest` uses it
+  when the helper is built on the same Mac; it is skipped otherwise.
 - Licence: Apache-2.0, like Geppetto. No code from the GPL parts of Marionette.
 - It lives in this repository, under `mac-helper/`, so one change can update both sides of a
   message.
@@ -119,14 +270,15 @@ Events from the helper:
   signature (as Spectre documents for Screen Recording), so changing either makes the user grant
   it again.
 - Updates: the menu bar menu checks the project's releases for a newer version and offers it. No
-  automatic install in the first version.
+  automatic install in the first version. Not built yet.
 
 ## Risks and open questions
 
-- **Desktops (Spaces) have no public API.** Listing them is possible from private CoreGraphics
-  (SkyLight) functions. Switching, adding and removing may need those private functions too, or
-  driving Mission Control through Accessibility. Private functions can break in any macOS update.
-  Build a small test on Coso before promising these features.
+- **Desktops (Spaces) have no public API.** Listing them works on this Mac with private SkyLight
+  functions. Switching, adding and removing are not offered (see [Message details](#message-details)).
+  Private functions can break in any macOS update; the helper then answers `unsupported`.
+- **Accessibility can be inherited.** A helper started from a terminal or an IDE that has the
+  Accessibility permission gets it too. The live test saw `focus.watch` become active this way.
 - **Focus reporting coverage.** The Accessibility API reports focus well for AppKit apps. Some
   apps (Electron apps, terminals, games) report it badly or not at all. Measure with the apps the
   owner uses before relying on it.
@@ -137,3 +289,38 @@ Events from the helper:
   user's session ("Use my own session").
 - **Network.** The helper needs the phone and the Mac on the same local network, like Bonjour
   discovery of Macs today. Geppetto sessions over other networks work without the helper.
+
+## Wiring
+
+The UI does not use the helper yet. These are the calls it needs. All are in
+`dev.sebastiano.geppetto.app.helper`.
+
+1. One store for the app, for example in `AppGraph`:
+   `HelperPairingStore(File(context.noBackupFilesDir, "helper-pairing.json"))`, and one
+   `HelperDiscovery(context)`.
+2. Find the helper of a Mac: collect `discovery.found()`, `resolve()` each `FoundHelper`, and pass the
+   list to `discovery.pick(resolved, computerName, userName)`. `ResolvedHelper.helperId` tells whether
+   it is already paired: `store.helper(resolved.helperId)`.
+3. Pair (Mac settings or the session's offer): tell the user to choose "Pair a Phone…" in the
+   helper's menu on the Mac, ask for the six digits, then call
+   `HelperPairing.pair(resolved.host, resolved.port, code, phoneName = Build.MODEL, store)`.
+   Handle `HelperException.WrongCode` (show `triesLeft`; at 0 the user must start again on the Mac),
+   `PairingClosed`, `Busy` and `NotAuthenticated`.
+4. At session start, for a paired helper: `HelperClient.connect(host, port, pairedHelper, store)` in
+   a coroutine that never blocks the session (it gives up after 2 seconds). On `NotPaired`, forget the
+   pairing with `store.remove(id)` and offer to pair again. Close the client when the session ends.
+5. Shortcuts: `client.shortcuts()` returns a `ShortcutSet`, like `ShortcutReader.read`. Prefer it to
+   SSH when a helper is connected. Read again on `HelperEvent.ShortcutsChanged`.
+6. Keyboard: call `client.watchFocus()` once. Then, for each `HelperEvent.Focus` from `client.events`:
+   open the phone's keyboard when `focus.textInput` is true and close it when false. Turn off
+   suggestions when `focus.secure` is true. Use `focus.frame` with `client.displays()` to keep the
+   field above the keyboard. If `watchFocus()` returns false, tell the user once that the helper needs
+   the Accessibility permission on the Mac.
+7. Displays: `client.displays()`, again on `HelperEvent.DisplaysChanged`.
+8. Desktops: `client.spaces()` for the list and the current desktop, again on
+   `HelperEvent.SpacesChanged`. Switch with the Mac's shortcuts (`MacAction.Desktop1`…`Desktop9`,
+   `DesktopLeft`, `DesktopRight`); `switchSpace`, `addSpace` and `removeSpace` throw
+   `HelperException.Unsupported` in version 1.
+9. `HelperEvent.Disconnected` ends the stream; the session goes on without the helper.
+10. Settings: list `store.helpers()` and offer "Forget" with `store.remove(id)`. The Mac keeps the
+    phone until it is removed in the helper's menu.

@@ -1,0 +1,204 @@
+// SPDX-License-Identifier: Apache-2.0
+package dev.sebastiano.geppetto.app.helper
+
+import java.io.BufferedInputStream
+import java.io.File
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.net.Socket
+import java.nio.file.Files
+import java.security.KeyPair
+import java.security.SecureRandom
+import java.security.interfaces.ECPublicKey
+import kotlin.concurrent.thread
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Test
+
+/**
+ * Drives [HelperPairing] and [HelperClient] against a fake helper written in Kotlin from
+ * docs/HELPER.md. LiveHelperTest runs the same client against the real Swift helper.
+ */
+class HelperClientTest {
+    private val dir: File = Files.createTempDirectory("helper-client").toFile()
+    private val store = HelperPairingStore(File(dir, "pairing.json"))
+    private val helper = FakeHelper(code = "246810")
+
+    @After
+    fun tearDown() {
+        helper.close()
+        dir.deleteRecursively()
+    }
+
+    @Test
+    fun pairsThenTalks() = runBlocking {
+        try {
+            HelperPairing.pair("127.0.0.1", helper.port, "000000", "Pixel", store)
+            fail("expected a wrong code")
+        } catch (expected: HelperException.WrongCode) {
+            assertEquals(2, expected.triesLeft)
+        }
+        val paired = HelperPairing.pair("127.0.0.1", helper.port, "246810", "Pixel", store)
+        assertEquals("Coso", paired.computerName)
+        assertEquals(listOf(paired), store.helpers())
+        assertEquals("Pixel", helper.phoneName)
+
+        val client = HelperClient.connect("127.0.0.1", helper.port, paired, store)
+        assertTrue("shortcuts" in client.features)
+        val shortcuts = client.shortcutsJson()
+        assertTrue(shortcuts.has("AppleSymbolicHotKeys"))
+        assertEquals("Built-in", client.displays().single().name)
+        assertEquals(2, client.spaces().single().spaces.size)
+        try {
+            client.switchSpace(3)
+            fail("expected unsupported")
+        } catch (expected: HelperException.Unsupported) {
+        }
+        val event = async(start = CoroutineStart.UNDISPATCHED) { client.events.first() }
+        assertTrue(client.watchFocus())
+        assertEquals(HelperEvent.Focus(HelperFocus(true, false, "AXTextArea", null, HelperRect(10.0, 20.0, 300.0, 40.0), null)), withTimeout(2_000) { event.await() })
+        client.close()
+        assertFalse(client.isOpen)
+        try {
+            client.displays()
+            fail("expected closed")
+        } catch (expected: HelperException.Closed) {
+        }
+    }
+
+    @Test
+    fun anUnknownPhoneIsToldToPairAgain() = runBlocking {
+        val key = P256.encode(helper.identity.public as ECPublicKey)
+        try {
+            HelperClient.connect("127.0.0.1", helper.port, PairedHelper(KeySchedule.keyId(key), key, "Coso", "seb"), store)
+            fail("expected not paired")
+        } catch (expected: HelperException.NotPaired) {
+        }
+    }
+
+    @Test
+    fun aHelperWithAnotherKeyIsNotTrusted() = runBlocking {
+        val paired = HelperPairing.pair("127.0.0.1", helper.port, "246810", "Pixel", store)
+        val impostorKey = P256.encode(P256.generate().public as ECPublicKey)
+        try {
+            HelperClient.connect("127.0.0.1", helper.port, PairedHelper(paired.id, impostorKey, "Coso", "seb"), store)
+            fail("expected not authenticated")
+        } catch (expected: HelperException.NotAuthenticated) {
+        }
+    }
+
+}
+
+/** A minimal helper, one connection at a time, for the client tests. */
+private class FakeHelper(private val code: String) : AutoCloseable {
+    val identity: KeyPair = P256.generate()
+    private val server = ServerSocket(0, 10, InetAddress.getLoopbackAddress())
+    val port: Int = server.localPort
+    private var tries = 3
+    private val phones = mutableMapOf<String, ByteArray>()
+    @Volatile var phoneName: String? = null
+    private val random = SecureRandom()
+
+    init {
+        thread(isDaemon = true) {
+            while (!server.isClosed) {
+                val socket = runCatching { server.accept() }.getOrNull() ?: break
+                runCatching { socket.use(::serve) }
+            }
+        }
+    }
+
+    override fun close() = server.close()
+
+    private fun serve(socket: Socket) {
+        val wire = PlainWire(BufferedInputStream(socket.getInputStream()), socket.getOutputStream())
+        val start = wire.receive()
+        when (start.getString("type")) {
+            "pair.start" -> pair(wire)
+            "session.start" -> session(wire, start)
+        }
+    }
+
+    private fun pair(wire: PlainWire) {
+        val srp = TestSrpServer(code, ByteArray(16).also(random::nextBytes), ByteArray(32).also(random::nextBytes))
+        wire.send(JSONObject().put("type", "pair.challenge").put("salt", srp.salt.base64()).put("B", srp.publicKey.base64()))
+        val proof = wire.receive()
+        val a = proof.bytes("A")
+        val result = srp.verify(a, proof.bytes("M1"))
+        if (result == null) {
+            tries--
+            wire.send(JSONObject().put("type", "error").put("code", "wrong-code").put("message", "no").put("triesLeft", tries))
+            return
+        }
+        wire.send(JSONObject().put("type", "pair.confirm").put("M2", result.second.base64()))
+        val keys = KeySchedule.pairing(result.first, Srp.pad(Srp.integer(a)), srp.publicKey, srp.salt)
+        val identityMessage = wire.receiveSealed(FrameCipher(keys.phoneToHelper))
+        val phoneKey = identityMessage.bytes("publicKey")
+        phones[KeySchedule.keyId(phoneKey)] = phoneKey
+        phoneName = identityMessage.getString("name")
+        val helperKey = P256.encode(identity.public as ECPublicKey)
+        wire.sendSealed(
+            FrameCipher(keys.helperToPhone),
+            JSONObject().put("type", "pair.identity").put("publicKey", helperKey.base64()).put("helperId", KeySchedule.keyId(helperKey))
+                .put("computer", "Coso").put("user", "seb"),
+        )
+    }
+
+    private fun session(wire: PlainWire, start: JSONObject) {
+        val phoneKey = phones[start.getString("phoneId")]
+        if (phoneKey == null) {
+            wire.send(JSONObject().put("type", "error").put("code", "unknown-phone").put("message", "no"))
+            return
+        }
+        val phoneStatic = P256.decode(phoneKey)
+        val phoneEphemeral = P256.decode(start.bytes("ephemeral"))
+        val ephemeral = P256.generate()
+        wire.send(JSONObject().put("type", "session.accept").put("ephemeral", P256.encode(ephemeral.public as ECPublicKey).base64()))
+        val transcript = KeySchedule.sha256(
+            "geppetto-helper/1 session".toByteArray(), phoneKey, P256.encode(identity.public as ECPublicKey),
+            P256.encode(phoneEphemeral), P256.encode(ephemeral.public as ECPublicKey),
+        )
+        val ikm = P256.dh(ephemeral.private, phoneEphemeral) + P256.dh(identity.private, phoneEphemeral) +
+            P256.dh(ephemeral.private, phoneStatic) + P256.dh(identity.private, phoneStatic)
+        val okm = KeySchedule.hkdf(ikm, transcript, "geppetto-helper/1 session keys".toByteArray(), 64)
+        val receive = FrameCipher(okm.copyOfRange(0, 32))
+        val send = FrameCipher(okm.copyOfRange(32, 64))
+        val hello = try {
+            wire.receiveSealed(receive)
+        } catch (error: HelperException.Protocol) {
+            return // a phone without the paired key: close without an answer
+        }
+        check(hello.getString("type") == "hello")
+        wire.sendSealed(send, JSONObject().put("type", "hello").put("version", 1).put("features", JSONArray(HelperClient.FEATURES)))
+        while (true) {
+            val request = runCatching { wire.receiveSealed(receive) }.getOrNull() ?: return
+            val id = request.getInt("id")
+            val reply = JSONObject().put("type", "response").put("id", id)
+            when (request.getString("method")) {
+                "shortcuts.get" -> reply.put("result", JSONObject().put("AppleSymbolicHotKeys", JSONObject()))
+                "displays.list" -> reply.put("result", JSONObject("""{"displays":[{"id":1,"name":"Built-in","frame":{"x":0,"y":0,"width":1512,"height":982}}]}"""))
+                "spaces.list" -> reply.put("result", JSONObject("""{"displays":[{"display":"Main","current":1,"spaces":[{"id":1,"type":"desktop","index":1},{"id":2,"type":"desktop","index":2}]}]}"""))
+                "focus.watch" -> reply.put("result", JSONObject().put("active", true))
+                else -> reply.put("error", JSONObject().put("code", "unsupported").put("message", "not in version 1"))
+            }
+            wire.sendSealed(send, reply)
+            if (request.getString("method") == "focus.watch") {
+                wire.sendSealed(
+                    send,
+                    JSONObject().put("type", "event").put("event", "focus")
+                        .put("data", JSONObject("""{"focused":true,"secure":false,"role":"AXTextArea","frame":{"x":10,"y":20,"width":300,"height":40}}""")),
+                )
+            }
+        }
+    }
+}

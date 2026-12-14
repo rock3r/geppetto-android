@@ -1,0 +1,149 @@
+// SPDX-License-Identifier: Apache-2.0
+import AppKit
+import ApplicationServices
+import HelperCore
+import ServiceManagement
+
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
+    private var statusItem: NSStatusItem!
+    private var server: HelperServer!
+    private var services: MacServices!
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        let state: HelperState
+        do {
+            state = try HelperState(directory: HelperState.defaultDirectory)
+        } catch {
+            let alert = NSAlert()
+            alert.messageText = "Geppetto Helper cannot start"
+            alert.informativeText = "It cannot read or write its settings: \(error.localizedDescription)"
+            alert.runModal()
+            NSApp.terminate(nil)
+            return
+        }
+        services = MacServices(mayPrompt: true)
+        let computer = Host.current().localizedName ?? "Mac"
+        server = HelperServer(state: state, services: services, info: HelperInfo(computerName: computer, userName: NSUserName()), options: .init())
+        server.onChange = { [weak self] in self?.refresh() }
+        services.onAccessibilityChange = { [weak self] in self?.refresh() }
+
+        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        statusItem.button?.image = NSImage(systemSymbolName: "iphone.radiowaves.left.and.right", accessibilityDescription: "Geppetto Helper")
+        statusItem.button?.imagePosition = .imageLeading
+        let menu = NSMenu()
+        menu.delegate = self
+        statusItem.menu = menu
+
+        registerLoginItemOnFirstRun()
+        server.update()
+        refresh()
+    }
+
+    // MARK: Menu
+
+    private func refresh() {
+        // The code also shows next to the icon, so the user can read it without opening the menu.
+        statusItem?.button?.title = server.pairing.isOpen ? " " + formatted(server.pairing.code ?? "") : ""
+    }
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        menu.removeAllItems()
+        let pairing = server.pairing
+        if pairing.isOpen, let code = pairing.code {
+            menu.addItem(disabled("Pairing code: \(formatted(code))"))
+            menu.addItem(disabled("Type it in Geppetto on your phone. \(pairing.triesLeft) tries left."))
+            menu.addItem(item("Stop Pairing", #selector(stopPairing)))
+        } else {
+            menu.addItem(item("Pair a Phone…", #selector(startPairing)))
+        }
+        menu.addItem(.separator())
+
+        let phones = server.state.phones
+        if phones.isEmpty {
+            menu.addItem(disabled("No paired phones"))
+        } else {
+            menu.addItem(disabled("Paired phones"))
+            let connected = Set(server.connectedPhones)
+            for phone in phones {
+                let entry = NSMenuItem(title: phone.name + (connected.contains(phone.name) ? " (connected)" : ""), action: nil, keyEquivalent: "")
+                let submenu = NSMenu()
+                let remove = item("Remove", #selector(removePhone(_:)))
+                remove.representedObject = phone.id
+                submenu.addItem(remove)
+                entry.submenu = submenu
+                menu.addItem(entry)
+            }
+        }
+        menu.addItem(.separator())
+        let trusted = AXIsProcessTrusted()
+        menu.addItem(disabled(trusted ? "Text field focus: allowed" : "Text field focus: needs Accessibility permission"))
+        if !trusted { menu.addItem(item("Open Accessibility Settings…", #selector(openAccessibility))) }
+        let login = item("Open at Login", #selector(toggleLoginItem))
+        login.state = SMAppService.mainApp.status == .enabled ? .on : .off
+        menu.addItem(login)
+        menu.addItem(.separator())
+        menu.addItem(item("Quit Geppetto Helper", #selector(quit)))
+    }
+
+    private func item(_ title: String, _ action: Selector) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
+        item.target = self
+        return item
+    }
+
+    private func disabled(_ title: String) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+        item.isEnabled = false
+        return item
+    }
+
+    private func formatted(_ code: String) -> String {
+        guard code.count == 6 else { return code }
+        return String(code.prefix(3)) + " " + String(code.suffix(3))
+    }
+
+    @objc private func startPairing() { server.pairing.open() }
+    @objc private func stopPairing() { server.pairing.close() }
+
+    @objc private func removePhone(_ sender: NSMenuItem) {
+        guard let id = sender.representedObject as? String else { return }
+        server.removePhone(id: id)
+    }
+
+    @objc private func openAccessibility() {
+        let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!
+        NSWorkspace.shared.open(url)
+    }
+
+    @objc private func toggleLoginItem() {
+        do {
+            if SMAppService.mainApp.status == .enabled {
+                try SMAppService.mainApp.unregister()
+            } else {
+                try SMAppService.mainApp.register()
+            }
+        } catch {
+            NSLog("Geppetto Helper: login item change failed: \(error)")
+        }
+    }
+
+    @objc private func quit() {
+        server.stop()
+        NSApp.terminate(nil)
+    }
+
+    // MARK: Login item
+
+    /// Adds the login item once, on the first run from an app bundle. The user can turn it off in
+    /// the menu, and macOS shows it in System Settings › General › Login Items.
+    private func registerLoginItemOnFirstRun() {
+        let key = "loginItemOffered"
+        guard Bundle.main.bundleURL.pathExtension == "app", !UserDefaults.standard.bool(forKey: key) else { return }
+        UserDefaults.standard.set(true, forKey: key)
+        do {
+            try SMAppService.mainApp.register()
+        } catch {
+            NSLog("Geppetto Helper: cannot add the login item: \(error)")
+        }
+    }
+}

@@ -1,0 +1,64 @@
+// SPDX-License-Identifier: Apache-2.0
+import AppKit
+import HelperCore
+
+/// Development mode: no menu bar, no Bonjour, no login item and no Accessibility prompt. Listens on
+/// 127.0.0.1 only, with a pairing window open from the start.
+///
+///     GeppettoHelper --headless --state-dir DIR [--port N] [--pair-code 123456] [--exit-after SECONDS]
+///
+/// Prints `LISTENING <port>` on standard output when ready. Exits when standard input closes, so a
+/// test that starts it keeps it alive only as long as the test runs.
+enum Headless {
+    static func run(_ arguments: [String]) {
+        func value(_ flag: String) -> String? {
+            guard let index = arguments.firstIndex(of: flag), index + 1 < arguments.count else { return nil }
+            return arguments[index + 1]
+        }
+        guard let directory = value("--state-dir") else {
+            FileHandle.standardError.write("--headless needs --state-dir DIR\n".data(using: .utf8)!)
+            exit(2)
+        }
+        let code = value("--pair-code")
+        if let code, code.count != 6 || !code.allSatisfy(\.isASCIIDigit) {
+            FileHandle.standardError.write("--pair-code must be six digits\n".data(using: .utf8)!)
+            exit(2)
+        }
+        let state: HelperState
+        do {
+            state = try HelperState(directory: URL(fileURLWithPath: directory, isDirectory: true))
+        } catch {
+            FileHandle.standardError.write("cannot open state: \(error)\n".data(using: .utf8)!)
+            exit(1)
+        }
+        _ = NSApplication.shared // NSScreen needs the shared application.
+        let services = MacServices(mayPrompt: false)
+        let server = HelperServer(
+            state: state,
+            services: services,
+            info: HelperInfo(computerName: Host.current().localizedName ?? "Mac", userName: NSUserName()),
+            options: .init(port: UInt16(value("--port") ?? "0") ?? 0, loopbackOnly: true, advertise: false)
+        )
+        server.onListening = { port in
+            print("LISTENING \(port)")
+            fflush(stdout)
+        }
+        server.pairing.open(fixedCode: code, lifetime: 24 * 3600)
+        if code == nil { print("CODE \(server.pairing.code ?? "")") }
+        server.update()
+
+        // Quit when standard input closes.
+        DispatchQueue.global().async {
+            while let _ = readLine() {}
+            DispatchQueue.main.async { exit(0) }
+        }
+        if let seconds = value("--exit-after").flatMap(Double.init) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { exit(0) }
+        }
+        withExtendedLifetime(server) { RunLoop.main.run() }
+    }
+}
+
+private extension Character {
+    var isASCIIDigit: Bool { isASCII && isNumber }
+}

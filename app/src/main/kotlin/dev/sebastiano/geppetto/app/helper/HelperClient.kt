@@ -1,0 +1,220 @@
+// SPDX-License-Identifier: Apache-2.0
+package dev.sebastiano.geppetto.app.helper
+
+import dev.sebastiano.geppetto.app.shortcuts.ShortcutSet
+import java.io.BufferedInputStream
+import java.io.Closeable
+import java.io.OutputStream
+import java.net.InetSocketAddress
+import java.net.Socket
+import java.security.interfaces.ECPublicKey
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runInterruptible
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import org.json.JSONObject
+
+/**
+ * An open, authenticated and encrypted connection to a paired Geppetto Helper.
+ *
+ * Open one with [connect] when a session starts and [close] it when the session ends. Every call
+ * may throw a [HelperException]; a session must go on without the helper when it does.
+ */
+class HelperClient private constructor(
+    private val socket: Socket,
+    private val output: OutputStream,
+    private val send: FrameCipher,
+    private val receive: FrameCipher,
+    private val wire: PlainWire,
+    /** The helper this connection talks to. */
+    val helper: PairedHelper,
+    /** What the helper offers (`shortcuts`, `displays`, `spaces`, `focus`, `events`). */
+    val features: Set<String>,
+) : Closeable {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val pending = ConcurrentHashMap<Int, CompletableDeferred<JSONObject>>()
+    private val nextId = AtomicInteger(1)
+    private val closed = AtomicBoolean(false)
+    private val writeLock = Any()
+    private val mutableEvents = MutableSharedFlow<HelperEvent>(extraBufferCapacity = 64, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+
+    /** Events from the helper. Ends with [HelperEvent.Disconnected]. Not replayed to late collectors. */
+    val events: SharedFlow<HelperEvent> = mutableEvents.asSharedFlow()
+
+    val isOpen: Boolean get() = !closed.get()
+
+    init {
+        scope.launch { readLoop() }
+    }
+
+    /**
+     * The Mac's `AppleSymbolicHotKeys`, as the JSON that
+     * `defaults export com.apple.symbolichotkeys - | plutil -convert json -o - -` prints.
+     */
+    suspend fun shortcutsJson(): JSONObject = request("shortcuts.get")
+
+    /** The Mac's shortcuts, read the same way as the SSH route does. */
+    suspend fun shortcuts(): ShortcutSet = ShortcutSet.fromSymbolicHotKeys(shortcutsJson().toString())
+
+    suspend fun displays(): List<HelperDisplay> = HelperDisplay.parseList(request("displays.list"))
+
+    /** The desktops of each display. Throws [HelperException.Unsupported] if this macOS hides them. */
+    suspend fun spaces(): List<HelperDisplaySpaces> = HelperDisplaySpaces.parseList(request("spaces.list"))
+
+    /**
+     * Starts [HelperEvent.Focus] events. Returns false while the Mac has not granted the helper the
+     * Accessibility permission; events then start by themselves once it is granted.
+     */
+    suspend fun watchFocus(): Boolean = request("focus.watch").optBoolean("active")
+
+    suspend fun unwatchFocus() {
+        request("focus.unwatch")
+    }
+
+    /** Not supported by helper version 1: throws [HelperException.Unsupported]. Use the Mac's shortcuts. */
+    suspend fun switchSpace(id: Long) {
+        request("spaces.switch", JSONObject().put("id", id))
+    }
+
+    /** Not supported by helper version 1: throws [HelperException.Unsupported]. */
+    suspend fun addSpace(display: String) {
+        request("spaces.add", JSONObject().put("display", display))
+    }
+
+    /** Not supported by helper version 1: throws [HelperException.Unsupported]. */
+    suspend fun removeSpace(id: Long) {
+        request("spaces.remove", JSONObject().put("id", id))
+    }
+
+    /** Sends a request and waits for its result. */
+    suspend fun request(method: String, params: JSONObject = JSONObject(), timeoutMs: Long = REQUEST_TIMEOUT_MS): JSONObject {
+        if (closed.get()) throw HelperException.Closed()
+        val id = nextId.getAndIncrement()
+        val answer = CompletableDeferred<JSONObject>()
+        pending[id] = answer
+        try {
+            val message = JSONObject().put("type", "request").put("id", id).put("method", method).put("params", params)
+            withContext(Dispatchers.IO) {
+                try {
+                    synchronized(writeLock) {
+                        // Sealing and writing under one lock keeps the counter order equal to the wire order.
+                        output.write(HelperFraming.encode(send.seal(message.toString().toByteArray(Charsets.UTF_8))))
+                        output.flush()
+                    }
+                } catch (error: java.io.IOException) {
+                    close()
+                    throw HelperException.Closed(error)
+                }
+            }
+            val response = withTimeoutOrNull(timeoutMs) { answer.await() } ?: throw HelperException.Timeout(method)
+            response.optJSONObject("error")?.let { error ->
+                val code = error.optString("code")
+                val text = error.optString("message")
+                throw if (code == "unsupported") HelperException.Unsupported(text) else HelperException.Remote(code, text)
+            }
+            return response.optJSONObject("result") ?: JSONObject()
+        } finally {
+            pending.remove(id)
+        }
+    }
+
+    override fun close() {
+        if (!closed.compareAndSet(false, true)) return
+        runCatching { socket.close() }
+        val error = HelperException.Closed()
+        pending.values.forEach { it.completeExceptionally(error) }
+        mutableEvents.tryEmit(HelperEvent.Disconnected)
+        scope.cancel()
+    }
+
+    private fun readLoop() {
+        try {
+            while (!closed.get()) {
+                val message = wire.receiveSealed(receive)
+                when (message.optString("type")) {
+                    "response" -> pending[message.optInt("id", -1)]?.complete(message)
+                    "event" -> mutableEvents.tryEmit(HelperEvent.parse(message.optString("event"), message.optJSONObject("data") ?: JSONObject()))
+                }
+            }
+        } catch (error: Exception) {
+            // The socket closed, or a frame failed authentication: either way the connection is over.
+        } finally {
+            close()
+        }
+    }
+
+    companion object {
+        const val PROTOCOL_VERSION = 1
+
+        /** A session never waits longer than this for the helper. */
+        const val CONNECT_TIMEOUT_MS = 2_000
+        const val REQUEST_TIMEOUT_MS = 5_000L
+        val FEATURES = listOf("shortcuts", "displays", "spaces", "focus", "events")
+
+        /**
+         * Connects to [helper] at [host]:[port] and runs the authenticated key exchange. Throws
+         * [HelperException.NotPaired] if the helper no longer knows this phone,
+         * [HelperException.NotAuthenticated] if the other side does not hold the paired key, or an
+         * I/O exception if nothing answers within [timeoutMs].
+         */
+        suspend fun connect(
+            host: String,
+            port: Int,
+            helper: PairedHelper,
+            store: HelperPairingStore,
+            timeoutMs: Int = CONNECT_TIMEOUT_MS,
+        ): HelperClient = runInterruptible(Dispatchers.IO) {
+            val identity = store.identity()
+            val helperStatic = P256.decode(helper.publicKey)
+            val socket = Socket()
+            try {
+                socket.connect(InetSocketAddress(host, port), timeoutMs)
+                socket.soTimeout = timeoutMs
+                socket.tcpNoDelay = true
+                val output = socket.getOutputStream()
+                val wire = PlainWire(BufferedInputStream(socket.getInputStream()), output)
+                val ephemeral = P256.generate()
+                wire.send(
+                    JSONObject().put("type", "session.start").put("version", PROTOCOL_VERSION).put("phoneId", identity.id)
+                        .put("ephemeral", P256.encode(ephemeral.public as ECPublicKey).base64()),
+                )
+                val accept = wire.receive()
+                HelperPairing.throwIfErrorMessage(accept)
+                if (accept.optString("type") != "session.accept") throw HelperException.Protocol("expected session.accept")
+                val helperEphemeral = P256.decode(accept.bytes("ephemeral"))
+                val keys = KeySchedule.phoneSession(identity.keyPair, ephemeral, helperStatic, helperEphemeral)
+                val send = FrameCipher(keys.phoneToHelper)
+                val receive = FrameCipher(keys.helperToPhone)
+                wire.sendSealed(send, JSONObject().put("type", "hello").put("version", PROTOCOL_VERSION).put("features", org.json.JSONArray(FEATURES)))
+                // Only the holder of the paired helper key can seal this hello: it authenticates the helper.
+                val hello = try {
+                    wire.receiveSealed(receive)
+                } catch (error: HelperException.Protocol) {
+                    throw HelperException.NotAuthenticated("the helper does not hold the paired key")
+                } catch (error: HelperException.Closed) {
+                    // The helper closes without an answer when this phone's hello fails to authenticate.
+                    throw HelperException.NotAuthenticated("the helper did not accept this phone's key")
+                }
+                if (hello.optString("type") != "hello") throw HelperException.Protocol("expected hello")
+                val features = hello.optJSONArray("features")?.let { array -> (0 until array.length()).map { array.optString(it) }.toSet() }.orEmpty()
+                socket.soTimeout = 0
+                HelperClient(socket, output, send, receive, wire, helper, features)
+            } catch (error: Throwable) {
+                runCatching { socket.close() }
+                throw error
+            }
+        }
+    }
+}

@@ -1,0 +1,280 @@
+// SPDX-License-Identifier: Apache-2.0
+// One connection's protocol, without the socket: frames in, frames out. See docs/HELPER.md.
+import CryptoKit
+import Foundation
+
+/// What the helper can tell and do. `MacServices` is the real one; tests pass a fake.
+public protocol HelperServices: AnyObject {
+    func shortcuts() throws -> JSON
+    func displays() throws -> JSON
+    func spaces() throws -> JSON
+    /// Starts focus events for `watcher`. Returns `["active": Bool]`; when the Accessibility
+    /// permission is missing, `active` is false and events start once it is granted.
+    func addFocusWatcher(_ watcher: ObjectIdentifier) -> JSON
+    func removeFocusWatcher(_ watcher: ObjectIdentifier)
+}
+
+/// The names the helper reports about itself.
+public struct HelperInfo {
+    public let computerName: String
+    public let userName: String
+
+    public init(computerName: String, userName: String) {
+        self.computerName = computerName
+        self.userName = userName
+    }
+}
+
+public final class ServerProtocol {
+    public static let features = ["shortcuts", "displays", "spaces", "focus", "events"]
+
+    public struct Output {
+        public var frames: [Data] = []
+        public var close = false
+    }
+
+    private enum Phase {
+        case start
+        case pairingProof(SRPServer)
+        case pairingIdentity
+        case sessionHello
+        case session
+        case closed
+    }
+
+    private let state: HelperState
+    private let pairing: PairingWindow
+    private let services: HelperServices
+    private let info: HelperInfo
+    private let random: RandomSource
+    private var phase = Phase.start
+    // The ciphers live outside `phase` so that an event sealed while a request is handled (the focus
+    // watcher reports at once) moves the same counter as the response. A copy would reuse a nonce.
+    private var sendCipher: FrameCipher?
+    private var receiveCipher: FrameCipher?
+    private var holdsPairing = false
+    public private(set) var watchingFocus = false
+    public private(set) var phone: PairedPhone?
+    /// Called after a phone was added, so the app can update its menu.
+    public var onPaired: ((PairedPhone) -> Void)?
+
+    public init(state: HelperState, pairing: PairingWindow, services: HelperServices, info: HelperInfo, random: RandomSource = SystemRandom()) {
+        self.state = state
+        self.pairing = pairing
+        self.services = services
+        self.info = info
+        self.random = random
+    }
+
+    public var isSession: Bool {
+        if case .session = phase { return true }
+        return false
+    }
+
+    /// Handles one frame's payload.
+    public func receive(_ payload: Data) -> Output {
+        do {
+            switch phase {
+            case .start:
+                return try start(Message.decode(payload))
+            case let .pairingProof(server):
+                return try pairingProof(Message.decode(payload), server)
+            case .pairingIdentity:
+                return try pairingIdentity(Message.decode(open(payload)))
+            case .sessionHello:
+                let message = try Message.decode(open(payload))
+                guard message["type"] as? String == "hello", let version = message["version"] as? Int, version >= 1 else {
+                    return fail(HelperError("malformed", "expected hello"))
+                }
+                let hello = Message.hello(features: ServerProtocol.features, extra: [
+                    "computer": info.computerName, "user": info.userName, "helperId": state.helperID,
+                ])
+                let frame = try seal(hello)
+                phase = .session
+                return Output(frames: [frame])
+            case .session:
+                let message = try Message.decode(open(payload))
+                guard let reply = handle(message) else { return Output() }
+                return Output(frames: [try seal(reply)])
+            case .closed:
+                return Output(close: true)
+            }
+        } catch {
+            // A frame that does not decrypt or parse ends the connection, without an answer once encrypted.
+            switch phase {
+            case .start, .pairingProof: return fail(HelperError("malformed", "unreadable message"))
+            default:
+                closed()
+                return Output(close: true)
+            }
+        }
+    }
+
+    /// An encrypted event frame, or `nil` if this connection does not get the event.
+    public func event(_ name: String, data: JSON) -> Data? {
+        guard case .session = phase else { return nil }
+        if name == "focus" && !watchingFocus { return nil }
+        return try? seal(Message.event(name, data: data))
+    }
+
+    /// Call when the connection is gone, for whatever reason.
+    public func closed() {
+        if watchingFocus {
+            services.removeFocusWatcher(ObjectIdentifier(self))
+            watchingFocus = false
+        }
+        if holdsPairing {
+            pairing.busy = false
+            holdsPairing = false
+        }
+        phase = .closed
+        sendCipher = nil
+        receiveCipher = nil
+    }
+
+    // MARK: Phases
+
+    private func start(_ message: JSON) throws -> Output {
+        switch message["type"] as? String {
+        case "pair.start":
+            guard let version = message["version"] as? Int, version >= 1 else {
+                return fail(HelperError("version", "unsupported protocol version"))
+            }
+            guard pairing.isOpen, let code = pairing.code else {
+                return fail(HelperError("pairing-closed", "choose Pair a Phone in the Geppetto Helper menu on the Mac first"))
+            }
+            guard !pairing.busy else { return fail(HelperError("busy", "another phone is pairing")) }
+            pairing.busy = true
+            holdsPairing = true
+            let server = SRPServer(code: code, salt: random.bytes(SRP.saltLength), secret: random.bytes(SRP.exponentLength))
+            phase = .pairingProof(server)
+            return try Output(frames: [Message.encode([
+                "type": "pair.challenge", "salt": Message.base64(server.salt), "B": Message.base64(server.publicKey),
+            ])])
+        case "session.start":
+            guard let version = message["version"] as? Int, version >= 1 else {
+                return fail(HelperError("version", "unsupported protocol version"))
+            }
+            guard let phoneID = message["phoneId"] as? String, let phone = state.phone(id: phoneID) else {
+                return fail(HelperError("unknown-phone", "this phone is not paired with this helper"))
+            }
+            let phoneStatic = try P256.KeyAgreement.PublicKey(x963Representation: phone.publicKey)
+            let phoneEphemeral = try P256.KeyAgreement.PublicKey(x963Representation: Message.bytes(message, "ephemeral"))
+            let ephemeral = newPrivateKey()
+            let keys = try KeySchedule.helperSession(
+                helperStatic: state.identity, helperEphemeral: ephemeral, phoneStatic: phoneStatic, phoneEphemeral: phoneEphemeral
+            )
+            self.phone = phone
+            sendCipher = FrameCipher(key: keys.helperToPhone)
+            receiveCipher = FrameCipher(key: keys.phoneToHelper)
+            phase = .sessionHello
+            return try Output(frames: [Message.encode([
+                "type": "session.accept", "ephemeral": Message.base64(Array(ephemeral.publicKey.x963Representation)),
+            ])])
+        default:
+            return fail(HelperError("malformed", "expected pair.start or session.start"))
+        }
+    }
+
+    private func pairingProof(_ message: JSON, _ server: SRPServer) throws -> Output {
+        guard message["type"] as? String == "pair.proof" else { return fail(HelperError("malformed", "expected pair.proof")) }
+        let a = try Message.bytes(message, "A")
+        let m1 = try Message.bytes(message, "M1")
+        do {
+            let result = try server.verify(clientPublicKey: a, clientProof: m1)
+            let keys = KeySchedule.pairing(sessionKey: result.sessionKey, clientPublicKey: result.clientPublicKey, serverPublicKey: server.publicKey, salt: server.salt)
+            sendCipher = FrameCipher(key: keys.helperToPhone)
+            receiveCipher = FrameCipher(key: keys.phoneToHelper)
+            phase = .pairingIdentity
+            return try Output(frames: [Message.encode(["type": "pair.confirm", "M2": Message.base64(result.serverProof)])])
+        } catch SRPError.wrongProof {
+            holdsPairing = false
+            let left = pairing.recordFailure()
+            phase = .closed
+            return Output(frames: [try Message.encode(Message.error(HelperError("wrong-code", "the code is not right"), extra: ["triesLeft": left]))], close: true)
+        } catch {
+            return fail(HelperError("malformed", "invalid SRP values"))
+        }
+    }
+
+    private func pairingIdentity(_ message: JSON) throws -> Output {
+        guard message["type"] as? String == "pair.identity" else {
+            closed()
+            return Output(close: true)
+        }
+        let key = try Message.bytes(message, "publicKey")
+        _ = try P256.KeyAgreement.PublicKey(x963Representation: key) // refuses a point not on the curve
+        let name = (message["name"] as? String).map { String($0.prefix(100)) } ?? "Phone"
+        let phone = PairedPhone(id: KeySchedule.keyID(key), name: name, publicKey: key, pairedAt: Date())
+        try state.add(phone)
+        let reply: JSON = [
+            "type": "pair.identity", "publicKey": Message.base64(state.publicKey), "helperId": state.helperID,
+            "computer": info.computerName, "user": info.userName,
+        ]
+        let frame = try seal(reply)
+        holdsPairing = false
+        pairing.close()
+        phase = .closed
+        onPaired?(phone)
+        return Output(frames: [frame], close: true)
+    }
+
+    // MARK: Requests
+
+    private func handle(_ message: JSON) -> JSON? {
+        guard message["type"] as? String == "request", let id = message["id"] as? Int else { return nil }
+        let method = message["method"] as? String ?? ""
+        do {
+            switch method {
+            case "shortcuts.get": return Message.response(id: id, result: try services.shortcuts())
+            case "displays.list": return Message.response(id: id, result: try services.displays())
+            case "spaces.list": return Message.response(id: id, result: try services.spaces())
+            case "focus.watch":
+                watchingFocus = true
+                return Message.response(id: id, result: services.addFocusWatcher(ObjectIdentifier(self)))
+            case "focus.unwatch":
+                if watchingFocus { services.removeFocusWatcher(ObjectIdentifier(self)) }
+                watchingFocus = false
+                return Message.response(id: id, result: [:])
+            case "spaces.switch", "spaces.add", "spaces.remove":
+                throw HelperError.unsupported(
+                    "macOS has no public way to change desktops, and the private ones need System Integrity Protection turned off. Use the Mac's desktop shortcuts instead."
+                )
+            default:
+                throw HelperError("unknown-method", "unknown method \(method)")
+            }
+        } catch let error as HelperError {
+            return Message.response(id: id, error: error)
+        } catch {
+            return Message.response(id: id, error: HelperError("failed", String(describing: error)))
+        }
+    }
+
+    // MARK: Helpers
+
+    private func seal(_ message: JSON) throws -> Data {
+        guard var cipher = sendCipher else { throw ChannelError.authenticationFailed }
+        let frame = try cipher.seal(Message.encode(message))
+        sendCipher = cipher
+        return frame
+    }
+
+    private func open(_ payload: Data) throws -> Data {
+        guard var cipher = receiveCipher else { throw ChannelError.authenticationFailed }
+        let plaintext = try cipher.open(payload)
+        receiveCipher = cipher
+        return plaintext
+    }
+
+    private func fail(_ error: HelperError) -> Output {
+        let frame = try? Message.encode(Message.error(error))
+        closed()
+        return Output(frames: frame.map { [$0] } ?? [], close: true)
+    }
+
+    private func newPrivateKey() -> P256.KeyAgreement.PrivateKey {
+        while true {
+            if let key = try? P256.KeyAgreement.PrivateKey(rawRepresentation: random.bytes(32)) { return key }
+        }
+    }
+}
