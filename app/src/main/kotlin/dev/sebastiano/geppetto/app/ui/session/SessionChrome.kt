@@ -91,13 +91,15 @@ fun ControlStrip(
             if (open) {
                 Surface(
                     // On a narrow screen the buttons scroll sideways rather than run off the edge.
+                    // Disconnect stays outside the scrolling part, so it is always visible.
                     modifier = Modifier.widthIn(max = with(LocalDensity.current) { width.toDp() }),
                     shape = RoundedCornerShape(bottomStart = 16.dp, bottomEnd = 16.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     tonalElevation = 3.dp,
                 ) {
+                    Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Row(
-                        Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 4.dp),
+                        Modifier.weight(1f, fill = false).horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         TextButton(
@@ -122,7 +124,8 @@ fun ControlStrip(
                         if (zoomed) TextButton(onClick = onFit) { Text("Fit") }
                         TextButton(onClick = onScreenshot) { Text("Screenshot") }
                         TextButton(onClick = onRecord) { Text(if (recording) "Stop recording" else "Record") }
-                        TextButton(onClick = onDisconnect) { Text("Disconnect") }
+                    }
+                    TextButton(onClick = onDisconnect) { Text("Disconnect") }
                     }
                 }
             }
