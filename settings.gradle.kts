@@ -13,4 +13,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "geppetto-android"
-include(":app", ":ard", ":ard-session")
+include(":app", ":ard", ":ard-session", ":gesture-tool")
