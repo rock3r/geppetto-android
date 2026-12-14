@@ -54,6 +54,8 @@ fun ControlStrip(
     keyboardOpen: Boolean,
     onKeyboard: () -> Unit,
     onShortcuts: () -> Unit,
+    trackpad: Boolean,
+    onTrackpad: (Boolean) -> Unit,
     zoomed: Boolean,
     onFit: () -> Unit,
     onDisconnect: () -> Unit,
@@ -89,6 +91,11 @@ fun ControlStrip(
                             modifier = Modifier.semantics { stateDescription = if (keyboardOpen) "Open" else "Closed" },
                         ) { Text(if (keyboardOpen) "Hide keyboard" else "Keyboard") }
                         TextButton(onClick = onShortcuts) { Text("Shortcuts") }
+                        // Says the mode the touch is in now; a tap switches to the other one.
+                        TextButton(
+                            onClick = { onTrackpad(!trackpad) },
+                            modifier = Modifier.semantics { stateDescription = if (trackpad) "Trackpad mode" else "Direct mode" },
+                        ) { Text(if (trackpad) "Trackpad" else "Direct") }
                         if (zoomed) TextButton(onClick = onFit) { Text("Fit") }
                         TextButton(onClick = onDisconnect) { Text("Disconnect") }
                     }

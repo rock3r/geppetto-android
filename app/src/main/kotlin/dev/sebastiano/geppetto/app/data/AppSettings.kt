@@ -20,6 +20,18 @@ class AppSettings(private val context: Context) {
         _confirmPasswords.value = on
     }
 
+    private val _pointerMode = MutableStateFlow(
+        PointerMode.entries.firstOrNull { it.name == preferences.getString(POINTER_MODE, null) } ?: PointerMode.Direct,
+    )
+
+    /** How touch moves the Mac's pointer. Direct by default. */
+    val pointerMode: StateFlow<PointerMode> = _pointerMode.asStateFlow()
+
+    fun setPointerMode(mode: PointerMode) {
+        preferences.edit().putString(POINTER_MODE, mode.name).apply()
+        _pointerMode.value = mode
+    }
+
     /** Whether this phone has a fingerprint, face or screen lock to confirm with. */
     fun canConfirm(): Boolean = context.getSystemService(BiometricManager::class.java)
         ?.canAuthenticate(USER_CHECKS) == BiometricManager.BIOMETRIC_SUCCESS
@@ -28,5 +40,15 @@ class AppSettings(private val context: Context) {
         const val USER_CHECKS = BiometricManager.Authenticators.BIOMETRIC_STRONG or BiometricManager.Authenticators.DEVICE_CREDENTIAL
         private const val FILE = "settings"
         private const val CONFIRM_PASSWORDS = "confirm-passwords"
+        private const val POINTER_MODE = "pointer-mode"
     }
+}
+
+/** How touch moves the Mac's pointer; see docs/INTERACTION.md. */
+enum class PointerMode {
+    /** The pointer jumps to the finger. */
+    Direct,
+
+    /** The phone's screen works like a Mac trackpad. */
+    Trackpad,
 }

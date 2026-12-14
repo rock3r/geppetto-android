@@ -161,6 +161,8 @@ private fun App() {
                     session = session,
                     state = state,
                     shortcuts = model.shortcuts.collectAsStateWithLifecycle().value,
+                    pointerMode = graph.settings.pointerMode.collectAsStateWithLifecycle().value,
+                    onPointerMode = graph.settings::setPointerMode,
                     onLeave = { backStack.remove(key) },
                     onRetry = model::retry,
                     onSignInAgain = {

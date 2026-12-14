@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package dev.sebastiano.geppetto.app.session
 
+import dev.sebastiano.geppetto.ard.core.CursorState
 import android.util.Log
 import android.view.Surface
 import dev.sebastiano.geppetto.app.BuildConfig
@@ -215,6 +216,8 @@ class HighPerformanceRemoteSession(
     }
 
     override val macProvedItself: Boolean get() = engine.macProvedItself
+
+    override val cursor: StateFlow<CursorState> get() = engine.cursor
 
     override fun clearSurface(surface: Surface) {
         val current = synchronized(lock) { this.surface === surface }

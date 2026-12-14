@@ -5,7 +5,8 @@ fit into it. If a feature needs a gesture or a button that is already taken, cha
 
 Status: draft, 2026-12-14. Built so far: the control strip, the keyboard button and extra-keys row,
 hardware mouse support, and the Shortcuts sheet (reading over SSH with a password, else the macOS
-defaults). Editing or hiding shortcuts in Geppetto is not built yet.
+defaults), direct and trackpad mode, precise mode with its loupe, and the drawn pointer. Editing or
+hiding shortcuts in Geppetto is not built yet. Three-finger gestures in trackpad mode are not built.
 
 ## Principles
 
@@ -31,19 +32,26 @@ defaults). Editing or hiding shortcuts in Geppetto is not built yet.
 
 In direct mode the Mac's pointer jumps to the finger. This is the default mode.
 
-| Gesture | Today | Planned |
+| Gesture | Before 2026-12-14 | Now |
 |---|---|---|
-| Tap | Click | Click |
+| Tap | Click | Click, at once |
 | Two-finger tap | Nothing | Right-click |
 | Press and hold, then lift | Right-click | Precise mode (below), no click |
 | Press and hold, then move | Drag | Precise mode (below) |
-| Tap, then press and move | Nothing | Drag: the button stays down until the finger lifts |
-| One finger moves | Moves the pointer | Moves the pointer |
+| One finger moves | Moves the pointer, no button | Drags, with the button down |
 | Two fingers move together | Scroll | Scroll |
 | Two fingers pinch | Zoom the picture | Zoom the picture |
 
-Right-click moves to the two-finger tap because press-and-hold becomes precise mode. Drag moves to
-"tap, then press and move", which is the drag gesture on a Mac trackpad.
+Right-click moved to the two-finger tap because press-and-hold became precise mode.
+
+Drag is "press and move", as on any touchscreen. The first draft had "tap, then press and move",
+but that cannot work without delaying every tap: the Mac would take the tap and the press that
+follows for a double click, which selects words in text and zooms a window from its title bar.
+Only trackpad mode accepts that delay, because a Mac trackpad has it too.
+
+The Mac's pointer is drawn on the phone in both modes. In High Performance mode the Mac leaves
+the pointer out of the video (`isCursorCaptured=0` in its log), so before this the user could
+not see it.
 
 ### Precise mode
 
@@ -68,7 +76,7 @@ movement and does not jump to the finger. A pointer is drawn locally so the user
 | One finger moves | Moves the pointer by the finger's movement, with acceleration |
 | Tap | Click |
 | Two-finger tap | Right-click |
-| Tap, then press and move | Drag |
+| Tap, then press and move | Drag. A tap's click waits for the double-tap time (about 300 ms) to see whether a drag follows, as tap-to-click does on a Mac trackpad. |
 | Two fingers move together | Scroll |
 | Two fingers pinch | Zoom the picture |
 | Press and hold | Precise mode, the same as in direct mode |
@@ -97,7 +105,7 @@ The open strip holds, in this order:
 |---|---|---|
 | Keyboard | Opens or closes the on-screen keyboard | 1 |
 | Shortcuts | Opens the Mac shortcuts sheet | 1 |
-| Mode | Switches between direct and trackpad mode | 2 |
+| Direct / Trackpad | Shows the current mode; a tap switches to the other one. Geppetto remembers the choice. | Built |
 | Fit | Zooms out to fit the picture (shown only when zoomed in) | Built |
 | Disconnect | Ends the session | Built |
 | Clipboard, Screenshot, Record, Displays and desktops | Later, see [Later work](#later-work) | Later |

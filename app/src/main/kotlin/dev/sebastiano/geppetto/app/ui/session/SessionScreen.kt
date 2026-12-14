@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 package dev.sebastiano.geppetto.app.ui.session
 
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.unit.IntSize
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.sebastiano.geppetto.app.data.PointerMode
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -79,6 +84,8 @@ fun SessionScreen(
     session: RemoteSession,
     state: SessionState,
     shortcuts: ShortcutSet?,
+    pointerMode: PointerMode,
+    onPointerMode: (PointerMode) -> Unit,
     onLeave: () -> Unit,
     onRetry: () -> Unit,
     onSignInAgain: () -> Unit,
@@ -86,6 +93,8 @@ fun SessionScreen(
     val streaming = state is SessionState.Streaming
     ImmersiveWhileStreaming(streaming)
     val viewport = remember { Viewport() }
+    val pointer = remember { PointerState(pointerMode) }
+    LaunchedEffect(pointerMode) { pointer.mode = pointerMode }
     val currentSession by rememberUpdatedState(session)
     val keyboard = remember { KeyboardInput { currentSession } }
     val ime = rememberImeController()
@@ -111,6 +120,7 @@ fun SessionScreen(
                     session,
                     state as? SessionState.Streaming,
                     viewport,
+                    pointer,
                     onTouch = { controlsOpen = false },
                     modifier = Modifier.weight(1f),
                 )
@@ -139,6 +149,8 @@ fun SessionScreen(
                     controlsOpen = false
                     shortcutsOpen = true
                 },
+                trackpad = pointerMode == PointerMode.Trackpad,
+                onTrackpad = { on -> onPointerMode(if (on) PointerMode.Trackpad else PointerMode.Direct) },
                 zoomed = viewport.isZoomed,
                 onFit = viewport::fit,
                 onDisconnect = onLeave,
@@ -155,7 +167,17 @@ fun SessionScreen(
 }
 
 @Composable
-private fun RemoteSurface(session: RemoteSession, streaming: SessionState.Streaming?, viewport: Viewport, onTouch: () -> Unit, modifier: Modifier) {
+private fun RemoteSurface(
+    session: RemoteSession,
+    streaming: SessionState.Streaming?,
+    viewport: Viewport,
+    pointer: PointerState,
+    onTouch: () -> Unit,
+    modifier: Modifier,
+) {
+    val surface = remember { PictureSurface() }
+    val haptics = LocalHapticFeedback.current
+    val cursor by session.cursor.collectAsStateWithLifecycle()
     val streamWidth = streaming?.width ?: 0
     val streamHeight = streaming?.height ?: 0
     // A new picture size (after a rotation) starts zoomed out.
@@ -188,19 +210,15 @@ private fun RemoteSurface(session: RemoteSession, streaming: SessionState.Stream
             }
             .pointerInput(session, streamWidth, streamHeight) {
                 if (streamWidth > 0 && streamHeight > 0) {
-                    touchInput(session, onView = viewport::transform, isOnPicture = { viewport.bounds.contains(it) }) { x, y ->
-                        val point = viewport.toContent(Offset(x, y))
-                        Pair(
-                            point.x.toInt().coerceIn(0, streamWidth - 1),
-                            point.y.toInt().coerceIn(0, streamHeight - 1),
-                        )
+                    touchInput(session, pointer, viewport, IntSize(streamWidth, streamHeight)) {
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                     }
                 }
             },
     ) {
         AndroidView(
             factory = { context ->
-                SurfaceView(context).apply {
+                SurfaceView(context).also { surface.view = it }.apply {
                     holder.addCallback(object : SurfaceHolder.Callback {
                         override fun surfaceCreated(holder: SurfaceHolder) = session.setSurface(holder.surface)
                         override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = Unit
@@ -220,6 +238,10 @@ private fun RemoteSurface(session: RemoteSession, streaming: SessionState.Stream
                 }
             },
         )
+        if (streaming != null) {
+            PointerOverlay(cursor, viewport)
+            Loupe(pointer, cursor, viewport, surface)
+        }
     }
 }
 

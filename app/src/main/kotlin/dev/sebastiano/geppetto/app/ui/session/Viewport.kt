@@ -65,6 +65,36 @@ class Viewport(private val maxZoom: Float = 4f) {
         )
     }
 
+    /** Where the point [content] of the Mac's picture, in its own pixels, is on the screen. */
+    fun fromContent(content: Offset): Offset {
+        val shown = bounds
+        if (this.content.width <= 0f || this.content.height <= 0f) return shown.topLeft
+        return Offset(
+            shown.left + content.x / this.content.width * shown.width,
+            shown.top + content.y / this.content.height * shown.height,
+        )
+    }
+
+    /** How many of the Mac's pixels one screen pixel covers now. */
+    val contentPerScreenPixel: Float
+        get() {
+            val shown = bounds
+            return if (shown.width > 0f) content.width / shown.width else 1f
+        }
+
+    /** Pans a zoomed-in picture just enough that [content] is at least [margin] pixels inside the screen. */
+    fun reveal(content: Offset, margin: Float) {
+        if (!isZoomed) return
+        val point = fromContent(content)
+        var dx = 0f
+        var dy = 0f
+        if (point.x < margin) dx = margin - point.x else if (point.x > container.width - margin) dx = container.width - margin - point.x
+        if (point.y < margin) dy = margin - point.y else if (point.y > container.height - margin) dy = container.height - margin - point.y
+        if (dx == 0f && dy == 0f) return
+        origin = bounds.topLeft + Offset(dx, dy)
+        origin = bounds.topLeft
+    }
+
     private fun fitted(): Size {
         if (container.width <= 0f || container.height <= 0f || content.width <= 0f || content.height <= 0f) return Size.Zero
         val scale = minOf(container.width / content.width, container.height / content.height)

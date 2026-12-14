@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package dev.sebastiano.geppetto.app.session
 
+import dev.sebastiano.geppetto.ard.core.CursorState
 import android.view.Surface
 import kotlinx.coroutines.flow.StateFlow
 
@@ -26,11 +27,16 @@ sealed interface SessionState {
 }
 
 /** A pointer button on the Mac's mouse. */
+private val NO_CURSOR: StateFlow<CursorState> = kotlinx.coroutines.flow.MutableStateFlow(CursorState(isVisible = false))
+
 enum class PointerButton { Primary, Secondary, Middle }
 
 /** One connection to one Mac. The app owns its lifetime: [close] it when the screen goes away. */
 interface RemoteSession {
     val state: StateFlow<SessionState>
+
+    /** The Mac's pointer: where it is and what it looks like. The video does not include it. */
+    val cursor: StateFlow<CursorState> get() = NO_CURSOR
 
     /** Whether the Mac signed in with SRP and encrypts the session. Known once the session is streaming. */
     val macProvedItself: Boolean

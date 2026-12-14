@@ -2,94 +2,236 @@
 package dev.sebastiano.geppetto.app.ui.session
 
 import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.PointerInputScope
-import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.input.pointer.PointerType
+import androidx.compose.ui.unit.IntSize
+import dev.sebastiano.geppetto.app.data.PointerMode
 import dev.sebastiano.geppetto.app.session.PointerButton
 import dev.sebastiano.geppetto.app.session.RemoteSession
+import kotlin.math.abs
+import kotlin.math.max
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+/** What the touch gestures share with what is drawn: the mode, and precise mode's finger. */
+@Stable
+class PointerState(mode: PointerMode) {
+    var mode by mutableStateOf(mode)
+
+    /** Whether precise mode is on: the pointer moves at half speed and the loupe shows. */
+    var precise by mutableStateOf(false)
+        internal set
+
+    /** The finger that drives precise mode, in screen pixels. */
+    var finger by mutableStateOf(Offset.Zero)
+        internal set
+
+    /** Where Geppetto last put the Mac's pointer, in the Mac's pixels. */
+    internal var position: Offset? = null
+}
 
 /**
- * Direct touch, the first and simplest input mode:
- * - tap: click where the finger was;
- * - press and hold, then lift: secondary click;
- * - press and hold, then move: drag with the primary button down;
- * - move a finger: move the pointer (no button);
- * - two fingers moving together: scroll;
- * - two fingers pinching: zoom the picture and move it with the fingers ([onView]).
+ * Touch on the Mac's picture, in the mode [pointer] names (docs/INTERACTION.md):
  *
- * A two-finger gesture is a scroll or a pinch for its whole length, decided by which comes first:
- * the fingers moving apart or together, or the fingers moving as one.
+ * Direct mode: the pointer jumps to the finger. A tap clicks there at once; pressing and moving
+ * drags with the button down.
  *
- * The Mac's own pointer follows the finger, so there is no local cursor to draw. A trackpad mode,
- * like upstream's, comes later. Nothing here waits for an animation; every event goes out at once.
+ * Trackpad mode: the pointer moves by the finger's movement, faster for faster moves. A tap clicks
+ * where the pointer is; a tap and then a press that moves drags. So that the Mac does not take that
+ * press for the second click of a double click, a tap's click waits until it is clear that no drag
+ * follows (Android's double-tap time), as tap-to-click does on a Mac trackpad.
+ *
+ * Both modes:
+ * - two fingers tapping together: secondary click;
+ * - two fingers moving together: scroll; pinching: zoom the picture ([onView]);
+ * - one finger held still: precise mode. The pointer moves at half the finger's speed and the
+ *   loupe shows. A second finger presses the button while it is down (tap to click, hold to drag).
+ *   Lifting the first finger leaves the pointer where it is, without a click.
+ *
+ * Nothing here waits for an animation; every event goes out at once, except the trackpad tap.
  */
 suspend fun PointerInputScope.touchInput(
     session: RemoteSession,
-    onView: (centroid: Offset, pan: Offset, zoom: Float) -> Unit,
-    isOnPicture: (Offset) -> Boolean,
-    toMac: (Float, Float) -> Pair<Int, Int>,
-) {
+    pointer: PointerState,
+    viewport: Viewport,
+    contentSize: IntSize,
+    onPreciseStart: () -> Unit,
+) = coroutineScope {
+    val slop = viewConfiguration.touchSlop
+    val longPress = viewConfiguration.longPressTimeoutMillis
+    val doubleTap = viewConfiguration.doubleTapTimeoutMillis
+    // A trackpad tap's click, waiting to see whether a drag follows.
+    var pendingClick: Job? = null
+
+    fun clamp(point: Offset) = Offset(
+        point.x.coerceIn(0f, (contentSize.width - 1).toFloat()),
+        point.y.coerceIn(0f, (contentSize.height - 1).toFloat()),
+    )
+
+    fun moveTo(point: Offset) {
+        val clamped = clamp(point)
+        pointer.position = clamped
+        session.movePointer(clamped.x.toInt(), clamped.y.toInt())
+    }
+
+    fun here(): Pair<Int, Int> {
+        val point = pointer.position ?: Offset(contentSize.width / 2f, contentSize.height / 2f)
+        return point.x.toInt() to point.y.toInt()
+    }
+
+    fun press(button: PointerButton) = here().let { (x, y) -> session.pressPointer(button, x, y) }
+
+    fun release(button: PointerButton) = here().let { (x, y) -> session.releasePointer(button, x, y) }
+
+    fun click(button: PointerButton = PointerButton.Primary) {
+        press(button)
+        release(button)
+    }
+
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false)
         // A mouse is handled by mouseInput, button by button.
         if (down.type == PointerType.Mouse) return@awaitEachGesture
-        val start = down.position
-        val startTime = down.uptimeMillis
-        // A finger that lands on the black bars beside the picture points at nothing on the Mac.
-        val onPicture = isOnPicture(start)
-        var (x, y) = toMac(start.x, start.y)
-        if (onPicture) session.movePointer(x, y)
-        var moved = false
-        var dragging = false
-        var scrolling = false
-        var viewing = false
-        var twoFingers = false
-        var fingers = 0
+        val mode = pointer.mode
+        // In direct mode, a finger that lands on the black bars beside the picture points at nothing
+        // on the Mac. In trackpad mode the whole screen is the trackpad.
+        val onPicture = mode == PointerMode.Trackpad || viewport.bounds.contains(down.position)
+
+        // A trackpad press soon after a tap: a drag, if it moves. Otherwise the tap's click is owed.
+        val followsTap = pendingClick?.isActive == true
+        pendingClick?.cancel()
+        pendingClick = null
+        var owedClick = followsTap
+        fun payOwedClick() {
+            if (owedClick) click()
+            owedClick = false
+        }
+
+        if (mode == PointerMode.Trackpad) {
+            // Start from where the Mac says its pointer is: the Mac's own mouse may have moved it.
+            session.cursor.value.position?.let { pointer.position = Offset(it.x.toFloat(), it.y.toFloat()) }
+        } else if (onPicture) {
+            moveTo(viewport.toContent(down.position))
+        }
+
+        var phase = Phase.Undecided
+        var last = down.position
+        var lastTime = down.uptimeMillis
+        var buttonDown = false
+        var maxFingers = 1
+        var cancelled = false
+        // Precise mode.
+        var preciseFingerStart = Offset.Zero
+        var precisePointerStart = Offset.Zero
+        // Two fingers.
+        var twoStartCentroid = Offset.Zero
+        var twoStartSpan = 0f
         var lastCentroid = Offset.Zero
         var lastSpan = 0f
-        var startCentroid = Offset.Zero
-        var startSpan = 0f
-        var cancelled = false
-        var lastUptime = startTime
+        var fingers = 0
+
+        fun startPrecise(at: Offset) {
+            payOwedClick()
+            phase = Phase.Precise
+            preciseFingerStart = at
+            precisePointerStart = pointer.position ?: clamp(viewport.toContent(at))
+            pointer.finger = at
+            pointer.precise = true
+            onPreciseStart()
+        }
+
         try {
             while (true) {
-                val event = awaitPointerEvent()
-                event.changes.firstOrNull()?.let { lastUptime = it.uptimeMillis }
+                val event: PointerEvent? = if (phase == Phase.Undecided && onPicture) {
+                    val remaining = longPress - (lastTime - down.uptimeMillis)
+                    if (remaining <= 0) null else withTimeoutOrNull(remaining) { awaitPointerEvent() }
+                } else {
+                    awaitPointerEvent()
+                }
+                if (event == null) {
+                    // Held still for the long-press time.
+                    startPrecise(last)
+                    continue
+                }
+                event.changes.firstOrNull()?.let { lastTime = it.uptimeMillis }
                 val pressed = event.changes.filter { it.pressed }
                 if (pressed.isEmpty()) {
                     // Something else took the lift (the system, or a view above): the gesture was called off.
                     cancelled = event.changes.any { it.isConsumed }
                     break
                 }
+                maxFingers = max(maxFingers, pressed.size)
+
+                if (phase == Phase.Precise) {
+                    val first = pressed.firstOrNull { it.id == down.id }
+                    if (first == null) {
+                        // The first finger lifted while another stays: precise mode is over.
+                        if (buttonDown) release(PointerButton.Primary)
+                        buttonDown = false
+                        pointer.precise = false
+                        phase = Phase.Finished
+                    } else {
+                        val second = pressed.size > 1
+                        if (second && !buttonDown) {
+                            press(PointerButton.Primary)
+                            buttonDown = true
+                        } else if (!second && buttonDown) {
+                            release(PointerButton.Primary)
+                            buttonDown = false
+                        }
+                        if (first.position != pointer.finger) {
+                            pointer.finger = first.position
+                            val moved = (first.position - preciseFingerStart) * (PRECISE_SPEED * viewport.contentPerScreenPixel)
+                            moveTo(precisePointerStart + moved)
+                            viewport.reveal(pointer.position!!, REVEAL_MARGIN)
+                        }
+                    }
+                    event.changes.forEach { it.consume() }
+                    continue
+                }
+                if (phase == Phase.Finished) {
+                    event.changes.forEach { it.consume() }
+                    continue
+                }
+
                 if (pressed.size >= 2) {
                     val centroid = pressed.fold(Offset.Zero) { sum, change -> sum + change.position } / pressed.size.toFloat()
                     val span = pressed.map { (it.position - centroid).getDistance() }.average().toFloat()
-                    if (!twoFingers) {
-                        twoFingers = true
-                        startCentroid = centroid
-                        startSpan = span
-                        if (dragging) session.releasePointer(PointerButton.Primary, x, y)
-                        dragging = false
-                    } else if (pressed.size != fingers) {
-                        // A finger joined or left: the centre and spread jump, which is not a movement.
-                        if (!scrolling && !viewing) {
-                            startCentroid = centroid
-                            startSpan = span
+                    when (phase) {
+                        Phase.Undecided, Phase.Moving, Phase.Dragging -> {
+                            if (buttonDown) release(PointerButton.Primary)
+                            buttonDown = false
+                            payOwedClick()
+                            phase = Phase.TwoFingers
+                            twoStartCentroid = centroid
+                            twoStartSpan = span
                         }
-                    } else if (!scrolling && !viewing) {
-                        val slop = viewConfiguration.touchSlop
-                        when {
-                            kotlin.math.abs(span - startSpan) > slop -> viewing = true
-                            (centroid - startCentroid).getDistance() > slop -> scrolling = true
+                        Phase.TwoFingers -> if (pressed.size != fingers) {
+                            // A finger joined or left: the centre and spread jump, which is not a movement.
+                            twoStartCentroid = centroid
+                            twoStartSpan = span
+                        } else when {
+                            abs(span - twoStartSpan) > slop -> phase = Phase.Pinching
+                            (centroid - twoStartCentroid).getDistance() > slop -> phase = Phase.Scrolling
                         }
-                    } else if (scrolling) {
-                        val delta = centroid - lastCentroid
-                        session.scroll(delta.x / density, delta.y / density)
-                    } else {
-                        val factor = if (lastSpan > 0f && span > 0f) span / lastSpan else 1f
-                        onView(centroid, centroid - lastCentroid, factor)
+                        Phase.Scrolling -> if (pressed.size == fingers) {
+                            val delta = centroid - lastCentroid
+                            session.scroll(delta.x / density, delta.y / density)
+                        }
+                        Phase.Pinching -> if (pressed.size == fingers) {
+                            val factor = if (lastSpan > 0f && span > 0f) span / lastSpan else 1f
+                            viewport.transform(centroid, centroid - lastCentroid, factor)
+                        }
+                        else -> Unit
                     }
                     fingers = pressed.size
                     lastCentroid = centroid
@@ -98,36 +240,80 @@ suspend fun PointerInputScope.touchInput(
                     continue
                 }
                 fingers = pressed.size
-                if (twoFingers || !onPicture) continue
+                // One finger, after a two-finger gesture: nothing more until all fingers lift.
+                if (phase.isTwoFinger || !onPicture) {
+                    event.changes.forEach { it.consume() }
+                    continue
+                }
+
                 val change = pressed.first()
-                if (!moved && (change.position - start).getDistance() > viewConfiguration.touchSlop) {
-                    moved = true
-                    if (change.uptimeMillis - startTime >= viewConfiguration.longPressTimeoutMillis) {
-                        dragging = true
-                        session.pressPointer(PointerButton.Primary, x, y)
+                if (phase == Phase.Undecided && (change.position - down.position).getDistance() > slop) {
+                    phase = when {
+                        mode == PointerMode.Direct -> Phase.Dragging
+                        owedClick -> Phase.Dragging
+                        else -> Phase.Moving
+                    }
+                    // The tap before a trackpad drag is part of the drag, not a click.
+                    owedClick = false
+                    if (phase == Phase.Dragging) {
+                        press(PointerButton.Primary)
+                        buttonDown = true
                     }
                 }
-                if (moved && change.positionChange() != Offset.Zero) {
-                    val mapped = toMac(change.position.x, change.position.y)
-                    x = mapped.first
-                    y = mapped.second
-                    session.movePointer(x, y)
+                if (phase == Phase.Moving || phase == Phase.Dragging) {
+                    val delta = change.position - last
+                    if (delta != Offset.Zero) {
+                        if (mode == PointerMode.Direct) {
+                            moveTo(viewport.toContent(change.position))
+                        } else {
+                            val elapsed = (change.uptimeMillis - change.previousUptimeMillis).coerceAtLeast(1)
+                            val speed = delta.getDistance() / density / elapsed
+                            val gain = 1f + minOf(MAX_EXTRA_GAIN, speed * ACCELERATION)
+                            val start = pointer.position ?: Offset(contentSize.width / 2f, contentSize.height / 2f)
+                            moveTo(start + delta * (gain * viewport.contentPerScreenPixel))
+                            viewport.reveal(pointer.position!!, REVEAL_MARGIN)
+                        }
+                    }
                 }
+                last = change.position
                 change.consume()
             }
         } finally {
             // However the gesture ends (lifted, called off, or this input handler stopped), the
             // Mac's button must not stay down.
-            if (dragging) session.releasePointer(PointerButton.Primary, x, y)
+            if (buttonDown) release(PointerButton.Primary)
+            pointer.precise = false
         }
+        if (cancelled) return@awaitEachGesture
         when {
-            cancelled || twoFingers || dragging || moved || !onPicture -> Unit
-            else -> {
-                val held = lastUptime - startTime
-                val button = if (held >= viewConfiguration.longPressTimeoutMillis) PointerButton.Secondary else PointerButton.Primary
-                session.pressPointer(button, x, y)
-                session.releasePointer(button, x, y)
+            phase == Phase.TwoFingers && maxFingers == 2 && lastTime - down.uptimeMillis < longPress -> click(PointerButton.Secondary)
+            phase != Phase.Undecided || !onPicture -> payOwedClick()
+            mode == PointerMode.Direct -> click()
+            owedClick -> {
+                // The second tap of a double tap: both clicks, now.
+                click()
+                click()
+            }
+            else -> pendingClick = launch {
+                delay(doubleTap)
+                click()
             }
         }
     }
 }
+
+private enum class Phase {
+    Undecided, Moving, Dragging, Precise, TwoFingers, Scrolling, Pinching, Finished;
+
+    val isTwoFinger: Boolean get() = this == TwoFingers || this == Scrolling || this == Pinching
+}
+
+/** Precise mode moves the pointer at this fraction of the finger's speed. */
+private const val PRECISE_SPEED = 0.5f
+
+/** Trackpad acceleration: extra gain per dp/ms of finger speed, and its limit. */
+private const val ACCELERATION = 1.5f
+private const val MAX_EXTRA_GAIN = 2f
+
+/** How close to the screen's edge the pointer may come before a zoomed-in picture follows it, in pixels. */
+private const val REVEAL_MARGIN = 96f
