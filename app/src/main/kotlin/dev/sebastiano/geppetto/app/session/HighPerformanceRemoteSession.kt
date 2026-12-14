@@ -31,13 +31,20 @@ import kotlinx.coroutines.launch
  * The engine's diagnostics name the person at the Mac and carry the Mac's notices, so they reach
  * the log only in debug builds.
  */
-class HighPerformanceRemoteSession(request: ConnectionRequest) : RemoteSession {
+class HighPerformanceRemoteSession(
+    request: ConnectionRequest,
+    /** Whether Android lets the app use the network while it is in the background (see `SessionService`). */
+    private val keepsNetworkInBackground: () -> Boolean = { false },
+) : RemoteSession {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val _state = MutableStateFlow<SessionState>(SessionState.Connecting)
     override val state: StateFlow<SessionState> = _state.asStateFlow()
 
     private val lock = Any()
     private var surface: Surface? = null
+
+    /** Set once a surface went away and none replaced it: the app is in the background. Under [lock]. */
+    private var inBackground = false
     private val stall = DecodeStallDetector()
 
     /** The SSRC each picture in the decoder came with, by RTP timestamp. Under [lock]. */
@@ -107,7 +114,13 @@ class HighPerformanceRemoteSession(request: ConnectionRequest) : RemoteSession {
         is HighPerformanceSession.State.SomeoneElseSignedIn -> SessionState.SomeoneElseSignedIn(state.consoleUser)
         HighPerformanceSession.State.StartingVideo -> SessionState.StartingVideo
         is HighPerformanceSession.State.Streaming -> SessionState.Streaming(state.width, state.height)
-        is HighPerformanceSession.State.Ended -> SessionState.Ended(state.reason, state.canRetry, state.credentialsRejected)
+        is HighPerformanceSession.State.Ended -> {
+            val background = synchronized(lock) { inBackground }
+            // Android cuts the network of an app in the background. The connection then ends however
+            // it ends, often looking as if the Mac closed it, so say what really happened.
+            val reason = if (background && state.canRetry && !keepsNetworkInBackground()) BACKGROUND_CUT_REASON else state.reason
+            SessionState.Ended(reason, state.canRetry, state.credentialsRejected)
+        }
     }
 
     /** One picture, on the picture leg's thread. */
@@ -155,7 +168,11 @@ class HighPerformanceRemoteSession(request: ConnectionRequest) : RemoteSession {
     }
 
     override fun setSurface(surface: Surface?) {
-        synchronized(lock) { this.surface = surface }
+        synchronized(lock) {
+            if (this.surface != null && surface == null) inBackground = true
+            if (surface != null) inBackground = false
+            this.surface = surface
+        }
         renderer.setSurface(surface)
         forgetInFlight()
         if (surface != null) {
@@ -218,5 +235,7 @@ class HighPerformanceRemoteSession(request: ConnectionRequest) : RemoteSession {
     private companion object {
         const val TAG = "HighPerformance"
         const val MAX_IN_FLIGHT = 64
+        const val BACKGROUND_CUT_REASON =
+            "Android cut Geppetto's network while it was in the background, so the session ended."
     }
 }

@@ -1,9 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 package dev.sebastiano.geppetto.app
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.Composable
@@ -148,6 +153,7 @@ private fun App() {
                 val model = viewModel { SessionViewModel(graph, mac, display) }
                 // A rotation or resize keeps the session and asks the Mac for a display of the new shape.
                 LaunchedEffect(display) { model.displayChanged(display) }
+                AskToShowSessionNotification(onAllowed = model::notificationsAllowed)
                 val session by model.session.collectAsStateWithLifecycle()
                 val state by session.state.collectAsStateWithLifecycle()
                 SessionScreen(
@@ -165,6 +171,23 @@ private fun App() {
             }
         },
     )
+}
+
+/**
+ * Asks once per session screen to show notifications, so the notification that keeps the session
+ * open in the background (and can end it) is visible. Without it the session still stays open.
+ */
+@Composable
+private fun AskToShowSessionNotification(onAllowed: () -> Unit) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+    val context = LocalContext.current
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) onAllowed()
+    }
+    LaunchedEffect(Unit) {
+        val granted = context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        if (!granted) launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
+    }
 }
 
 /** The display to ask the Mac for, from this window's size; see [displayRequestFor]. */

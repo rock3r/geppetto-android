@@ -10,6 +10,7 @@ import dev.sebastiano.geppetto.app.data.MacStore
 import dev.sebastiano.geppetto.app.data.SavedMac
 import dev.sebastiano.geppetto.app.session.HighPerformanceRemoteSession
 import dev.sebastiano.geppetto.app.session.RemoteSessionFactory
+import dev.sebastiano.geppetto.app.session.SessionService
 
 /** The app's long-lived objects. Small enough that a DI framework would cost more than it saves. */
 class AppGraph(context: Context) {
@@ -17,8 +18,11 @@ class AppGraph(context: Context) {
     val vault = CredentialVault(context)
     val settings = AppSettings(context)
     val discovery = MacDiscovery(context)
+    val sessionKeepAlive = SessionService.KeepAlive(context.applicationContext)
     /** Opens real sessions. Previews and tests put a factory of `UnavailableSession`s here. */
-    var sessionFactory: RemoteSessionFactory = RemoteSessionFactory { HighPerformanceRemoteSession(it) }
+    var sessionFactory: RemoteSessionFactory = RemoteSessionFactory {
+        HighPerformanceRemoteSession(it, keepsNetworkInBackground = { sessionKeepAlive.isRunning })
+    }
 
     /**
      * A password the user just typed but did not ask to remember. It is handed to the session screen

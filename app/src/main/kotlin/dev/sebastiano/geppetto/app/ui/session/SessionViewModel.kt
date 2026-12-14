@@ -16,6 +16,8 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.launchIn
@@ -56,6 +58,31 @@ class SessionViewModel(
         _session.flatMapLatest { session -> session.state.filter { it is SessionState.Streaming && session.macProvedItself } }
             .onEach { graph.macStore.markProved(mac.id) }
             .launchIn(viewModelScope)
+        // A live connection survives the app going to the background only while the session service runs.
+        @OptIn(ExperimentalCoroutinesApi::class)
+        _session.flatMapLatest { it.state }
+            .map { it !is SessionState.Ended }
+            .distinctUntilChanged()
+            .onEach { live -> if (live) graph.sessionKeepAlive.start(mac.name) else graph.sessionKeepAlive.stop() }
+            .launchIn(viewModelScope)
+        graph.sessionKeepAlive.disconnects
+            .onEach { disconnect() }
+            .launchIn(viewModelScope)
+    }
+
+    /**
+     * The user let the app show notifications. The session service started before that, and Android
+     * dropped its notification then: start it again so it shows.
+     */
+    fun notificationsAllowed() {
+        if (_session.value.state.value !is SessionState.Ended) graph.sessionKeepAlive.start(mac.name)
+    }
+
+    /** The user ended the session from its notification, maybe while the app was in the background. */
+    private fun disconnect() {
+        if (_session.value.state.value is SessionState.Ended) return
+        _session.value.close()
+        _session.value = EndedSession(SessionState.Ended("You disconnected from ${mac.name}.", canRetry = true))
     }
 
     private fun open(): RemoteSession {
@@ -84,6 +111,7 @@ class SessionViewModel(
 
     override fun onCleared() {
         _session.value.close()
+        graph.sessionKeepAlive.stop()
     }
 }
 
