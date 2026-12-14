@@ -61,6 +61,8 @@ fun ControlStrip(
     zoomed: Boolean,
     onFit: () -> Unit,
     onScreenshot: () -> Unit,
+    recording: Boolean,
+    onRecord: () -> Unit,
     onDisconnect: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -106,6 +108,7 @@ fun ControlStrip(
                         ) { Text(if (trackpad) "Trackpad" else "Direct") }
                         if (zoomed) TextButton(onClick = onFit) { Text("Fit") }
                         TextButton(onClick = onScreenshot) { Text("Screenshot") }
+                        TextButton(onClick = onRecord) { Text(if (recording) "Stop recording" else "Record") }
                         TextButton(onClick = onDisconnect) { Text("Disconnect") }
                     }
                 }

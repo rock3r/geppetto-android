@@ -109,7 +109,8 @@ The open strip holds, in this order:
 | Fit | Zooms out to fit the picture (shown only when zoomed in) | Built |
 | Disconnect | Ends the session | Built |
 | Screenshot | Saves the Mac's screen to Pictures/Geppetto | Built |
-| Record, Displays and desktops | Later, see [Later work](#later-work) | Later |
+| Record / Stop recording | Records the Mac's screen to Movies/Geppetto | Built |
+| Displays and desktops | Later, see [Later work](#later-work) | Later |
 
 ## On-screen keyboard
 
@@ -167,8 +168,13 @@ These do not change the gestures above. Each gets its own spec section when it s
 2. **Screenshots and screen recording.** Screenshots are built (2026-12-14): the strip's
    Screenshot button saves the Mac's screen as the phone last drew it, at the stream's full size,
    to Pictures/Geppetto. As on a Mac, the pointer is left out. Checked on a Pixel with Coso: a
-   1440 × 2976 PNG. Recording is not built yet: it will write the Mac's HEVC stream into an MP4
-   file without decoding and encoding it again.
+   1440 × 2976 PNG. Recording is built too: the strip's Record button writes the Mac's HEVC stream into
+   an MP4 file in Movies/Geppetto, without decoding and encoding it again. While it records, a red
+   Stop button shows in the corner. The file starts at a keyframe (Geppetto asks the Mac for one)
+   and ends when the session ends or the Mac's picture changes size. Pictures are timed by when
+   they arrived, because the Mac does not announce its RTP clock rate and on Coso it is not 90 kHz.
+   Checked on a Pixel with Coso: a 12.5-second HEVC Main file at 1440 × 2976 that ffmpeg decodes
+   without errors. The pointer is not in the recording, and neither is sound.
 3. **Displays and desktops.** Choose which of the Mac's screens to show (needs research: High
    Performance mode streams a virtual display). Manage virtual desktops: list them, switch, add and
    remove. Foldables that fold or unfold during a session, and external screens.

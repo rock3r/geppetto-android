@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 package dev.sebastiano.geppetto.app.ui.session
 
+import androidx.compose.material3.Surface
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import kotlinx.coroutines.delay
 import android.widget.Toast
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.rememberCoroutineScope
@@ -102,6 +108,27 @@ fun SessionScreen(
     val surface = remember { PictureSurface() }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val recording = remember { ScreenRecording(context.applicationContext) }
+    fun stopRecording(why: String? = null) {
+        val saved = recording.stop()
+        val text = when {
+            saved == null -> "Nothing was recorded"
+            why != null -> "$why Recording saved to $saved"
+            else -> "Recording saved to $saved"
+        }
+        Toast.makeText(context, text, Toast.LENGTH_LONG).show()
+    }
+    // A recording ends with the stream, and when the Mac's picture changes size (one MP4 track has one size).
+    LaunchedEffect(streaming, session) {
+        if (!streaming && recording.isRecording) stopRecording("The session stopped.")
+    }
+    LaunchedEffect(recording.isRecording) {
+        while (recording.isRecording) {
+            delay(500)
+            if (recording.needsStop) stopRecording("The Mac's screen changed size.")
+        }
+    }
+    DisposableEffect(Unit) { onDispose { if (recording.isRecording) recording.stop() } }
     val pointer = remember { PointerState(pointerMode) }
     LaunchedEffect(pointerMode) { pointer.mode = pointerMode }
     val currentSession by rememberUpdatedState(session)
@@ -171,9 +198,37 @@ fun SessionScreen(
                         Toast.makeText(context, if (saved != null) "Screenshot saved to $saved" else "Could not take a screenshot", Toast.LENGTH_SHORT).show()
                     }
                 },
+                recording = recording.isRecording,
+                onRecord = {
+                    controlsOpen = false
+                    if (recording.isRecording) {
+                        stopRecording()
+                    } else if (!recording.start(session, macName)) {
+                        Toast.makeText(context, "Could not start recording", Toast.LENGTH_SHORT).show()
+                    }
+                },
                 onDisconnect = onLeave,
                 modifier = Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top)),
             )
+        }
+        // While recording, a red button in the corner says so and stops it.
+        if (recording.isRecording) {
+            Surface(
+                onClick = { stopRecording() },
+                shape = RoundedCornerShape(50),
+                color = Color(0xFFB3261E),
+                contentColor = Color.White,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top))
+                    .padding(8.dp)
+                    .sizeIn(minHeight = 48.dp)
+                    .semantics { contentDescription = "Recording. Tap to stop." },
+            ) {
+                Box(Modifier.padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
+                    Text("● Stop", style = MaterialTheme.typography.labelLarge)
+                }
+            }
         }
         if (streaming && shortcutsOpen) {
             ShortcutsSheet(shortcuts, onPick = { it.send(currentSession) }, onDismiss = { shortcutsOpen = false })

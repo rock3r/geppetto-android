@@ -65,6 +65,9 @@ class HighPerformanceRemoteSession(
     @Volatile
     private var isClosed = false
 
+    @Volatile
+    private var recorder: StreamRecorder? = null
+
     private val renderer = HevcRenderer(
         onDecoded = { rtpTimestamp ->
             val ssrc = synchronized(lock) {
@@ -159,6 +162,7 @@ class HighPerformanceRemoteSession(
             stall.noteSubmitted()
         }
         val fed = renderer.feed(picture.annexB, timestamp, picture.isKeyframe)
+        if (fed) recorder?.write(picture.annexB, System.nanoTime(), picture.isKeyframe, picture.width, picture.height)
         if (!fed) {
             synchronized(lock) {
                 inFlight.remove(timestamp)
@@ -257,11 +261,24 @@ class HighPerformanceRemoteSession(
         }
     }
 
+    override fun startRecording(recorder: StreamRecorder): Boolean {
+        if (isClosed) return false
+        this.recorder = recorder
+        // The file starts at a keyframe; without asking, the next one may be minutes away.
+        engine.requestKeyframe()
+        return true
+    }
+
+    override fun stopRecording() {
+        recorder = null
+    }
+
     override fun releaseAll() = engine.releaseAll()
 
     override fun close() {
         if (isClosed) return
         isClosed = true
+        recorder = null
         engine.close()
         renderer.close()
         // The engine's last state (Ended) is kept for the screen; nothing else follows.

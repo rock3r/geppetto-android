@@ -80,6 +80,15 @@ interface RemoteSession {
     /** Puts [text] on the Mac's clipboard. */
     fun sendClipboardText(text: String) = Unit
 
+    /**
+     * Starts writing the pictures the phone decodes into [recorder], from the next keyframe. Returns
+     * false when this session cannot record.
+     */
+    fun startRecording(recorder: StreamRecorder): Boolean = false
+
+    /** Stops writing to the recorder [startRecording] took. The caller finishes it. */
+    fun stopRecording() = Unit
+
     /** Lets go of every key and button held on the Mac (the app went to the background mid-gesture). */
     fun releaseAll()
 
