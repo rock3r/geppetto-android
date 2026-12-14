@@ -15,7 +15,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * Puts a test picture, or rich text with `-e copy html`, on the phone's clipboard, as a copy in
+ * Puts a test picture, rich text (`-e copy html`) or a text marked sensitive (`-e copy secret`)
+ * on the phone's clipboard, as a copy in
  * another app would. It runs only when
  * asked:
  *
@@ -29,10 +30,15 @@ class CopyPicture {
     @Test
     fun copy() {
         val what = InstrumentationRegistry.getArguments().getString("copy")
-        assumeTrue("Pass -e copy picture or -e copy html to copy", what == "picture" || what == "html")
+        assumeTrue("Pass -e copy picture, html or secret to copy", what == "picture" || what == "html" || what == "secret")
         val context = InstrumentationRegistry.getInstrumentation().context
         val clip = if (what == "html") {
             ClipData.newHtmlText("Geppetto test text", "Geppetto bold test", "<p>Geppetto <b>bold</b> test</p>")
+        } else if (what == "secret") {
+            // Marked sensitive, as a password manager marks a copied password.
+            ClipData.newPlainText("Geppetto test secret", "geppetto-not-a-real-secret").apply {
+                description.extras = android.os.PersistableBundle().apply { putBoolean(android.content.ClipDescription.EXTRA_IS_SENSITIVE, true) }
+            }
         } else {
             ClipData.newUri(context.contentResolver, "Geppetto test picture", PictureProvider.URI)
         }

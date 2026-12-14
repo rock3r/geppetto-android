@@ -51,7 +51,7 @@ fun ClipboardSync(session: RemoteSession, enabled: Boolean) {
     if (!enabled) return
     val context = LocalContext.current
     val clipboard = remember(context) { context.getSystemService(ClipboardManager::class.java) }
-    val state = remember(session) { ClipboardSyncState() }
+    val state = remember(session) { ClipboardSyncState(context) }
     val windowInfo = LocalWindowInfo.current
     val scope = rememberCoroutineScope()
 
@@ -103,18 +103,31 @@ fun ClipboardSync(session: RemoteSession, enabled: Boolean) {
     }
 }
 
-private class ClipboardSyncState {
+private class ClipboardSyncState(context: Context) {
     /** The signature of what the Mac's clipboard held when it was last read. */
     var lastRemote: String? = null
 
     /** The signature of what Geppetto last sent to the Mac. */
     var lastSent: String? = null
 
+    // Kept on disk: a session that starts later, even after the app was stopped, must not send a
+    // clip again. The clip Geppetto wrote from a Mac would go back to that Mac, and a clip already
+    // sent would overwrite what the user copied on the Mac since.
+    private val saved = context.applicationContext.getSharedPreferences("clipboard", Context.MODE_PRIVATE)
+
     /** The phone clip Geppetto wrote itself, which is not the user's copy. */
-    var ownTimestamp: Long? = null
+    var ownTimestamp: Long?
+        get() = saved.getLong("own", -1).takeIf { it >= 0 }
+        set(value) {
+            saved.edit().putLong("own", value ?: -1).apply()
+        }
 
     /** The phone clip already looked at, sent or not. */
-    var checkedTimestamp: Long? = null
+    var checkedTimestamp: Long?
+        get() = saved.getLong("checked", -1).takeIf { it >= 0 }
+        set(value) {
+            saved.edit().putLong("checked", value ?: -1).apply()
+        }
 }
 
 /** The phone's form of a clip from the Mac. */
