@@ -57,7 +57,11 @@ class KeyboardInput(private val session: () -> RemoteSession) {
             session().type(text)
             return
         }
-        text.codePoints().forEach { codePoint -> keysymFor(codePoint)?.let(::tap) }
+        // The Mac ignores Shift on a lowercase letter: with Shift latched, the capital goes instead.
+        val shifted = latch(Modifier.Shift) != Latch.Off
+        text.codePoints().forEach { codePoint ->
+            keysymFor(if (shifted) Character.toUpperCase(codePoint) else codePoint)?.let(::tap)
+        }
     }
 
     fun backspace(count: Int = 1) = repeat(count) { tap(BACKSPACE) }

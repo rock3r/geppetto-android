@@ -76,6 +76,9 @@ class ShortcutReader(private val knownHosts: File) {
             message.contains("HostKey", ignoreCase = true) || message.contains("reject", ignoreCase = true) ->
                 "These are the macOS defaults. This Mac's SSH identity changed since Geppetto last read its shortcuts, " +
                     "so Geppetto did not trust it."
+            // The Mac offered only key sign-in: it does not take passwords over SSH at all.
+            message.contains("methods 'publickey'") ->
+                "These are the macOS defaults. This Mac's SSH accepts only keys, not passwords, so Geppetto cannot read its own shortcuts."
             message.contains("Auth", ignoreCase = true) ->
                 "These are the macOS defaults. The Mac did not accept the password over SSH."
             else -> FALLBACK_NOTE
