@@ -485,8 +485,9 @@ class ARDConnection(
                         ?: throw ARDException.ProtocolViolation("rectangle ${event.rectangle.header.encoding.description} arrived before the record layer")
                     return mapping { RecordKeys.unwrap(body.data, wrapKey).keys }
                 }
-                is ServerEvent.CutText, is ServerEvent.Pasteboard ->
-                    throw ARDException.ProtocolViolation("unexpected message before the record layer")
+                is ServerEvent.CutText, is ServerEvent.Pasteboard, is ServerEvent.Drag, is ServerEvent.DropDestination,
+                is ServerEvent.FileTransfer,
+                -> throw ARDException.ProtocolViolation("unexpected message before the record layer")
             }
         }
     }

@@ -110,6 +110,7 @@ The open strip holds, in this order:
 | Disconnect | Ends the session | Built |
 | Screenshot | Saves the Mac's screen to Pictures/Geppetto | Built |
 | Record / Stop recording | Records the Mac's screen to Movies/Geppetto | Built |
+| Files | Sends files to the Mac and gets files from it | Built, not tried on a Mac |
 | Displays and desktops | Later, see [Later work](#later-work) | Later |
 
 ## On-screen keyboard
@@ -178,6 +179,19 @@ These do not change the gestures above. Each gets its own spec section when it s
 3. **Displays and desktops.** Choose which of the Mac's screens to show (needs research: High
    Performance mode streams a virtual display). Manage virtual desktops: list them, switch, add and
    remove. Foldables that fold or unfold during a session, and external screens.
-4. **File transfer.** The protocol has file transfer messages (type `0x22`). Upstream implements
-   them in `FileTransfer.swift`, which is not ported yet. Read in source, not tried.
+4. **File transfer.** Built on 2026-12-14, with Screen Sharing's own file transfer (message `0x22`,
+   ported from upstream `FileTransfer.swift` and `ARDFileTransfers.swift`). The strip's Files button
+   opens a sheet with two parts:
+   - **Send to the Mac.** The user picks one or more files on the phone. Each goes into a folder on
+     the Mac, `~/Downloads` unless the user types another. The Mac makes a missing folder, and
+     gives a taken name a number.
+   - **Get from the Mac.** Screen Sharing cannot list the Mac's folders, so the user gives a full
+     path, or copies files in Finder (Command-C) first: the sheet then lists the copied files.
+     A file or a whole folder is saved to Download/Geppetto on the phone. Symbolic links and
+     resource forks are left out. A path that starts with `~` is first sent as it is; if the Mac
+     does not find it, Geppetto tries it inside `/Users/<user name>`.
+
+   One transfer runs at a time. It goes on with the sheet closed, and a small "Files" button at
+   the top right shows how far it has got. Checked with unit tests against upstream's recorded
+   messages from macOS 27; **not tried against a Mac yet**.
 5. **The Mac helper.** An optional companion app on the Mac. See [HELPER.md](HELPER.md).

@@ -2,6 +2,10 @@
 package dev.sebastiano.geppetto.app.session
 
 import dev.sebastiano.geppetto.ard.protocol.ClipboardItem
+import dev.sebastiano.geppetto.ard.protocol.DragPasteboard
+import dev.sebastiano.geppetto.session.engine.TransferProgress
+import dev.sebastiano.geppetto.session.engine.UploadSource
+import java.io.File
 import dev.sebastiano.geppetto.ard.protocol.PasteboardTooLargeException
 import kotlinx.coroutines.flow.Flow
 import dev.sebastiano.geppetto.ard.core.CursorState
@@ -40,7 +44,7 @@ import kotlinx.coroutines.launch
  * the log only in debug builds.
  */
 class HighPerformanceRemoteSession(
-    request: ConnectionRequest,
+    private val request: ConnectionRequest,
     /** Whether Android lets the app use the network while it is in the background (see `SessionService`). */
     private val keepsNetworkInBackground: () -> Boolean = { false },
 ) : RemoteSession {
@@ -260,6 +264,24 @@ class HighPerformanceRemoteSession(
             engine.note("the clipboard is too large to send to the Mac")
         }
     }
+
+    override val canTransferFiles: Boolean get() = true
+
+    // A Mac's home folders are named after the short user name. A full name ("Ada Lovelace") also
+    // signs in, but is not a folder name, so no guess is made for it.
+    override val remoteHome: String?
+        get() = request.username.takeIf { it.isNotBlank() && it.none(Char::isWhitespace) && '/' !in it }?.let { "/Users/$it" }
+
+    override suspend fun uploadFile(source: UploadSource, directory: String, progress: (TransferProgress) -> Unit): String =
+        engine.fileTransfers.upload(source, directory, progress)
+
+    override suspend fun downloadFile(remotePath: String, directory: File, progress: (TransferProgress) -> Unit): File =
+        engine.fileTransfers.download(remotePath, directory, progress)
+
+    override suspend fun remoteClipboardFiles(): List<String> =
+        engine.fetchPasteboard().mapNotNull { item ->
+            item.representations["public.file-url"]?.let { DragPasteboard.filePath(it.decodeToString()) }
+        }
 
     override fun startRecording(recorder: StreamRecorder): Boolean {
         if (isClosed) return false

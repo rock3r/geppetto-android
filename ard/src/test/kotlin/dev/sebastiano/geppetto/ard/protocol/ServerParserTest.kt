@@ -4,9 +4,8 @@
 // with shortFieldInAFramedBodyDoesNotStallTheBuffer from WireTests.swift.
 // Changed: translated from Swift to Kotlin. Random tests use kotlin.random.Random with upstream's seeds
 // instead of upstream's SplitMix64 generator, so they draw other values. The parametrised tests loop
-// over their arguments. Nothing is left out: the drag, drop and file-transfer cases of the event
-// summary (absent from upstream's sample stream too) map to the Skipped notice here. Added, not
-// upstream: skippedMessagesAreSteppedOverByTheirOwnFraming.
+// over their arguments. Nothing is left out. Added, not upstream:
+// transferMessagesAreFramedByTheirOwnLengths.
 package dev.sebastiano.geppetto.ard.protocol
 
 import dev.sebastiano.geppetto.ard.testing.ServerBytes
@@ -42,6 +41,9 @@ class ServerMessageParserTest {
                 is ServerEvent.Status -> "status(${event.status.rawValue})"
                 is ServerEvent.Pasteboard ->
                     "pasteboard(${event.data.token},${event.data.isPromisesOnly},${event.data.uncompressedLength},${event.data.compressed.size})"
+                is ServerEvent.Drag -> "drag(${event.drag.token},${event.drag.compressed.size})"
+                is ServerEvent.DropDestination -> "drop(${event.destination.token},${event.destination.path})"
+                is ServerEvent.FileTransfer -> "file(${event.message.transferID},${event.message.command})"
                 is ServerEvent.Notice -> when (val notice = event.notice) {
                     is ServerNotice.Accessibility ->
                         "accessibility(${notice.feature},${notice.message},${notice.replyTo},${notice.payload.toHex()})"
@@ -50,7 +52,6 @@ class ServerMessageParserTest {
                     is ServerNotice.SystemInfo ->
                         "system(${notice.version},${notice.senderToken},${notice.flags},${notice.inflatedLength},${notice.payload.size})"
                     is ServerNotice.Unusable -> "unusable(${notice.type})"
-                    is ServerNotice.Skipped -> "skipped(${notice.type})"
                 }
                 is ServerEvent.Rectangle -> {
                     val rectangle = event.rectangle
@@ -108,8 +109,8 @@ class ServerMessageParserTest {
         assertEquals(0x51.toUByte(), notice.type)
     }
 
-    @Test fun skippedMessagesAreSteppedOverByTheirOwnFraming() {
-        // Not upstream: the messages whose decoders this port leaves out still keep the stream intact.
+    @Test fun transferMessagesAreFramedByTheirOwnLengths() {
+        // Not upstream: drag, drop and file-transfer messages, fed one byte at a time.
         val drop = hex("1e 000000 00000005 00000004") + "/tmp".encodeToByteArray()
         val drag = hex("20 000000 00000001 00000010 00000003 aabbcc")
         val file = hex("22 00 00000008 0001 0005 00000002")
@@ -117,9 +118,9 @@ class ServerMessageParserTest {
         val parsed = events(stream, List(stream.size) { 1 })
         assertEquals(
             listOf(
-                ServerEvent.Notice(ServerNotice.Skipped(0x1eu, "/tmp".encodeToByteArray())),
-                ServerEvent.Notice(ServerNotice.Skipped(0x20u, hex("aabbcc"))),
-                ServerEvent.Notice(ServerNotice.Skipped(0x22u, hex("0001 0005 00000002"))),
+                ServerEvent.DropDestination(DropDestination(5u, "/tmp")),
+                ServerEvent.Drag(DragPasteboard(1u, 16u, hex("aabbcc"))),
+                ServerEvent.FileTransfer(FileTransferMessage(2u, FileTransferMessage.Body.Stop)),
                 ServerEvent.Bell,
             ),
             parsed,

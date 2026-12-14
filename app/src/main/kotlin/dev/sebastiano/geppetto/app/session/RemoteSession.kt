@@ -6,6 +6,9 @@ import android.view.Surface
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.emptyFlow
+import dev.sebastiano.geppetto.session.engine.TransferProgress
+import dev.sebastiano.geppetto.session.engine.UploadSource
+import java.io.File
 
 /** What a connection to a Mac is doing, in the words the session screen shows. */
 sealed interface SessionState {
@@ -79,6 +82,26 @@ interface RemoteSession {
 
     /** Puts [text] on the Mac's clipboard. */
     fun sendClipboardText(text: String) = Unit
+
+    /** Whether [uploadFile] and [downloadFile] work in this session. */
+    val canTransferFiles: Boolean get() = false
+
+    /**
+     * Sends [source] into [directory] on the Mac (`~` allowed; the Mac creates a missing folder).
+     * Returns the name the Mac saved it under. Transfers run one at a time.
+     */
+    suspend fun uploadFile(source: UploadSource, directory: String, progress: (TransferProgress) -> Unit): String =
+        throw UnsupportedOperationException("file transfer")
+
+    /** Fetches the file or folder at [remotePath] on the Mac into [directory]. Returns what was made. */
+    suspend fun downloadFile(remotePath: String, directory: File, progress: (TransferProgress) -> Unit): File =
+        throw UnsupportedOperationException("file transfer")
+
+    /** A guess at the signed-in user's home folder on the Mac, for paths that start with `~`. */
+    val remoteHome: String? get() = null
+
+    /** The POSIX paths of files copied on the Mac (in Finder, with Command-C), if any. */
+    suspend fun remoteClipboardFiles(): List<String> = emptyList()
 
     /**
      * Starts writing the pictures the phone decodes into [recorder], from the next keyframe. Returns

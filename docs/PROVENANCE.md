@@ -77,3 +77,8 @@ One row per file ported from Marionette (upstream commit 854290c). All upstream 
 | ard/src/main/kotlin/dev/sebastiano/geppetto/ard/protocol/PasteboardArchive.kt | Packages/AppleScreenSharing/Sources/ARDProtocol/PasteboardArchive.swift, ClipboardItem from Packages/RemoteDesktopCore/Sources/RemoteDesktopCore/Capabilities.swift | MIME table instead of UTType; describe() left out |
 | ard/src/test/kotlin/dev/sebastiano/geppetto/ard/protocol/PasteboardArchiveTest.kt | Packages/AppleScreenSharing/Tests/ARDProtocolTests/InputAndPasteboardTests.swift | PasteboardArchiveTests suite |
 | app/src/main/kotlin/dev/sebastiano/geppetto/app/ui/session/ClipboardSync.kt | (new code) | echo rules follow Packages/MarionetteKit/Sources/MarionetteKit/ClipboardBridge.swift, not ported |
+| ard/src/main/kotlin/dev/sebastiano/geppetto/ard/protocol/FileTransfer.kt | Packages/AppleScreenSharing/Sources/ARDProtocol/FileTransfer.swift | dates as java.time.Instant; file URLs as strings |
+| ard/src/test/kotlin/dev/sebastiano/geppetto/ard/protocol/FileTransferTest.kt, ard/src/test/resources/fixtures/file-transfer/*.bin | Packages/AppleScreenSharing/Tests/ARDProtocolTests/FileTransferTests.swift, Tests/ARDProtocolTests/Fixtures/file-transfer | fixtures copied unchanged |
+| ard-session/src/main/kotlin/dev/sebastiano/geppetto/session/engine/FileTransfers.kt | Packages/AppleScreenSharing/Sources/AppleScreenSharing/ARDFileTransfers.swift | single-file uploads from a stream; downloads staged in a folder; links and resource forks left out |
+| ard-session/src/test/kotlin/dev/sebastiano/geppetto/session/engine/FileTransfersTest.kt | (new code) | |
+| app/src/main/kotlin/dev/sebastiano/geppetto/app/ui/session/FileTransfer.kt | (new code) | Files sheet and MediaStore saving |

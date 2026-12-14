@@ -1,9 +1,7 @@
 // Copyright © 2026 Turing Software, LLC
 // SPDX-License-Identifier: Apache-2.0
 // Ported from Marionette Packages/AppleScreenSharing/Sources/ARDProtocol/ServerMessages.swift (upstream 854290c).
-// Changed: translated from Swift to Kotlin. Drag (0x20), drop destination (0x1e) and file transfer
-// (0x22) messages, whose decoders live in upstream FileTransfer.swift and are not ported, are stepped
-// over by their own framing and reported as ServerNotice.Skipped.
+// Changed: translated from Swift to Kotlin.
 package dev.sebastiano.geppetto.ard.protocol
 
 import dev.sebastiano.geppetto.ard.wire.InboundBuffer
@@ -214,22 +212,6 @@ sealed interface ServerNotice {
         override val description: String get() = "message 0x%02x stepped over: ".format(type.toInt()) + reason
     }
 
-    /**
-     * Not upstream: a message of a feature this port leaves out (drag `0x20`, drop destination `0x1e`,
-     * file transfer `0x22`), stepped over by its own framing. [payload] is what follows the framing
-     * fields: the compressed archive, the path, or the file-transfer fields.
-     */
-    class Skipped(val type: UByte, val payload: ByteArray) : ServerNotice {
-        override val description: String
-            get() = "message 0x%02x not supported, ${payload.size} bytes stepped over".format(type.toInt())
-
-        override fun equals(other: Any?): Boolean = other is Skipped && other.type == type && other.payload.contentEquals(payload)
-
-        override fun hashCode(): Int = type.hashCode() * 31 + payload.contentHashCode()
-
-        override fun toString(): String = description
-    }
-
     companion object {
         /** Largest inflated system-info payload shown in a description. */
         internal const val maximumDescribedPayload = 64 shl 10
@@ -252,6 +234,12 @@ sealed interface ServerEvent {
     data class Status(val status: MiscStatus) : ServerEvent
 
     data class Pasteboard(val data: PasteboardData) : ServerEvent
+
+    data class Drag(val drag: DragPasteboard) : ServerEvent
+
+    data class DropDestination(val destination: dev.sebastiano.geppetto.ard.protocol.DropDestination) : ServerEvent
+
+    data class FileTransfer(val message: FileTransferMessage) : ServerEvent
 
     /** Something the Mac said that this client does not act on; for diagnostics. */
     data class Notice(val notice: ServerNotice) : ServerEvent
@@ -299,11 +287,7 @@ class ServerMessageParser {
         internal const val maximumCutText = 1 shl 20
         internal const val maximumSystemInfo = 16 shl 20
 
-        /** Upstream `DropDestination`: the longest path accepted. */
-        private const val maximumDropPath = 4096
 
-        /** Upstream `FileTransferMessage.maximumLength`: a 64 KiB piece and room for compression. */
-        private const val maximumFileTransferLength = 65536 + 16384
 
         private fun parseMessage(reader: WireReader): ServerEvent {
             val type = reader.u8()
@@ -379,36 +363,10 @@ class ServerMessageParser {
                         ),
                     )
                 }
-                ServerMessageType.dropDestination -> {
-                    // Upstream DropDestination.parse: `1e 00 00 00`, u32 token, u32 length, the path.
-                    reader.skip(3)
-                    reader.u32()
-                    val length = reader.u32().toLong()
-                    if (length > maximumDropPath) throw WireException.Malformed("drop path of $length bytes")
-                    return ServerEvent.Notice(ServerNotice.Skipped(type, reader.take(length.toInt())))
-                }
-                ServerMessageType.dragPasteboard -> {
-                    // Upstream DragPasteboard.parse: `20 00 00 00`, u32 token, u32 inflated length,
-                    // u32 compressed length, the compressed archive.
-                    reader.skip(3)
-                    reader.u32()
-                    val uncompressed = reader.u32().toLong()
-                    val compressed = reader.u32().toLong()
-                    if (compressed > maximumPasteboardPayload || uncompressed > maximumPasteboardPayload) {
-                        throw WireException.Malformed("drag archive of $compressed bytes, $uncompressed inflated")
-                    }
-                    return ServerEvent.Notice(ServerNotice.Skipped(type, reader.take(compressed.toInt())))
-                }
-                ServerMessageType.fileTransfer -> {
-                    // Upstream FileTransferMessage.parse: `22 00`, u32 length, then that many bytes of
-                    // fields. Only the length can break the stream; the fields cannot.
-                    reader.skip(1)
-                    val length = reader.u32().toLong()
-                    if (length < 8 || length > maximumFileTransferLength) {
-                        throw WireException.Malformed("file transfer message of $length bytes")
-                    }
-                    return ServerEvent.Notice(ServerNotice.Skipped(type, reader.take(length.toInt())))
-                }
+                ServerMessageType.dropDestination ->
+                    return ServerEvent.DropDestination(DropDestination.parseAfterType(reader))
+                ServerMessageType.dragPasteboard -> return ServerEvent.Drag(DragPasteboard.parseAfterType(reader))
+                ServerMessageType.fileTransfer -> return ServerEvent.FileTransfer(FileTransferMessage.parseAfterType(reader))
                 // The stream has no framing above the record layer, so an unknown type cannot be
                 // stepped over: there is no telling where the next message starts.
                 else -> throw WireException.Malformed("server message type 0x%02x".format(type.toInt()))

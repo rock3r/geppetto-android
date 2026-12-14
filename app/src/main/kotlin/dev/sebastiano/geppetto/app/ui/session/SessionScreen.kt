@@ -137,6 +137,8 @@ fun SessionScreen(
     val imeOpen = WindowInsets.isImeVisible
     var controlsOpen by rememberSaveable { mutableStateOf(false) }
     var shortcutsOpen by rememberSaveable { mutableStateOf(false) }
+    var filesOpen by rememberSaveable { mutableStateOf(false) }
+    val transfers = remember { FileTransferController(context.applicationContext, scope) }
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         // Holds the window's focus, so a hardware keyboard always reaches the Mac, and is what the
         // phone's keyboard types into. Keys typed before the picture shows would reach the Mac
@@ -186,6 +188,10 @@ fun SessionScreen(
                     controlsOpen = false
                     shortcutsOpen = true
                 },
+                onFiles = {
+                    controlsOpen = false
+                    filesOpen = true
+                },
                 trackpad = pointerMode == PointerMode.Trackpad,
                 onTrackpad = { on -> onPointerMode(if (on) PointerMode.Trackpad else PointerMode.Direct) },
                 zoomed = viewport.isZoomed,
@@ -229,6 +235,30 @@ fun SessionScreen(
                     Text("● Stop", style = MaterialTheme.typography.labelLarge)
                 }
             }
+        }
+        // A transfer goes on with the sheet closed; this shows how far it has got and opens the sheet.
+        val transfer = transfers.status as? FileTransferController.Status.Running
+        if (transfer != null && !filesOpen) {
+            val total = transfer.progress?.total
+            val percent = if (total != null && total > 0) " ${(transfer.progress.transferred * 100 / total)}%" else ""
+            Surface(
+                onClick = { filesOpen = true },
+                shape = RoundedCornerShape(50),
+                color = MaterialTheme.colorScheme.secondaryContainer,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top))
+                    .padding(8.dp)
+                    .sizeIn(minHeight = 48.dp)
+                    .semantics { contentDescription = "${transfer.title}$percent. Tap for details." },
+            ) {
+                Box(Modifier.padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
+                    Text("Files$percent", style = MaterialTheme.typography.labelLarge)
+                }
+            }
+        }
+        if (streaming && filesOpen) {
+            FilesSheet(session, transfers, home = session.remoteHome, onDismiss = { filesOpen = false })
         }
         if (streaming && shortcutsOpen) {
             ShortcutsSheet(shortcuts, onPick = { it.send(currentSession) }, onDismiss = { shortcutsOpen = false })

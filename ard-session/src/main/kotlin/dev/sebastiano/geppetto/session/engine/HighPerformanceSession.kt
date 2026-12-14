@@ -250,6 +250,16 @@ class HighPerformanceSession(
      */
     val pasteboardChanges: SharedFlow<Unit> = _pasteboardChanges.asSharedFlow()
 
+    /**
+     * Screen Sharing's own file transfer: send files to the Mac, and fetch files from it by path.
+     * Transfers run one at a time.
+     */
+    val fileTransfers = FileTransfers(
+        send = { message -> if (!isFinished.get()) connection?.send(message) },
+        waitForSendRoom = { limit -> (connection ?: throw IllegalStateException("not connected")).waitForSendRoom(limit) },
+        diagnostics = { note(it) },
+    )
+
     private val pasteboardWaiters = ConcurrentHashMap<UInt, CompletableDeferred<List<ClipboardItem>>>()
     private val nextPasteboardToken = AtomicInteger(1)
 
@@ -546,6 +556,9 @@ class HighPerformanceSession(
             is ServerEvent.Rectangle -> handle(event.rectangle)
             is ServerEvent.Notice -> note("${event.notice}")
             is ServerEvent.Pasteboard -> deliverPasteboard(event.data)
+            is ServerEvent.FileTransfer -> fileTransfers.receive(event.message)
+            is ServerEvent.Drag -> note("drag from the Mac: ${event.drag}")
+            is ServerEvent.DropDestination -> note("drop destination: ${event.destination}")
             else -> {}
         }
     }
@@ -1471,6 +1484,7 @@ class HighPerformanceSession(
         password = null
         for (waiter in pasteboardWaiters.values) waiter.cancel()
         pasteboardWaiters.clear()
+        fileTransfers.close()
         _state.value = reason
         ownSessionChosen.cancel()
         // Closing runs outside the session's scope, which is cancelled here.
