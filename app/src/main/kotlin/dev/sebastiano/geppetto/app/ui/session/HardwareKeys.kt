@@ -9,10 +9,13 @@ import dev.sebastiano.geppetto.app.session.RemoteSession
 
 /**
  * Sends a hardware keyboard's keys to the Mac as X11 keysyms. Command is the Meta key on Android
- * keyboards; Option is Alt. Printable keys are sent as the character they produce without modifiers,
- * so the Mac applies its own keyboard layout and modifiers.
+ * keyboards; Option is Alt. A printable key is sent as the character it types with Shift and Caps
+ * Lock, as the RFB protocol asks, so Shift+2 sends "@". The Mac finds that character on its own
+ * layout. Control, Option and Command are left for the Mac to apply.
  */
 object HardwareKeys {
+    private val pressed = PressedKeys()
+
     fun send(session: RemoteSession, event: KeyEvent): Boolean {
         val native = event.nativeKeyEvent
         val down = when (event.type) {
@@ -22,14 +25,14 @@ object HardwareKeys {
         }
         // Repeats come from the viewer, as the Mac expects (upstream: 225 ms, then every 30 ms). The
         // session ignores a press of a key already down, so Android's own repeats change nothing.
-        val keysym = keysym(native) ?: return false
+        val keysym = pressed.keysym(native.keyCode, down) { keysym(native) } ?: return false
         session.key(keysym, down)
         return true
     }
 
     fun keysym(event: AndroidKeyEvent): Int? {
         SPECIAL[event.keyCode]?.let { return it }
-        val character = event.getUnicodeChar(0)
+        val character = event.getUnicodeChar(event.metaState and (AndroidKeyEvent.META_SHIFT_MASK or AndroidKeyEvent.META_CAPS_LOCK_ON))
         if (character <= 0) return null
         return if (character in 0x20..0x7e || character in 0xa0..0xff) character else 0x0100_0000 or character
     }
@@ -73,4 +76,19 @@ object HardwareKeys {
         AndroidKeyEvent.KEYCODE_F11 to 0xffc8,
         AndroidKeyEvent.KEYCODE_F12 to 0xffc9,
     )
+}
+
+/**
+ * The keysym each held key was pressed with. A key is let go with the keysym it was pressed with,
+ * even if Shift was let go in between: otherwise the Mac would keep the first one held.
+ */
+internal class PressedKeys {
+    private val keysyms = mutableMapOf<Int, Int>()
+
+    fun keysym(keyCode: Int, down: Boolean, compute: () -> Int?): Int? =
+        if (down) {
+            keysyms[keyCode] ?: compute()?.also { keysyms[keyCode] = it }
+        } else {
+            keysyms.remove(keyCode) ?: compute()
+        }
 }
