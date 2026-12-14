@@ -129,20 +129,21 @@ in System Settings › Keyboard › Keyboard Shortcuts, so a built-in list would
   modifiers. Checked on Coso on 2026-12-14: Mission Control (ID 32) is ⌃↑ and is on; Spotlight
   (ID 64) is **off** on that Mac. A built-in ⌘Space would have done nothing there.
 - How Geppetto reads them: nothing in the ARD protocol, as far as is known, reads a Mac's
-  settings. The plan is to read the preferences over SSH when the Mac has Remote Login turned on,
-  with the same user name and password as the session. The SSH library must be Apache-2.0 or
-  similar (for example sshj). Geppetto runs one fixed read-only command and nothing else.
-- Measured on Coso on 2026-12-14: its SSH server accepts only public keys
-  (`Auth fail for methods 'publickey'`), so a password sign-in cannot read the shortcuts there.
-  Macs set up like this need a key that Geppetto holds, or the in-app list below.
-- When SSH is not available, the sheet uses the macOS default combinations and says so on the
-  sheet. The user can then change or hide any action for that Mac.
+  settings. Geppetto tries these sources in order and uses the first one that works:
+  1. The Mac helper, if it is installed and paired (see [HELPER.md](HELPER.md)).
+  2. SSH (Remote Login) with the session's user name and password. Geppetto runs one fixed,
+     read-only command. Built, with JSch (BSD licence). Measured on Coso on 2026-12-14: its SSH
+     server accepts only public keys (`Auth fail for methods 'publickey'`), so this source does
+     not work there. Geppetto will not hold its own SSH key; the helper replaces that idea.
+  3. The user's own edits in Geppetto, per Mac (not built yet).
+  4. The macOS defaults. The sheet then says the combinations may not match the Mac.
+- The user can change or hide any action for a Mac. An edit applies on top of sources 2 and 4.
 - An action that is turned off on the Mac is hidden.
 - Geppetto reads the combinations again at the start of each session, so changes on the Mac show
   up without any action in Geppetto.
 
-Lock Screen is a special case: it may not be an entry in `AppleSymbolicHotKeys`. Check this before
-building it.
+Switch apps (⌘⇥) and Lock Screen (⌃⌘Q) have no entry in `AppleSymbolicHotKeys`, so Geppetto always
+sends their fixed macOS combinations. Neither is checked on a Mac yet.
 
 ## Later work
 
@@ -155,4 +156,6 @@ These do not change the gestures above. Each gets its own spec section when it s
 3. **Displays and desktops.** Choose which of the Mac's screens to show (needs research: High
    Performance mode streams a virtual display). Manage virtual desktops: list them, switch, add and
    remove. Foldables that fold or unfold during a session, and external screens.
-4. **File transfer.** Needs research first.
+4. **File transfer.** The protocol has file transfer messages (type `0x22`). Upstream implements
+   them in `FileTransfer.swift`, which is not ported yet. Read in source, not tried.
+5. **The Mac helper.** An optional companion app on the Mac. See [HELPER.md](HELPER.md).
