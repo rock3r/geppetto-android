@@ -62,6 +62,7 @@ fun ShortcutsSheet(
     shortcuts: ShortcutSet?,
     edits: ShortcutEdits,
     onEditsChange: (ShortcutEdits) -> Unit,
+    helper: HelperSheetState?,
     onPick: (KeyCombo) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -142,6 +143,14 @@ fun ShortcutsSheet(
                 )
             }
             LazyColumn(contentPadding = PaddingValues(bottom = 16.dp)) {
+                if (helper != null) {
+                    item(key = "desktops") {
+                        DesktopsSection(helper, comboFor = { edits.comboFor(it, shortcuts) }) {
+                            onPick(it)
+                            onDismiss()
+                        }
+                    }
+                }
                 items(offered, key = { it.first.name }) { (action, combo) ->
                     Row(
                         Modifier
@@ -160,6 +169,7 @@ fun ShortcutsSheet(
                         }
                     }
                 }
+                if (helper != null) item(key = "helper") { HelperPanel(helper) }
             }
         }
     }

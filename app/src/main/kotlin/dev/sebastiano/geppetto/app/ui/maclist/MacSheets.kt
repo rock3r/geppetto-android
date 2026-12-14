@@ -169,6 +169,9 @@ fun SettingsSheet(
     onConfirmPasswordsChange: (Boolean) -> Unit,
     shareClipboard: Boolean,
     onShareClipboardChange: (Boolean) -> Unit,
+    /** Macs whose Geppetto Helper this phone is paired with: (helper ID, description). */
+    pairedHelpers: List<Pair<String, String>>,
+    onForgetHelper: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
@@ -195,12 +198,26 @@ fun SettingsSheet(
                 Column(Modifier.weight(1f)) {
                     Text("Share the clipboard", style = MaterialTheme.typography.bodyLarge)
                     Text(
-                        "Text you copy on the Mac arrives on this phone, and text you copy here goes to the Mac. Passwords copied here are never sent.",
+                        "Text and pictures you copy on the Mac arrive on this phone, and what you copy here goes to the Mac. Passwords copied here are never sent.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
                 Switch(checked = shareClipboard, onCheckedChange = onShareClipboardChange)
+            }
+            Text("Geppetto Helper", style = MaterialTheme.typography.titleMedium)
+            if (pairedHelpers.isEmpty()) {
+                Text(
+                    "Not paired with any Mac. Pair from the Shortcuts sheet during a session.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            for ((id, description) in pairedHelpers) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    Text(description, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                    TextButton(onClick = { onForgetHelper(id) }) { Text("Forget") }
+                }
             }
         }
     }

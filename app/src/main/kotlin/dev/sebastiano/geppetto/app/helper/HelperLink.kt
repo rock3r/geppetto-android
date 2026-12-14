@@ -1,0 +1,202 @@
+// SPDX-License-Identifier: Apache-2.0
+package dev.sebastiano.geppetto.app.helper
+
+import android.os.Build
+import dev.sebastiano.geppetto.app.shortcuts.ShortcutSet
+import java.io.IOException
+import java.net.InetAddress
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+
+/** Where a session stands with the Mac's helper. */
+sealed interface HelperStatus {
+    /** No helper for this Mac has announced itself (yet). */
+    data object NotFound : HelperStatus
+
+    /** A helper for this Mac is open for pairing; this phone is not paired with it. */
+    data class CanPair(val helper: ResolvedHelper) : HelperStatus
+
+    /** Connected; [focusWatched] is false while the Mac's Accessibility permission is missing. */
+    data class Connected(val computerName: String, val focusWatched: Boolean) : HelperStatus
+
+    /** A paired helper could not be reached or refused this phone. */
+    data class Failed(val message: String) : HelperStatus
+}
+
+/**
+ * One session's link to the Geppetto Helper on its Mac (docs/HELPER.md, "Wiring"). It looks for the
+ * helper for the whole session, so a helper that opens its pairing window later is still found. It
+ * never holds the session up: everything it learns arrives as state.
+ */
+class HelperLink(
+    private val store: HelperPairingStore,
+    private val discovery: HelperDiscovery,
+    private val scope: CoroutineScope,
+    private val macName: String,
+    private val macHost: String,
+    private val userName: String?,
+) {
+    private val _status = MutableStateFlow<HelperStatus>(HelperStatus.NotFound)
+    val status: StateFlow<HelperStatus> = _status.asStateFlow()
+
+    private val _shortcuts = MutableStateFlow<ShortcutSet?>(null)
+
+    /** The Mac's shortcuts as the helper read them; `null` until then. */
+    val shortcuts: StateFlow<ShortcutSet?> = _shortcuts.asStateFlow()
+
+    private val _focus = MutableStateFlow<HelperFocus?>(null)
+
+    /** What has keyboard focus on the Mac; `null` when unknown. */
+    val focus: StateFlow<HelperFocus?> = _focus.asStateFlow()
+
+    private val _displays = MutableStateFlow<List<HelperDisplay>>(emptyList())
+    val displays: StateFlow<List<HelperDisplay>> = _displays.asStateFlow()
+
+    private val _spaces = MutableStateFlow<List<HelperDisplaySpaces>>(emptyList())
+
+    /** The Mac's desktops, per display. */
+    val spaces: StateFlow<List<HelperDisplaySpaces>> = _spaces.asStateFlow()
+
+    private val connecting = Mutex()
+    private var client: HelperClient? = null
+    private var looking: Job? = null
+    private var macAddresses: Set<String>? = null
+
+    fun start() {
+        if (looking != null) return
+        looking = scope.launch {
+            val resolved = LinkedHashMap<String, ResolvedHelper>()
+            discovery.found().collect { found ->
+                for (helper in found) {
+                    if (helper.serviceName in resolved) continue
+                    discovery.resolve(helper)?.let { resolved[helper.serviceName] = it }
+                }
+                resolved.keys.retainAll(found.map { it.serviceName }.toSet())
+                val match = matchHelper(resolved.values.toList(), macName, addresses(), userName) ?: return@collect
+                onFound(match)
+            }
+        }
+    }
+
+    private suspend fun addresses(): Set<String> = macAddresses ?: withContext(Dispatchers.IO) {
+        try {
+            InetAddress.getAllByName(macHost).mapNotNull { it.hostAddress }.toSet()
+        } catch (_: IOException) {
+            setOf(macHost)
+        }
+    }.also { macAddresses = it }
+
+    private suspend fun onFound(helper: ResolvedHelper) {
+        if (client?.isOpen == true) return
+        val paired = store.helper(helper.helperId)
+        if (paired == null) {
+            _status.value = HelperStatus.CanPair(helper)
+        } else {
+            connect(helper, paired)
+        }
+    }
+
+    /** Pairs with the helper using the code its menu shows. Returns a message for the user on failure. */
+    suspend fun pair(code: String): String? {
+        val helper = (_status.value as? HelperStatus.CanPair)?.helper ?: return "The helper is not open for pairing."
+        val paired = try {
+            HelperPairing.pair(helper.host, helper.port, code, Build.MODEL, store)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: HelperException.WrongCode) {
+            return if (error.triesLeft > 0) "That code is wrong. ${error.triesLeft} tries left." else "That code is wrong. Choose Pair a Phone on the Mac again."
+        } catch (_: HelperException.PairingClosed) {
+            return "Pairing has closed on the Mac. Choose Pair a Phone again."
+        } catch (_: HelperException.Busy) {
+            return "Another phone is pairing with this Mac. Try again in a moment."
+        } catch (_: HelperException.NotAuthenticated) {
+            return "The helper could not prove itself. Check that you typed the code from the right Mac."
+        } catch (error: IllegalArgumentException) {
+            return "The code has six digits."
+        } catch (error: Exception) {
+            return "Could not reach the helper: ${error.message}"
+        }
+        connect(helper, paired)
+        return null
+    }
+
+    private suspend fun connect(helper: ResolvedHelper, paired: PairedHelper) = connecting.withLock {
+        if (client?.isOpen == true) return@withLock
+        val connected = try {
+            HelperClient.connect(helper.host, helper.port, paired, store)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: HelperException.NotPaired) {
+            store.remove(paired.id)
+            _status.value = HelperStatus.Failed("The helper on ${paired.computerName} no longer knows this phone. Pair again from its menu.")
+            return@withLock
+        } catch (error: Exception) {
+            _status.value = HelperStatus.Failed("Could not connect to the helper on ${paired.computerName}.")
+            return@withLock
+        }
+        client = connected
+        // Events are not replayed: listen before asking for focus events.
+        scope.launch(start = CoroutineStart.UNDISPATCHED) { connected.events.collect(::onEvent) }
+        val watching = runCatching { connected.watchFocus() }.getOrDefault(false)
+        _status.value = HelperStatus.Connected(paired.computerName, watching)
+        refresh(connected, shortcuts = true, displays = true, spaces = true)
+    }
+
+    private suspend fun onEvent(event: HelperEvent) {
+        val client = client ?: return
+        when (event) {
+            is HelperEvent.Focus -> _focus.value = event.focus
+            HelperEvent.ShortcutsChanged -> refresh(client, shortcuts = true)
+            HelperEvent.DisplaysChanged -> refresh(client, displays = true)
+            HelperEvent.SpacesChanged -> refresh(client, spaces = true)
+            HelperEvent.Disconnected -> {
+                this.client = null
+                _focus.value = null
+                _status.value = HelperStatus.Failed("The helper disconnected.")
+            }
+            is HelperEvent.Other -> Unit
+        }
+    }
+
+    private suspend fun refresh(client: HelperClient, shortcuts: Boolean = false, displays: Boolean = false, spaces: Boolean = false) {
+        // Each answer is optional: a helper that cannot read one thing still helps with the rest.
+        if (shortcuts) runCatching { client.shortcuts() }.onSuccess { _shortcuts.value = it }
+        if (displays) runCatching { client.displays() }.onSuccess { _displays.value = it }
+        if (spaces) runCatching { client.spaces() }.onSuccess { _spaces.value = it }
+    }
+
+    /** Looks for the helper again, after it disconnected or could not be reached. */
+    fun retry() {
+        looking?.cancel()
+        looking = null
+        _status.value = HelperStatus.NotFound
+        start()
+    }
+
+    fun close() {
+        looking?.cancel()
+        client?.close()
+        client = null
+    }
+}
+
+/**
+ * The helper among [resolved] that runs on the session's Mac: by computer name first, then by
+ * address. Several users on one Mac each run a helper; [userName] picks the session's.
+ */
+internal fun matchHelper(resolved: List<ResolvedHelper>, macName: String, macAddresses: Set<String>, userName: String?): ResolvedHelper? {
+    fun choose(candidates: List<ResolvedHelper>) =
+        candidates.firstOrNull { userName != null && it.userName.equals(userName, ignoreCase = true) } ?: candidates.singleOrNull()
+    return choose(resolved.filter { it.computerName.equals(macName, ignoreCase = true) })
+        ?: choose(resolved.filter { it.host in macAddresses })
+}

@@ -134,6 +134,7 @@ private fun App() {
                     onSettings = { settingsOpen = true },
                 )
                 if (settingsOpen) {
+                    var pairedHelpers by remember { mutableStateOf(describeHelpers(graph)) }
                     val confirmPasswords by model.confirmPasswords.collectAsStateWithLifecycle()
                     SettingsSheet(
                         confirmPasswords = confirmPasswords,
@@ -141,6 +142,11 @@ private fun App() {
                         onConfirmPasswordsChange = model::setConfirmPasswords,
                         shareClipboard = graph.settings.shareClipboard.collectAsStateWithLifecycle().value,
                         onShareClipboardChange = graph.settings::setShareClipboard,
+                        pairedHelpers = pairedHelpers,
+                        onForgetHelper = { id ->
+                            graph.helperStore.remove(id)
+                            pairedHelpers = describeHelpers(graph)
+                        },
                         onDismiss = { settingsOpen = false },
                     )
                 }
@@ -199,6 +205,7 @@ private fun App() {
                     shortcuts = model.shortcuts.collectAsStateWithLifecycle().value,
                     shortcutEdits = remember(mac.id) { graph.shortcutEdits.edits(mac.id) }.collectAsStateWithLifecycle().value,
                     onShortcutEditsChange = { graph.shortcutEdits.save(mac.id, it) },
+                    helper = model.helper,
                     pointerMode = graph.settings.pointerMode.collectAsStateWithLifecycle().value,
                     onPointerMode = graph.settings::setPointerMode,
                     shareClipboard = graph.settings.shareClipboard.collectAsStateWithLifecycle().value,
@@ -245,3 +252,7 @@ private fun rememberDisplayRequest(): DisplayRequest {
         displayRequestFor(configuration.screenWidthDp, configuration.screenHeightDp, HevcRenderer::supportsSize)
     }
 }
+
+/** The helpers this phone is paired with, for the Settings sheet. */
+private fun describeHelpers(graph: AppGraph): List<Pair<String, String>> =
+    graph.helperStore.helpers().map { it.id to "${it.computerName} (${it.userName})" }

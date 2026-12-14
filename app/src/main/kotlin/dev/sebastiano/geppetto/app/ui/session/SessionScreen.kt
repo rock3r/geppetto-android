@@ -33,6 +33,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
 import dev.sebastiano.geppetto.app.shortcuts.MacAction
+import dev.sebastiano.geppetto.app.helper.HelperDisplay
+import dev.sebastiano.geppetto.app.helper.HelperLink
+import dev.sebastiano.geppetto.app.helper.HelperRect
+import dev.sebastiano.geppetto.app.helper.HelperStatus
 import dev.sebastiano.geppetto.app.shortcuts.ShortcutEdits
 import dev.sebastiano.geppetto.app.shortcuts.ShortcutSet
 import android.view.SurfaceHolder
@@ -99,6 +103,7 @@ fun SessionScreen(
     shortcuts: ShortcutSet?,
     shortcutEdits: ShortcutEdits,
     onShortcutEditsChange: (ShortcutEdits) -> Unit,
+    helper: HelperLink?,
     pointerMode: PointerMode,
     onPointerMode: (PointerMode) -> Unit,
     shareClipboard: Boolean,
@@ -146,6 +151,32 @@ fun SessionScreen(
     val keyboard = remember { KeyboardInput { currentSession } }
     val ime = rememberImeController()
     val imeOpen = WindowInsets.isImeVisible
+    val helperStatus = helper?.status?.collectAsStateWithLifecycle()?.value ?: HelperStatus.NotFound
+    val helperFocus = helper?.focus?.collectAsStateWithLifecycle()?.value
+    val helperDisplays = helper?.displays?.collectAsStateWithLifecycle()?.value.orEmpty()
+    val helperSpaces = helper?.spaces?.collectAsStateWithLifecycle()?.value.orEmpty()
+    // The helper says when a text field on the Mac has focus: open the phone's keyboard for it, and
+    // close it again afterwards only if Geppetto opened it.
+    var keyboardOpenedForField by remember { mutableStateOf(false) }
+    LaunchedEffect(streaming, helperFocus?.textInput) {
+        if (!streaming || helperFocus == null) return@LaunchedEffect
+        if (helperFocus.textInput) {
+            if (!imeOpen) {
+                ime.show()
+                keyboardOpenedForField = true
+            }
+        } else if (keyboardOpenedForField) {
+            ime.hide()
+            keyboardOpenedForField = false
+        }
+    }
+    LaunchedEffect(imeOpen) { if (!imeOpen) keyboardOpenedForField = false }
+    // Keep a focused field in sight when the picture is zoomed in.
+    LaunchedEffect(helperFocus, state) {
+        val streamingState = state as? SessionState.Streaming ?: return@LaunchedEffect
+        val frame = helperFocus?.takeIf { it.textInput }?.frame ?: return@LaunchedEffect
+        focusPointInStream(frame, helperDisplays, streamingState.width, streamingState.height)?.let { viewport.reveal(it, FIELD_MARGIN) }
+    }
     var controlsOpen by rememberSaveable { mutableStateOf(false) }
     var shortcutsOpen by rememberSaveable { mutableStateOf(false) }
     var filesOpen by rememberSaveable { mutableStateOf(false) }
@@ -304,7 +335,18 @@ fun SessionScreen(
             )
         }
         if (streaming && shortcutsOpen) {
-            ShortcutsSheet(shortcuts, shortcutEdits, onShortcutEditsChange, onPick = { it.send(currentSession) }, onDismiss = { shortcutsOpen = false })
+            ShortcutsSheet(
+                shortcuts,
+                shortcutEdits,
+                onShortcutEditsChange,
+                helper = HelperSheetState(
+                    status = helperStatus,
+                    displays = helperDisplays,
+                    spaces = helperSpaces,
+                    onPair = { code -> helper?.pair(code) ?: "The helper is not available." },
+                    onRetry = { helper?.retry() },
+                ),
+                onPick = { it.send(currentSession) }, onDismiss = { shortcutsOpen = false })
         }
     }
     // A key or button held when the app leaves the screen would never be let go: its release
@@ -450,3 +492,25 @@ private fun ImmersiveWhileStreaming(enabled: Boolean) {
         onDispose { controller?.show(WindowInsetsCompat.Type.systemBars()) }
     }
 }
+
+/**
+ * Where the centre of a field the helper reported is in the stream's pixels. The helper gives Mac
+ * points across all displays; the stream shows one display, which is the one whose pixel size
+ * matches the stream, or else the one that holds the field.
+ */
+internal fun focusPointInStream(frame: HelperRect, displays: List<HelperDisplay>, streamWidth: Int, streamHeight: Int): Offset? {
+    val centreX = frame.x + frame.width / 2
+    val centreY = frame.y + frame.height / 2
+    fun holds(display: HelperDisplay) = centreX >= display.frame.x && centreX < display.frame.x + display.frame.width &&
+        centreY >= display.frame.y && centreY < display.frame.y + display.frame.height
+    val display = displays.firstOrNull { it.pixelWidth == streamWidth && it.pixelHeight == streamHeight && holds(it) }
+        ?: displays.firstOrNull(::holds)
+        ?: return null
+    if (display.frame.width <= 0 || display.frame.height <= 0) return null
+    val x = (centreX - display.frame.x) / display.frame.width * streamWidth
+    val y = (centreY - display.frame.y) / display.frame.height * streamHeight
+    return Offset(x.toFloat(), y.toFloat())
+}
+
+/** How much room to keep around a focused field when the zoomed picture follows it, in pixels. */
+private const val FIELD_MARGIN = 160f

@@ -27,6 +27,10 @@ class AppGraph(context: Context) {
      */
     val sharedFiles = kotlinx.coroutines.flow.MutableStateFlow<List<android.net.Uri>>(emptyList())
 
+    /** Phones paired with Geppetto Helper on each Mac, and this phone's own key. */
+    val helperStore = dev.sebastiano.geppetto.app.helper.HelperPairingStore(java.io.File(context.noBackupFilesDir, "helper-pairing.json"))
+    val helperDiscovery = dev.sebastiano.geppetto.app.helper.HelperDiscovery(context)
+
     /** The user's own changes to each Mac's shortcuts. */
     val shortcutEdits = dev.sebastiano.geppetto.app.shortcuts.ShortcutEditsStore(context)
     val shortcutReader = ShortcutReader(java.io.File(context.noBackupFilesDir, "ssh_known_hosts"))

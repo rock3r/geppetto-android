@@ -208,8 +208,9 @@ These do not change the gestures above. Each gets its own spec section when it s
    - **Not built: two displays at once** (one on the phone, one on the external screen). The Mac
      supports it with a second video stream; Geppetto's session handles one stream today.
    - **Desktops (Spaces).** The Shortcuts sheet already has Mission Control, the desktop on the
-     left and right, and desktops 1 to 9 (where the Mac has those shortcuts turned on). Listing
-     desktops and adding or removing them needs the Mac helper.
+     left and right, and desktops 1 to 9 (where the Mac has those shortcuts turned on). With the Mac
+     helper paired, the sheet also lists the desktops and marks the current one; tapping one sends
+     its shortcut. Adding or removing desktops is not possible (see HELPER.md).
 4. **File transfer.** Built on 2026-12-14, with Screen Sharing's own file transfer (message `0x22`,
    ported from upstream `FileTransfer.swift` and `ARDFileTransfers.swift`). The strip's Files button
    opens a sheet with two parts:
@@ -229,4 +230,7 @@ These do not change the gestures above. Each gets its own spec section when it s
    One transfer runs at a time. It goes on with the sheet closed, and a small "Files" button at
    the top right shows how far it has got. Checked with unit tests against upstream's recorded
    messages from macOS 27; **not tried against a Mac yet**.
-5. **The Mac helper.** An optional companion app on the Mac. See [HELPER.md](HELPER.md).
+5. **The Mac helper.** An optional companion app on the Mac. See [HELPER.md](HELPER.md). Built
+   and wired on 2026-12-14: it pairs from the Shortcuts sheet, gives the Mac's shortcuts and
+   desktops, and opens the phone's keyboard when a text field on the Mac gets focus. **Not tried
+   on a phone yet.**

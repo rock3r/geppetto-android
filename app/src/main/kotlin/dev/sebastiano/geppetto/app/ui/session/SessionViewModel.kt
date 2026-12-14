@@ -24,6 +24,10 @@ import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.take
 import dev.sebastiano.geppetto.app.shortcuts.ShortcutSet
+import dev.sebastiano.geppetto.app.helper.HelperLink
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
 
 /**
  * Owns one session for one Mac. It lives as long as the session screen's back-stack entry, so a
@@ -45,8 +49,15 @@ class SessionViewModel(
 
     private val _shortcuts = MutableStateFlow<ShortcutSet?>(null)
 
-    /** The Mac shortcuts the sheet offers; `null` until they have been read. */
-    val shortcuts: StateFlow<ShortcutSet?> = _shortcuts.asStateFlow()
+    /** The link to Geppetto Helper on the Mac, started once the session streams. */
+    val helper = HelperLink(graph.helperStore, graph.helperDiscovery, viewModelScope, mac.name, mac.host, mac.username.ifBlank { null })
+
+    /**
+     * The Mac shortcuts the sheet offers; `null` until they have been read. The helper's reading
+     * wins over SSH's, and arrives again when the Mac's settings change.
+     */
+    val shortcuts: StateFlow<ShortcutSet?> = combine(_shortcuts, helper.shortcuts) { ssh, fromHelper -> fromHelper ?: ssh }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     init {
         viewModelScope.launch {
@@ -77,6 +88,7 @@ class SessionViewModel(
         @OptIn(ExperimentalCoroutinesApi::class)
         _session.flatMapLatest { session -> session.state.filter { it is SessionState.Streaming }.take(1) }
             .onEach {
+                helper.start()
                 val password = password ?: return@onEach
                 _shortcuts.value = graph.shortcutReader.read(mac.host, mac.username, password)
             }
@@ -126,6 +138,7 @@ class SessionViewModel(
     }
 
     override fun onCleared() {
+        helper.close()
         _session.value.close()
         graph.sessionKeepAlive.stop()
     }

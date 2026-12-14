@@ -1,0 +1,164 @@
+// SPDX-License-Identifier: Apache-2.0
+package dev.sebastiano.geppetto.app.ui.session
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import dev.sebastiano.geppetto.app.helper.HelperDisplay
+import dev.sebastiano.geppetto.app.helper.HelperDisplaySpaces
+import dev.sebastiano.geppetto.app.helper.HelperSpace
+import dev.sebastiano.geppetto.app.helper.HelperStatus
+import dev.sebastiano.geppetto.app.shortcuts.KeyCombo
+import dev.sebastiano.geppetto.app.shortcuts.MacAction
+import kotlinx.coroutines.launch
+
+/** What the Shortcuts sheet shows about Geppetto Helper. */
+class HelperSheetState(
+    val status: HelperStatus,
+    val displays: List<HelperDisplay>,
+    val spaces: List<HelperDisplaySpaces>,
+    /** Pairs with the code from the helper's menu; returns a message for the user on failure. */
+    val onPair: suspend (String) -> String?,
+    val onRetry: () -> Unit,
+)
+
+/** The desktop actions, in order: "Switch to Desktop 1" to 9. */
+private val desktopActions = listOf(
+    MacAction.Desktop1, MacAction.Desktop2, MacAction.Desktop3, MacAction.Desktop4, MacAction.Desktop5,
+    MacAction.Desktop6, MacAction.Desktop7, MacAction.Desktop8, MacAction.Desktop9,
+)
+
+/**
+ * The Mac's desktops, from the helper. Tapping one sends its "Switch to Desktop N" shortcut: the
+ * helper cannot switch desktops itself without breaking the Dock (docs/HELPER.md).
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun DesktopsSection(state: HelperSheetState, comboFor: (MacAction) -> KeyCombo?, onPick: (KeyCombo) -> Unit) {
+    val withDesktops = state.spaces.filter { display -> display.spaces.any { it.type == HelperSpace.Type.Desktop } }
+    if (withDesktops.isEmpty()) return
+    var anyMissing = false
+    Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        for (display in withDesktops) {
+            val name = state.displays.firstOrNull { it.uuid.equals(display.display, ignoreCase = true) }?.name
+            Text(
+                if (withDesktops.size > 1 && name != null) "Desktops on $name" else "Desktops",
+                style = MaterialTheme.typography.titleSmall,
+            )
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                // macOS numbers desktops across all displays for its "Switch to Desktop N" shortcuts
+                // only when displays share Spaces; with separate Spaces the numbers count on the
+                // display that has the pointer. Numbering per display matches the common case.
+                var number = 0
+                for (space in display.spaces) {
+                    val label = if (space.type == HelperSpace.Type.Desktop) "${++number}" else "Full screen"
+                    val combo = if (space.type == HelperSpace.Type.Desktop) desktopActions.getOrNull(number - 1)?.let(comboFor) else null
+                    if (space.type == HelperSpace.Type.Desktop && combo == null) anyMissing = true
+                    FilterChip(
+                        selected = space.id == display.current,
+                        onClick = { combo?.let(onPick) },
+                        enabled = combo != null,
+                        label = { Text(label) },
+                        modifier = Modifier.semantics {
+                            contentDescription = if (space.type == HelperSpace.Type.Desktop) "Desktop $number" else "Full-screen app"
+                        },
+                    )
+                }
+            }
+        }
+        if (anyMissing) {
+            Text(
+                "To switch by tapping, turn on \"Switch to Desktop\" shortcuts in the Mac's Keyboard settings, or give them keys with Edit.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+/** Geppetto Helper's state, and pairing when the Mac offers it. */
+@Composable
+fun HelperPanel(state: HelperSheetState) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Geppetto Helper", style = MaterialTheme.typography.titleSmall)
+        when (val status = state.status) {
+            HelperStatus.NotFound -> Note(
+                "Geppetto Helper on the Mac reads its shortcuts and desktops, and opens this keyboard when you click a text field. " +
+                    "To pair it, choose Pair a Phone in its menu on the Mac. It shows up here then.",
+            )
+            is HelperStatus.CanPair -> PairForm(status, state.onPair)
+            is HelperStatus.Connected -> Note(
+                if (status.focusWatched) {
+                    "Connected on ${status.computerName}. The keyboard opens when you click a text field."
+                } else {
+                    "Connected on ${status.computerName}. To open the keyboard by itself, allow Geppetto Helper in the Mac's Privacy & Security settings, under Accessibility."
+                },
+            )
+            is HelperStatus.Failed -> Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(status.message, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                TextButton(onClick = state.onRetry) { Text("Try again") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PairForm(status: HelperStatus.CanPair, onPair: suspend (String) -> String?) {
+    var code by remember { mutableStateOf("") }
+    var problem by remember { mutableStateOf<String?>(null) }
+    var pairing by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val user = status.helper.userName.takeIf { it.isNotBlank() }?.let { " for $it" }.orEmpty()
+    Note("The helper on ${status.helper.computerName}$user is ready to pair. Type the six-digit code its menu shows.")
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        OutlinedTextField(
+            value = code,
+            onValueChange = { text -> code = text.filter(Char::isDigit).take(6) },
+            label = { Text("Code") },
+            singleLine = true,
+            isError = problem != null,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+            modifier = Modifier.weight(1f),
+        )
+        Button(
+            onClick = {
+                pairing = true
+                scope.launch {
+                    problem = onPair(code)
+                    pairing = false
+                    if (problem != null) code = ""
+                }
+            },
+            enabled = code.length == 6 && !pairing,
+        ) { Text(if (pairing) "Pairing…" else "Pair") }
+    }
+    problem?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
+}
+
+@Composable
+private fun Note(text: String) {
+    Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}

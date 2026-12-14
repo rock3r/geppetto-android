@@ -292,8 +292,23 @@ which `shortcuts.get` now tells it.
 
 ## Wiring
 
-The UI does not use the helper yet. These are the calls it needs. All are in
-`dev.sebastiano.geppetto.app.helper`.
+Wired on 2026-12-14, through `HelperLink` (one per session, owned by `SessionViewModel`). What the
+app does with each call:
+
+- `HelperLink` looks for the helper for the whole session. It matches by computer name, then by
+  the Mac's address, and uses the user name when several users run a helper on one Mac.
+- An unpaired helper with its pairing window open shows a code field in the Shortcuts sheet.
+- Shortcuts from the helper win over SSH and the macOS defaults, and are read again when the Mac
+  says they changed.
+- A focused text field opens the phone's keyboard. Geppetto closes it again only if Geppetto
+  opened it. A zoomed-in picture follows the field. Suggestions are always off already, so
+  `secure` changes nothing.
+- The Shortcuts sheet lists the desktops. Tapping one sends its "Switch to Desktop N" shortcut.
+- Settings lists paired Macs, with Forget.
+- **Not tried on a phone or with the menu bar app yet.** Only the unit tests and the headless
+  live test have run.
+
+The calls, for reference. All are in `dev.sebastiano.geppetto.app.helper`.
 
 1. One store for the app, for example in `AppGraph`:
    `HelperPairingStore(File(context.noBackupFilesDir, "helper-pairing.json"))`, and one
