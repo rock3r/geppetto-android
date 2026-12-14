@@ -18,6 +18,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -29,6 +30,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -64,6 +66,8 @@ fun MacListScreen(
     onRemove: (SavedMac) -> Unit,
     onPickFound: (FoundMac) -> Unit,
     onSettings: () -> Unit,
+    shared: SharedFilesHint? = null,
+    onDiscardShared: () -> Unit = {},
 ) {
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
@@ -84,7 +88,10 @@ fun MacListScreen(
         },
     ) { padding ->
         if (state.saved.isEmpty() && state.found.isEmpty()) {
-            EmptyMacList(Modifier.padding(padding))
+            Column(Modifier.padding(padding)) {
+                if (shared != null) SharedFilesCard(shared, onDiscardShared, Modifier.padding(horizontal = 16.dp))
+                EmptyMacList()
+            }
             return@Scaffold
         }
         LazyVerticalGrid(
@@ -93,6 +100,9 @@ fun MacListScreen(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            if (shared != null) {
+                item(span = { GridItemSpan(maxLineSpan) }, key = "shared-files") { SharedFilesCard(shared, onDiscardShared) }
+            }
             if (state.saved.isNotEmpty()) {
                 item(span = { GridItemSpan(maxLineSpan) }, key = "saved-header") { SectionHeader("Saved") }
                 items(state.saved, key = { "saved-" + it.id }) { mac ->
@@ -152,6 +162,34 @@ private fun FoundMacCard(mac: FoundMac, resolving: Boolean, onClick: () -> Unit)
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+        }
+    }
+}
+
+/** Files another app shared with Geppetto, waiting for the user to pick a Mac. */
+data class SharedFilesHint(val count: Int, val name: String?)
+
+/** Says that shared files are waiting, so the list is not mistaken for a plain start. */
+@Composable
+private fun SharedFilesCard(shared: SharedFilesHint, onDiscard: () -> Unit, modifier: Modifier = Modifier) {
+    val what = when {
+        shared.count > 1 -> "${shared.count} files"
+        shared.name != null -> "\u201C${shared.name}\u201D"
+        else -> "1 file"
+    }
+    Card(
+        modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+    ) {
+        Row(Modifier.padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("Send $what to a Mac", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    "Choose a Mac below. Once it is on screen, Geppetto offers to send ${if (shared.count > 1) "them" else "it"}.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+            TextButton(onClick = onDiscard) { Text("Don't send") }
         }
     }
 }

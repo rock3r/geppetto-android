@@ -7,7 +7,7 @@ import android.os.Build
 import android.os.Bundle
 import android.content.Intent
 import android.net.Uri
-import android.widget.Toast
+import android.provider.OpenableColumns
 import androidx.core.content.IntentCompat
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivity
@@ -36,6 +36,7 @@ import dev.sebastiano.geppetto.app.data.SavedMac
 import dev.sebastiano.geppetto.app.ui.maclist.MacDraft
 import dev.sebastiano.geppetto.app.ui.maclist.MacEditorSheet
 import dev.sebastiano.geppetto.app.ui.maclist.MacListScreen
+import dev.sebastiano.geppetto.app.ui.maclist.SharedFilesHint
 import dev.sebastiano.geppetto.app.ui.maclist.MacListViewModel
 import dev.sebastiano.geppetto.app.ui.maclist.SettingsSheet
 import dev.sebastiano.geppetto.app.ui.maclist.SignInSheet
@@ -77,10 +78,18 @@ class MainActivity : ComponentActivity() {
             else -> return
         }
         if (uris.isEmpty()) return
+        // The Mac list shows a card for them until they are sent or dropped.
         graph.sharedFiles.value = uris
-        val count = if (uris.size == 1) "the file" else "the ${uris.size} files"
-        Toast.makeText(this, "Open a session and choose Files to send $count to the Mac.", Toast.LENGTH_LONG).show()
     }
+}
+
+/** The name another app gave a shared file, if it says. */
+private fun displayName(context: android.content.Context, uri: Uri): String? = try {
+    context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+        if (cursor.moveToFirst()) cursor.getString(0) else null
+    }
+} catch (_: Exception) {
+    null
 }
 
 @Composable
@@ -132,6 +141,10 @@ private fun App() {
                     onRemove = model::remove,
                     onPickFound = { found -> model.pick(found) { editing.value = it } },
                     onSettings = { settingsOpen = true },
+                    shared = graph.sharedFiles.collectAsStateWithLifecycle().value.takeIf { it.isNotEmpty() }?.let { uris ->
+                        remember(uris) { SharedFilesHint(uris.size, if (uris.size == 1) displayName(activity, uris.single()) else null) }
+                    },
+                    onDiscardShared = { graph.sharedFiles.value = emptyList() },
                 )
                 if (settingsOpen) {
                     var pairedHelpers by remember { mutableStateOf(describeHelpers(graph)) }

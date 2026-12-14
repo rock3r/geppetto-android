@@ -224,12 +224,14 @@ These do not change the gestures above. Each gets its own spec section when it s
      does not find it, Geppetto tries it inside `/Users/<user name>`.
 
    - **Share to Geppetto.** Another app can share files with Geppetto ("Send to Mac" in Android's
-     share sheet). They wait until a session shows the Mac; the Files sheet then opens and offers
-     to send them, or not.
+     share sheet). Until the user picks a Mac, a card at the top of the Mac list names what is
+     waiting and offers "Don't send". They wait until a session shows the Mac; the Files sheet then
+     opens and offers to send them, or not.
 
    One transfer runs at a time. It goes on with the sheet closed, and a small "Files" button at
    the top right shows how far it has got. Checked with unit tests against upstream's recorded
-   messages from macOS 27; **not tried against a Mac yet**.
+   messages from macOS 27, and tried against a Mac on macOS 27: sending, getting by path, and
+   sharing from Android's Files app all worked.
 5. **The Mac helper.** An optional companion app on the Mac. See [HELPER.md](HELPER.md). Built
    and wired on 2026-12-14: it pairs from the Shortcuts sheet, gives the Mac's shortcuts and
    desktops, and opens the phone's keyboard when a text field on the Mac gets focus. **Not tried
