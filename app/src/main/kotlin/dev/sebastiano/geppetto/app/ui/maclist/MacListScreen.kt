@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package dev.sebastiano.geppetto.app.ui.maclist
 
+import androidx.compose.material3.AlertDialog
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -134,6 +135,17 @@ private fun SectionHeader(text: String) {
 @Composable
 private fun SavedMacCard(mac: SavedMac, onConnect: () -> Unit, onEdit: () -> Unit, onRemove: () -> Unit) {
     var menuOpen by remember { mutableStateOf(false) }
+    var confirmRemove by rememberSaveable { mutableStateOf(false) }
+    if (confirmRemove) {
+        // A saved password can't be brought back, so ask first.
+        AlertDialog(
+            onDismissRequest = { confirmRemove = false },
+            title = { Text("Remove ${mac.name}?") },
+            text = { Text("Geppetto forgets this Mac's address and user name, and its saved password if there is one.") },
+            confirmButton = { TextButton(onClick = { confirmRemove = false; onRemove() }) { Text("Remove") } },
+            dismissButton = { TextButton(onClick = { confirmRemove = false }) { Text("Cancel") } },
+        )
+    }
     Card(onClick = onConnect, modifier = Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 4.dp)) {
             Column(Modifier.weight(1f)) {
@@ -149,7 +161,7 @@ private fun SavedMacCard(mac: SavedMac, onConnect: () -> Unit, onEdit: () -> Uni
                 }
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                     DropdownMenuItem(text = { Text("Edit") }, onClick = { menuOpen = false; onEdit() })
-                    DropdownMenuItem(text = { Text("Remove") }, onClick = { menuOpen = false; onRemove() })
+                    DropdownMenuItem(text = { Text("Remove") }, onClick = { menuOpen = false; confirmRemove = true })
                 }
             }
         }
