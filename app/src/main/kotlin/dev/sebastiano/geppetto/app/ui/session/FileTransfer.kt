@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package dev.sebastiano.geppetto.app.ui.session
 
+import dev.sebastiano.geppetto.app.ui.closeOnEscape
 import dev.sebastiano.geppetto.app.data.openUnstableInputStream
 import dev.sebastiano.geppetto.app.data.unstableQuery
 import android.content.ContentValues
@@ -277,7 +278,7 @@ fun FilesSheet(
             emptyList()
         }
     }
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    ModalBottomSheet(onDismissRequest = onDismiss, modifier = Modifier.closeOnEscape(onDismiss)) {
         Column(
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(12.dp),

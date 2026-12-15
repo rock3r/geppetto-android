@@ -1,0 +1,252 @@
+{
+  "label": "baseline",
+  "at": "2026-12-15T07:17:32.124Z",
+  "commit": "8a30a7d",
+  "dirty": true,
+  "serial": "emulator-5554",
+  "package": "dev.sebastiano.geppetto.debug",
+  "component": "dev.sebastiano.geppetto.debug/dev.sebastiano.geppetto.app.MainActivity",
+  "probes": [
+    "orientation",
+    "touch-targets",
+    "keyboard-nav",
+    "keyboard-exit",
+    "config-state"
+  ],
+  "devices": [
+    "phone",
+    "phone-landscape",
+    "foldable",
+    "tablet-8",
+    "tablet-10",
+    "chromebook-13"
+  ],
+  "screens": [
+    "launch"
+  ],
+  "captures": [
+    {
+      "id": "phone",
+      "screen": "launch",
+      "label": "Phone",
+      "widthDp": 412,
+      "heightDp": 915,
+      "file": "adaptive-runs/baseline/phone.png",
+      "xmlFile": "adaptive-runs/baseline/phone.xml",
+      "letterboxed": false,
+      "letterboxReason": null,
+      "sizeCompat": null,
+      "appBounds": {
+        "width": 412,
+        "height": 915
+      },
+      "processSurvived": true,
+      "at": "2026-12-15T07:16:32.356Z",
+      "commit": "8a30a7d",
+      "serial": "emulator-5554",
+      "package": "dev.sebastiano.geppetto.debug",
+      "run": "baseline",
+      "rotation": 0,
+      "clippedCount": 0,
+      "clipped": [],
+      "touchChecked": 6,
+      "touchTargetViolations": 0,
+      "touchViolations": []
+    },
+    {
+      "id": "phone-landscape",
+      "screen": "launch",
+      "label": "Phone, landscape",
+      "widthDp": 915,
+      "heightDp": 412,
+      "file": "adaptive-runs/baseline/phone-landscape.png",
+      "xmlFile": "adaptive-runs/baseline/phone-landscape.xml",
+      "letterboxed": false,
+      "letterboxReason": null,
+      "sizeCompat": null,
+      "appBounds": {
+        "width": 915,
+        "height": 412
+      },
+      "processSurvived": true,
+      "at": "2026-12-15T07:16:38.499Z",
+      "commit": "8a30a7d",
+      "serial": "emulator-5554",
+      "package": "dev.sebastiano.geppetto.debug",
+      "run": "baseline",
+      "rotation": 0,
+      "clippedCount": 0,
+      "clipped": [],
+      "touchChecked": 6,
+      "touchTargetViolations": 0,
+      "touchViolations": []
+    },
+    {
+      "id": "foldable",
+      "screen": "launch",
+      "label": "Foldable, unfolded",
+      "widthDp": 841,
+      "heightDp": 701,
+      "file": "adaptive-runs/baseline/foldable.png",
+      "xmlFile": "adaptive-runs/baseline/foldable.xml",
+      "letterboxed": false,
+      "letterboxReason": null,
+      "sizeCompat": null,
+      "appBounds": {
+        "width": 841,
+        "height": 701
+      },
+      "processSurvived": true,
+      "at": "2026-12-15T07:16:44.477Z",
+      "commit": "8a30a7d",
+      "serial": "emulator-5554",
+      "package": "dev.sebastiano.geppetto.debug",
+      "run": "baseline",
+      "rotation": 0,
+      "clippedCount": 0,
+      "clipped": [],
+      "touchChecked": 6,
+      "touchTargetViolations": 0,
+      "touchViolations": []
+    },
+    {
+      "id": "tablet-8",
+      "screen": "launch",
+      "label": "8-inch tablet",
+      "widthDp": 1024,
+      "heightDp": 640,
+      "file": "adaptive-runs/baseline/tablet-8.png",
+      "xmlFile": "adaptive-runs/baseline/tablet-8.xml",
+      "letterboxed": false,
+      "letterboxReason": null,
+      "sizeCompat": null,
+      "appBounds": {
+        "width": 1024,
+        "height": 640
+      },
+      "processSurvived": true,
+      "at": "2026-12-15T07:16:50.468Z",
+      "commit": "8a30a7d",
+      "serial": "emulator-5554",
+      "package": "dev.sebastiano.geppetto.debug",
+      "run": "baseline",
+      "rotation": 0,
+      "clippedCount": 0,
+      "clipped": [],
+      "touchChecked": 6,
+      "touchTargetViolations": 0,
+      "touchViolations": []
+    },
+    {
+      "id": "tablet-10",
+      "screen": "launch",
+      "label": "10.5-inch tablet",
+      "widthDp": 1280,
+      "heightDp": 800,
+      "file": "adaptive-runs/baseline/tablet-10.png",
+      "xmlFile": "adaptive-runs/baseline/tablet-10.xml",
+      "letterboxed": false,
+      "letterboxReason": null,
+      "sizeCompat": null,
+      "appBounds": {
+        "width": 1280,
+        "height": 800
+      },
+      "processSurvived": true,
+      "at": "2026-12-15T07:16:56.523Z",
+      "commit": "8a30a7d",
+      "serial": "emulator-5554",
+      "package": "dev.sebastiano.geppetto.debug",
+      "run": "baseline",
+      "rotation": 0,
+      "clippedCount": 0,
+      "clipped": [],
+      "touchChecked": 6,
+      "touchTargetViolations": 0,
+      "touchViolations": []
+    },
+    {
+      "id": "chromebook-13",
+      "screen": "launch",
+      "label": "13-inch Chromebook",
+      "widthDp": 1600,
+      "heightDp": 900,
+      "file": "adaptive-runs/baseline/chromebook-13.png",
+      "xmlFile": "adaptive-runs/baseline/chromebook-13.xml",
+      "letterboxed": false,
+      "letterboxReason": null,
+      "sizeCompat": null,
+      "appBounds": {
+        "width": 1600,
+        "height": 900
+      },
+      "processSurvived": true,
+      "at": "2026-12-15T07:17:02.562Z",
+      "commit": "8a30a7d",
+      "serial": "emulator-5554",
+      "package": "dev.sebastiano.geppetto.debug",
+      "run": "baseline",
+      "rotation": 0,
+      "clippedCount": 0,
+      "clipped": [],
+      "touchChecked": 6,
+      "touchTargetViolations": 0,
+      "touchViolations": []
+    }
+  ],
+  "probeVerdicts": {
+    "Config_Changes": {
+      "probe": "orientation",
+      "status": "pass",
+      "summary": "Filled display with 0 clipped nodes across 6 capture(s).",
+      "captures": 6,
+      "clippedCount": 0,
+      "letterboxedCount": 0,
+      "diedCount": 0,
+      "issueCount": 0,
+      "clipped": []
+    },
+    "Touch_Targets": {
+      "probe": "touch-targets",
+      "status": "pass",
+      "summary": "All 36 rendered touch target(s) met the 48dp floor.",
+      "checked": 36,
+      "issueCount": 0,
+      "violations": []
+    },
+    "Keyboard_Navigation": {
+      "probe": "keyboard-nav",
+      "status": "pass",
+      "summary": "Tab moved focus across 5 distinct node(s) out of 6 interactive nodes.",
+      "issueCount": 0,
+      "passed": true,
+      "interactiveCount": 6,
+      "distinctFocused": 5,
+      "focusedLabels": [
+        "View",
+        "desc=\"More options for 10.255.255.1\"",
+        "View",
+        "View",
+        "View"
+      ],
+      "reason": "Tab moved focus across 5 distinct node(s) out of 6 interactive nodes."
+    },
+    "Keyboard_Exit": {
+      "probe": "keyboard-exit",
+      "status": "skip",
+      "summary": "No flow with expectEscapeDismiss: true configured in .android-ux/adaptive-flows.json; skipped T-Keyboard_Exit probe.",
+      "issueCount": 0,
+      "screen": null,
+      "dismissed": null,
+      "reason": "No flow with expectEscapeDismiss: true configured in .android-ux/adaptive-flows.json; skipped T-Keyboard_Exit probe."
+    },
+    "Config_State_Probe": {
+      "probe": "config-state",
+      "guideline": "Config_Changes",
+      "status": "skip",
+      "summary": "No editable text field visible on the launch screen.",
+      "issueCount": 0
+    }
+  },
+  "errors": []
+}
