@@ -25,7 +25,7 @@ object HardwareKeys {
         }
         // Repeats come from the viewer, as the Mac expects (upstream: 225 ms, then every 30 ms). The
         // session ignores a press of a key already down, so Android's own repeats change nothing.
-        val keysym = pressed.keysym(native.keyCode, down) { keysym(native) } ?: return false
+        val keysym = pressed.keysym(native.keyCode, down, repeat = native.repeatCount > 0) { keysym(native) } ?: return false
         session.key(keysym, down)
         return true
     }
@@ -80,15 +80,20 @@ object HardwareKeys {
 
 /**
  * The keysym each held key was pressed with. A key is let go with the keysym it was pressed with,
- * even if Shift was let go in between: otherwise the Mac would keep the first one held.
+ * even if Shift was let go in between: otherwise the Mac would keep the first one held. Android's
+ * repeats of a held key keep that keysym too. A new press works it out again, so a key whose
+ * release never came (the session ended first) can't send a stale one.
  */
 internal class PressedKeys {
     private val keysyms = mutableMapOf<Int, Int>()
 
-    fun keysym(keyCode: Int, down: Boolean, compute: () -> Int?): Int? =
-        if (down) {
-            keysyms[keyCode] ?: compute()?.also { keysyms[keyCode] = it }
-        } else {
-            keysyms.remove(keyCode) ?: compute()
+    fun keysym(keyCode: Int, down: Boolean, repeat: Boolean = false, compute: () -> Int?): Int? =
+        when {
+            !down -> keysyms.remove(keyCode) ?: compute()
+            repeat -> keysyms[keyCode] ?: compute()?.also { keysyms[keyCode] = it }
+            else -> compute()?.also { keysyms[keyCode] = it } ?: run {
+                keysyms.remove(keyCode)
+                null
+            }
         }
 }

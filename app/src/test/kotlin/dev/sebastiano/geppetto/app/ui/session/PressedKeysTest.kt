@@ -14,10 +14,18 @@ class PressedKeysTest {
     }
 
     @Test
-    fun `a repeated press keeps the first keysym`() {
+    fun `a repeat keeps the first keysym`() {
         val keys = PressedKeys()
         keys.keysym(KEY_2, down = true) { '@'.code }
-        assertEquals('@'.code as Int?, keys.keysym(KEY_2, down = true) { '2'.code })
+        assertEquals('@'.code as Int?, keys.keysym(KEY_2, down = true, repeat = true) { '2'.code })
+    }
+
+    @Test
+    fun `a new press after a lost release works out its keysym again`() {
+        val keys = PressedKeys()
+        keys.keysym(KEY_2, down = true) { '@'.code }
+        // The release never came: the session ended with the key down.
+        assertEquals('2'.code as Int?, keys.keysym(KEY_2, down = true) { '2'.code })
     }
 
     @Test
