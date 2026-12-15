@@ -5,6 +5,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ViewportTest {
@@ -67,5 +68,16 @@ class ViewportTest {
         viewport.obscuredBottom = 800f
         viewport.reveal(Rect(0f, 800f, 1000f, 1900f), margin = 50f)
         assertEquals(50f, viewport.fromContent(Offset(0f, 800f)).y, 0.5f)
+    }
+
+    @Test
+    fun `a field stays in sight above a keyboard that leaves little room`() {
+        val viewport = phone()
+        viewport.obscuredBottom = 1800f
+        val field = Rect(100f, 1000f, 900f, 1040f)
+        viewport.reveal(field, margin = 160f)
+        val top = viewport.fromContent(field.topLeft).y
+        val bottom = viewport.fromContent(field.bottomRight).y
+        assertTrue("field at $top..$bottom", top >= 0f && bottom <= 200f)
     }
 }

@@ -110,7 +110,9 @@ class Viewport(private val maxZoom: Float = 4f) {
     }
 
     /** How far to move [start]..[end] so it sits inside 0..[available], [margin] in from each end. */
-    private fun shift(start: Float, end: Float, available: Float, margin: Float): Float {
+    private fun shift(start: Float, end: Float, available: Float, wanted: Float): Float {
+        // Above a landscape keyboard little is left: the margin takes at most a quarter of it.
+        val margin = minOf(wanted, available / 4f)
         val room = (available - 2 * margin).coerceAtLeast(0f)
         return when {
             end - start > room -> margin - start

@@ -189,12 +189,14 @@ fun SessionScreen(
     LaunchedEffect(imeOpen) { if (!imeOpen) keyboardOpenedForField = false }
     // Keep the field being typed into in sight: the one the helper reports, or else the place the
     // pointer was put last. The keyboard slides in over the picture, so follow it while it moves.
-    LaunchedEffect(helperFocus, state, imeOpen) {
+    // After a resize the helper reports the new displays a little later, so wait for those too.
+    LaunchedEffect(helperFocus, helperDisplays, state, imeOpen) {
         val streamingState = state as? SessionState.Streaming ?: return@LaunchedEffect
         val field = helperFocus?.takeIf { it.textInput }?.frame
             ?.let { focusRectInStream(it, helperDisplays, streamingState.width, streamingState.height) }
         val target = field ?: pointer.position?.takeIf { imeOpen }?.let { Rect(it, Size.Zero) } ?: return@LaunchedEffect
-        snapshotFlow { viewport.obscuredBottom }.collect { viewport.reveal(target, FIELD_MARGIN) }
+        // A new picture size resets the pan (and comes after this starts), so follow that too.
+        snapshotFlow { viewport.obscuredBottom to viewport.content }.collect { viewport.reveal(target, FIELD_MARGIN) }
     }
     var controlsOpen by rememberSaveable { mutableStateOf(false) }
     var shortcutsOpen by rememberSaveable { mutableStateOf(false) }
