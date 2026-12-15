@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Geppetto's icon: a Mac screen and its pointer, held on strings from a marionette's control bar. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group android:pivotX="54" android:pivotY="54" android:scaleX="0.9" android:scaleY="0.9">
+        <!-- The control bar. -->
+        <path android:fillColor="#FFF4E4" android:pathData="M36,27h36a2.5,2.5 0,0 1,0 5h-36a2.5,2.5 0,0 1,0 -5z" />
+        <!-- The strings. -->
+        <path android:strokeColor="#FFF4E4" android:strokeWidth="1.6" android:strokeLineCap="round"
+            android:pathData="M40,31.5V46M68,31.5V46M54,31.5V54" />
+        <!-- The screen. -->
+        <path android:strokeColor="#FFF4E4" android:strokeWidth="3.5" android:strokeLineJoin="round"
+            android:pathData="M34,46h40a4,4 0,0 1,4 4v20a4,4 0,0 1,-4 4h-40a4,4 0,0 1,-4 -4v-20a4,4 0,0 1,4 -4z" />
+        <!-- Its stand. -->
+        <path android:fillColor="#FFF4E4" android:pathData="M51,75.5h6v3.5h-6zM45.5,79h17a1.5,1.5 0,0 1,0 3h-17a1.5,1.5 0,0 1,0 -3z" />
+        <!-- The pointer, hanging from the middle string. -->
+        <path android:fillColor="#FFF4E4" android:pathData="M54,54L54,68.5L57.4,65.4L59.8,70.6L62.2,69.5L59.8,64.4L64.4,64.1Z" />
+    </group>
+</vector>
