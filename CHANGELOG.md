@@ -1,0 +1,52 @@
+# Changelog
+
+This file lists the changes in each release of Geppetto. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version numbers follow
+[Semantic Versioning](https://semver.org/).
+
+How releases work: new changes go under "Unreleased". To make a release, rename "Unreleased" to
+the new version and date, then push a tag such as `v1.2.3`. A GitHub Actions workflow builds the
+Android app and Geppetto Helper for Mac, and publishes them on the releases page. The release
+notes are the section for that version, followed by the list of commits since the last release.
+[docs/RELEASING.md](docs/RELEASING.md) has the full steps.
+
+## [Unreleased]
+
+### Added
+
+- Geppetto shows and controls a Mac from an Android phone or tablet. It uses the Screen Sharing
+  server that every Mac already has, in High Performance mode. The Mac sends its screen as an
+  HEVC video stream. The Mac needs no extra software.
+- Macs on the same network appear in the list by themselves (Bonjour). You can also add a Mac by
+  host name or IP address, for example over a VPN.
+- You sign in with the user name and password of an account on the Mac. Geppetto can remember
+  the password. The password stays on the phone, encrypted with a key from the Android Keystore.
+  Geppetto can ask for a fingerprint, face or screen lock before it uses the password.
+- Touch input has two modes. In direct mode, a tap clicks where the finger is. In trackpad mode,
+  the phone works like a Mac trackpad, with three-finger swipes. A precise mode with a magnifier
+  helps with small targets.
+- A row above the on-screen keyboard adds the keys that a phone keyboard does not have: Esc, Tab,
+  Command, Option, Control, Shift, the arrow keys and the F-keys.
+- A hardware keyboard and mouse work. On Android 17, Command shortcuts such as Command-S go to the
+  Mac and not to Android.
+- A sheet lists the Mac's own keyboard shortcuts, for example for Mission Control, so you can use
+  them from a touch screen.
+- The clipboard works in both directions for text, rich text and pictures. Geppetto never sends
+  passwords that you copy on the phone. A switch in Settings turns clipboard sharing off.
+- You can send files to the Mac, get files from the Mac, and share files to Geppetto from other
+  apps.
+- You can save screenshots and screen recordings of the Mac's screen on the phone.
+- The Mac's display follows the shape of the phone. Rotating the phone does not end the session.
+- When Geppetto goes to the background, the session stays open for 3 minutes. The stream pauses
+  until Geppetto comes back.
+- Geppetto Helper for Mac is a new, optional menu bar app. It gives Geppetto the Mac's current
+  keyboard shortcuts, tells Geppetto when a text field gets focus so that the phone's keyboard
+  opens, and lists the Mac's desktops and displays. The phone and the Mac pair with a code.
+  Geppetto works without the helper.
+
+### Known limits
+
+- There is no sound yet.
+- Showing the Mac on an external screen is built, but nobody has tested it yet.
+- Geppetto was tested only on a Pixel 7 Pro with Android 17 and a MacBook Pro (M1 Max) with
+  macOS 27. High Performance mode needs a Mac with Apple silicon.
