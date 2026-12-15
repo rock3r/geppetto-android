@@ -1,0 +1,14 @@
+{
+  "uniqueId": "github:TuringSoftware/Marionette",
+  "name": "Marionette",
+  "description": "Geppetto's protocol and session code is a Kotlin port of the parts of Marionette that are licensed under the Apache License 2.0. Ported from commit 854290c3.",
+  "website": "https://github.com/TuringSoftware/Marionette",
+  "developers": [
+    {
+      "name": "Turing Software, LLC"
+    }
+  ],
+  "licenses": [
+    "Apache-2.0"
+  ]
+}

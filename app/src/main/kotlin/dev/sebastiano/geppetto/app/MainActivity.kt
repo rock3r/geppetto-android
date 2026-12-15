@@ -62,9 +62,13 @@ import dev.sebastiano.geppetto.app.ui.session.rememberExternalScreen
 import dev.sebastiano.geppetto.app.ui.session.SessionScreen
 import dev.sebastiano.geppetto.app.ui.session.SessionViewModel
 import dev.sebastiano.geppetto.app.ui.theme.GeppettoTheme
+import dev.sebastiano.geppetto.app.ui.about.LicencesScreen
 
 /** The Mac list. */
 data object MacListKey
+
+/** The open-source licences. */
+data object LicencesKey
 
 /** One session. [attempt] makes a fresh back-stack entry, and so a fresh session, per connection. */
 data class SessionKey(val macId: String, val attempt: Long)
@@ -175,6 +179,10 @@ private fun App() {
                             graph.helperStore.remove(id)
                             pairedHelpers = describeHelpers(graph)
                         },
+                        onOpenLicences = {
+                            settingsOpen = false
+                            backStack.add(LicencesKey)
+                        },
                         onDismiss = { settingsOpen = false },
                     )
                 }
@@ -208,6 +216,7 @@ private fun App() {
                     )
                 }
             }
+            entry<LicencesKey> { LicencesScreen(onBack = { backStack.remove(LicencesKey) }) }
             entry<SessionKey> { key ->
                 val mac = graph.macStore.find(key.macId) ?: return@entry
                 val externalScreen = rememberExternalScreen()

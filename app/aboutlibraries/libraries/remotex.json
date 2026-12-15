@@ -1,0 +1,14 @@
+{
+  "uniqueId": "github:andrewtheguy/remotex",
+  "name": "remotex",
+  "description": "Protocol description and constants for Apple's Screen Sharing protocol, which Marionette's code builds on.",
+  "website": "https://github.com/andrewtheguy/remotex",
+  "developers": [
+    {
+      "name": "Andrew Chen"
+    }
+  ],
+  "licenses": [
+    "remotex-mit"
+  ]
+}

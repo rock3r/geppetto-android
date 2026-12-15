@@ -1,0 +1,14 @@
+{
+  "uniqueId": "github:kitknox/rootshell-vnc",
+  "name": "rootshell-vnc",
+  "description": "Behaviour and algorithms that Marionette's code adapts, each marked in the file that uses it.",
+  "website": "https://github.com/kitknox/rootshell-vnc",
+  "developers": [
+    {
+      "name": "Rootshell LLC, Kit Knox"
+    }
+  ],
+  "licenses": [
+    "rootshell-vnc-mit"
+  ]
+}

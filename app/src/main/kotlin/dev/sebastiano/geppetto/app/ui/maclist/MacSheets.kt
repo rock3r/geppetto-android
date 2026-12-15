@@ -177,6 +177,7 @@ fun SettingsSheet(
     /** Macs whose Geppetto Helper this phone is paired with: (helper ID, description). */
     pairedHelpers: List<Pair<String, String>>,
     onForgetHelper: (String) -> Unit,
+    onOpenLicences: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     ModalBottomSheet(onDismissRequest = onDismiss, modifier = Modifier.closeOnEscape(onDismiss), sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
@@ -224,38 +225,35 @@ fun SettingsSheet(
                     TextButton(onClick = { onForgetHelper(id) }) { Text("Forget") }
                 }
             }
-            AboutSection()
+            AboutSection(onOpenLicences)
         }
     }
 }
 
 /** The app's version, who its code comes from, and the licence texts. */
 @Composable
-private fun AboutSection() {
+private fun AboutSection(onOpenLicences: () -> Unit) {
     val context = LocalContext.current
     var showing by rememberSaveable { mutableStateOf<String?>(null) }
     Text("About", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
     Text(
-        "Geppetto ${BuildConfig.VERSION_NAME}. Parts of it are a Kotlin port of Marionette by Turing Software, " +
-            "used under the Apache License 2.0.",
+        "Geppetto ${BuildConfig.VERSION_NAME}, under the Apache License 2.0. Parts of it are a Kotlin port of " +
+            "Marionette by Turing Software.",
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        TextButton(onClick = { showing = "NOTICE" }) { Text("Credits") }
-        TextButton(onClick = { showing = "LICENSE" }) { Text("Licence") }
+        TextButton(onClick = onOpenLicences) { Text("Open-source licences") }
+        TextButton(onClick = { showing = "LICENSE" }) { Text("Geppetto's licence") }
     }
     val name = showing ?: return
     val text = remember(name) {
-        val raw = runCatching { context.assets.open("legal/$name").bufferedReader().use { it.readText() } }.getOrDefault("")
-        // NOTICE is wrapped for a wide editor: let its paragraphs wrap to the phone instead. Indented
-        // lines start a line of their own.
-        if (name == "NOTICE") raw.replace(Regex("(?<=\\S)\n(?=\\S)"), " ") else raw
+        runCatching { context.assets.open("legal/$name").bufferedReader().use { it.readText() } }.getOrDefault("")
     }
     AlertDialog(
         onDismissRequest = { showing = null },
         confirmButton = { TextButton(onClick = { showing = null }) { Text("Close") } },
-        title = { Text(if (name == "NOTICE") "Credits" else "Licence") },
+        title = { Text("Apache License 2.0") },
         text = { Text(text, style = MaterialTheme.typography.bodySmall, modifier = Modifier.verticalScroll(rememberScrollState())) },
     )
 }

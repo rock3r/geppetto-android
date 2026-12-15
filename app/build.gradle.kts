@@ -1,6 +1,7 @@
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.aboutlibraries.android)
 }
 
 android {
@@ -34,6 +35,14 @@ android {
 
 kotlin { jvmToolchain(21) }
 
+// The open-source licences screen. Libraries and licences that no dependency declares (the code
+// Geppetto was ported from) are in aboutlibraries/. The build makes no network calls for this.
+aboutLibraries {
+    offlineMode = true
+    collect { configPath = file("aboutlibraries") }
+    export { excludeFields.addAll("funding") }
+}
+
 dependencies {
     implementation(project(":ard-session"))
     implementation(libs.androidx.core)
@@ -41,6 +50,7 @@ dependencies {
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.compose.foundation)
     implementation(libs.androidx.compose.material3)
+    implementation(libs.aboutlibraries.compose.m3)
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.lifecycle.runtime.compose)
