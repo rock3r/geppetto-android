@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package dev.sebastiano.geppetto.app.ui.maclist
 
+import dev.sebastiano.geppetto.app.ui.session.DisplaySize
 import androidx.compose.runtime.remember
 import dev.sebastiano.geppetto.app.BuildConfig
 import androidx.compose.ui.platform.LocalContext
@@ -174,6 +175,8 @@ fun SettingsSheet(
     onConfirmPasswordsChange: (Boolean) -> Unit,
     shareClipboard: Boolean,
     onShareClipboardChange: (Boolean) -> Unit,
+    displaySize: DisplaySize,
+    onDisplaySizeChange: (DisplaySize) -> Unit,
     /** Macs whose Geppetto Helper this phone is paired with: (helper ID, description). */
     pairedHelpers: List<Pair<String, String>>,
     onForgetHelper: (String) -> Unit,
@@ -211,6 +214,7 @@ fun SettingsSheet(
                 }
                 Switch(checked = shareClipboard, onCheckedChange = onShareClipboardChange)
             }
+            DisplaySizeSection(displaySize, onDisplaySizeChange)
             Text("Geppetto Helper", style = MaterialTheme.typography.titleMedium)
             if (pairedHelpers.isEmpty()) {
                 Text(

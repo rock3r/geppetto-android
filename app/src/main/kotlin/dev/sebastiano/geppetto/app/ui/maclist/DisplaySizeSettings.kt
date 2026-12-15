@@ -1,0 +1,154 @@
+// SPDX-License-Identifier: Apache-2.0
+package dev.sebastiano.geppetto.app.ui.maclist
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import dev.sebastiano.geppetto.app.ui.session.DisplaySize
+import dev.sebastiano.geppetto.app.ui.session.MIN_LONG
+import dev.sebastiano.geppetto.app.ui.session.MIN_SHORT
+import dev.sebastiano.geppetto.app.video.HevcRenderer
+
+/** The setting for the size of the display Geppetto asks the Mac for. */
+@Composable
+fun DisplaySizeSection(size: DisplaySize, onChange: (DisplaySize) -> Unit) {
+    val fits: (Int, Int) -> Boolean = HevcRenderer::supportsSize
+    // The last fixed size, kept while "Match this phone" is chosen so that switching back restores it.
+    var fixed by rememberSaveable(stateSaver = FixedSaver) { mutableStateOf(size as? DisplaySize.Fixed ?: DisplaySize.Fixed(1920, 1080, retina = true)) }
+    Text("Mac display", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
+    Column(Modifier.selectableGroup()) {
+        Choice(
+            selected = size == DisplaySize.MatchPhone,
+            title = "Match this phone",
+            detail = "The display takes the phone's shape and turns with it. It is at least $MIN_LONG × $MIN_SHORT points, at Retina sharpness.",
+            onClick = { onChange(DisplaySize.MatchPhone) },
+        )
+        Choice(
+            selected = size is DisplaySize.Fixed,
+            title = "Fixed size",
+            detail = "The same size every time. It still turns with the phone. Zoom in to read small text.",
+            onClick = { onChange(fixed) },
+        )
+    }
+    if (size !is DisplaySize.Fixed) return
+    fun choose(new: DisplaySize.Fixed) {
+        fixed = new
+        if (DisplaySize.problemWith(new, fits) == null) onChange(new)
+    }
+    Column(Modifier.padding(start = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for ((long, short) in DisplaySize.presets) {
+                val preset = DisplaySize.Fixed(long, short, size.retina)
+                if (DisplaySize.problemWith(preset, fits) != null) continue
+                FilterChip(
+                    selected = size.longPoints == long && size.shortPoints == short,
+                    onClick = { choose(preset) },
+                    label = { Text("$long × $short") },
+                )
+            }
+        }
+        CustomSize(size, onApply = ::choose, fits = fits)
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.weight(1f)) {
+                Text("Retina", style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    "Twice the pixels, for sharp text. Off gives the same space at a quarter of the pixels, " +
+                        "which the Mac sends faster.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            val withRetina = size.copy(retina = !size.retina)
+            Switch(
+                checked = size.retina,
+                onCheckedChange = { choose(withRetina) },
+                // A size this phone can show only without Retina cannot turn it on.
+                enabled = size.retina || DisplaySize.problemWith(withRetina, fits) == null,
+            )
+        }
+        Text(
+            "The Mac gets ${size.longPoints} × ${size.shortPoints} points, " +
+                "${size.longPoints * size.scale} × ${size.shortPoints * size.scale} pixels.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun Choice(selected: Boolean, title: String, detail: String, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().selectable(selected = selected, onClick = onClick, role = Role.RadioButton).padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(selected = selected, onClick = null)
+        Column(Modifier.padding(start = 12.dp).weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/** Two fields for a size that is not in the list. */
+@Composable
+private fun CustomSize(size: DisplaySize.Fixed, onApply: (DisplaySize.Fixed) -> Unit, fits: (Int, Int) -> Boolean) {
+    var long by rememberSaveable(size.longPoints) { mutableStateOf(size.longPoints.toString()) }
+    var short by rememberSaveable(size.shortPoints) { mutableStateOf(size.shortPoints.toString()) }
+    val typed = DisplaySize.Fixed(long.toIntOrNull() ?: 0, short.toIntOrNull() ?: 0, size.retina)
+    val problem = DisplaySize.problemWith(typed, fits)
+    val unchanged = typed == size
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        val numbers = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done)
+        OutlinedTextField(
+            value = long,
+            onValueChange = { long = it.filter(Char::isDigit).take(4) },
+            label = { Text("Width") },
+            singleLine = true,
+            keyboardOptions = numbers,
+            modifier = Modifier.width(104.dp),
+        )
+        Text("×")
+        OutlinedTextField(
+            value = short,
+            onValueChange = { short = it.filter(Char::isDigit).take(4) },
+            label = { Text("Height") },
+            singleLine = true,
+            keyboardOptions = numbers,
+            modifier = Modifier.width(104.dp),
+        )
+        FilledTonalButton(onClick = { onApply(typed) }, enabled = problem == null && !unchanged) { Text("Use") }
+    }
+    if (problem != null && !unchanged) {
+        Text(problem, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+    }
+}
+
+private val FixedSaver = androidx.compose.runtime.saveable.Saver<DisplaySize.Fixed, String>(
+    save = { DisplaySize.format(it) },
+    restore = { DisplaySize.parse(it) as? DisplaySize.Fixed },
+)

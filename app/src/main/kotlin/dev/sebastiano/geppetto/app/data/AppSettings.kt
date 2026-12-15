@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package dev.sebastiano.geppetto.app.data
 
+import dev.sebastiano.geppetto.app.ui.session.DisplaySize
 import android.content.Context
 import android.hardware.biometrics.BiometricManager
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -42,6 +43,16 @@ class AppSettings(private val context: Context) {
         _shareClipboard.value = on
     }
 
+    private val _displaySize = MutableStateFlow(DisplaySize.parse(preferences.getString(DISPLAY_SIZE, null)))
+
+    /** The size of the display Geppetto asks the Mac for. Matches the phone by default. */
+    val displaySize: StateFlow<DisplaySize> = _displaySize.asStateFlow()
+
+    fun setDisplaySize(size: DisplaySize) {
+        preferences.edit().putString(DISPLAY_SIZE, DisplaySize.format(size)).apply()
+        _displaySize.value = size
+    }
+
     /** Whether this phone has a fingerprint, face or screen lock to confirm with. */
     fun canConfirm(): Boolean = context.getSystemService(BiometricManager::class.java)
         ?.canAuthenticate(USER_CHECKS) == BiometricManager.BIOMETRIC_SUCCESS
@@ -52,6 +63,7 @@ class AppSettings(private val context: Context) {
         private const val CONFIRM_PASSWORDS = "confirm-passwords"
         private const val POINTER_MODE = "pointer-mode"
         private const val SHARE_CLIPBOARD = "share-clipboard"
+        private const val DISPLAY_SIZE = "display-size"
     }
 }
 

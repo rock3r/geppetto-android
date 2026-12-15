@@ -46,3 +46,63 @@ const val MIN_LONG = 1280
 const val MIN_SHORT = 720
 private const val SCALE = 2
 private const val SHRINK_STEP = 0.95
+
+/** The size of the Mac's display, as chosen in Settings. */
+sealed interface DisplaySize {
+    /** The display takes the window's shape; see [displayRequestFor]. The default. */
+    data object MatchPhone : DisplaySize
+
+    /**
+     * A display of this size in points, [longPoints] by [shortPoints]. It turns with the phone, so
+     * it is landscape when the window is. [retina] doubles the pixels for sharper text.
+     */
+    data class Fixed(val longPoints: Int, val shortPoints: Int, val retina: Boolean) : DisplaySize {
+        val scale: Int get() = if (retina) 2 else 1
+    }
+
+    companion object {
+        /** Common Mac display sizes, in points, as macOS lists them. */
+        val presets = listOf(
+            1280 to 720, 1280 to 800, 1440 to 900, 1512 to 982, 1680 to 1050, 1920 to 1080, 1920 to 1200, 2560 to 1440,
+        )
+
+        const val MIN_SIDE = 640
+        const val MAX_SIDE = 4096
+
+        /** Stored as "phone" or "1920x1080@2". Anything unreadable is [MatchPhone]. */
+        fun parse(text: String?): DisplaySize {
+            val match = text?.let { Regex("""(\d+)x(\d+)@([12])""").matchEntire(it) } ?: return MatchPhone
+            val (long, short, scale) = match.destructured
+            return Fixed(long.toInt(), short.toInt(), scale == "2").takeIf { problemWith(it, decoderFits = { _, _ -> true }) == null }
+                ?: MatchPhone
+        }
+
+        fun format(size: DisplaySize): String = when (size) {
+            MatchPhone -> "phone"
+            is Fixed -> "${size.longPoints}x${size.shortPoints}@${size.scale}"
+        }
+
+        /** Why the Mac cannot be asked for [size], in words for the user, or null when it can. */
+        fun problemWith(size: Fixed, decoderFits: (Int, Int) -> Boolean): String? = when {
+            size.longPoints < size.shortPoints -> "Put the longer side first."
+            size.shortPoints < MIN_SIDE -> "Each side needs at least $MIN_SIDE points."
+            size.longPoints > MAX_SIDE -> "Each side can have at most $MAX_SIDE points."
+            !decoderFits(size.longPoints * size.scale, size.shortPoints * size.scale) ->
+                if (size.retina) "This phone cannot show that many pixels. Turn off Retina or choose a smaller size."
+                else "This phone cannot show that many pixels. Choose a smaller size."
+            else -> null
+        }
+    }
+}
+
+/** The display to ask the Mac for: [size] when it is fixed, else one of the window's shape. */
+fun displayRequestFor(size: DisplaySize, windowWidth: Int, windowHeight: Int, decoderFits: (Int, Int) -> Boolean): DisplayRequest =
+    when (size) {
+        DisplaySize.MatchPhone -> displayRequestFor(windowWidth, windowHeight, decoderFits)
+        is DisplaySize.Fixed -> {
+            // Sizes are even, as the Mac's encoder wants them.
+            val long = even(size.longPoints)
+            val short = even(size.shortPoints)
+            if (windowWidth >= windowHeight) DisplayRequest(long, short, size.scale) else DisplayRequest(short, long, size.scale)
+        }
+    }

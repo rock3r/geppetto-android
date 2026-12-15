@@ -77,4 +77,29 @@ class DisplaySizingTest {
         assertTrue(request.widthPoints * request.scale <= 4096)
         assertEquals(0, request.widthPoints % 2)
     }
+
+    @Test
+    fun aFixedSizeTurnsWithThePhone() {
+        val size = DisplaySize.Fixed(1920, 1080, retina = false)
+        assertEquals(DisplayRequest(1920, 1080, 1), displayRequestFor(size, 900, 400, anySize))
+        assertEquals(DisplayRequest(1080, 1920, 1), displayRequestFor(size, 400, 900, anySize))
+    }
+
+    @Test
+    fun aFixedSizeIsStoredAndReadBack() {
+        val size = DisplaySize.Fixed(1680, 1050, retina = true)
+        assertEquals(size, DisplaySize.parse(DisplaySize.format(size)))
+        assertEquals(DisplaySize.MatchPhone, DisplaySize.parse(DisplaySize.format(DisplaySize.MatchPhone)))
+        assertEquals(DisplaySize.MatchPhone, DisplaySize.parse("nonsense"))
+        assertEquals(DisplaySize.MatchPhone, DisplaySize.parse("100x50@2"))
+    }
+
+    @Test
+    fun sizesThePhoneCannotShowAreRefused() {
+        val fits: (Int, Int) -> Boolean = { width, height -> width <= 4096 && height <= 4096 }
+        assertEquals(null, DisplaySize.problemWith(DisplaySize.Fixed(1920, 1080, retina = true), fits))
+        assertTrue(DisplaySize.problemWith(DisplaySize.Fixed(2560, 1440, retina = true), fits)!!.contains("Retina"))
+        assertEquals(null, DisplaySize.problemWith(DisplaySize.Fixed(2560, 1440, retina = false), fits))
+        assertTrue(DisplaySize.problemWith(DisplaySize.Fixed(1080, 1920, retina = false), fits) != null)
+    }
 }

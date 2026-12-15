@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package dev.sebastiano.geppetto.app
 
+import dev.sebastiano.geppetto.app.ui.session.DisplaySize
 import kotlin.math.roundToInt
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.material3.MaterialTheme
@@ -174,6 +175,8 @@ private fun App() {
                         onConfirmPasswordsChange = model::setConfirmPasswords,
                         shareClipboard = graph.settings.shareClipboard.collectAsStateWithLifecycle().value,
                         onShareClipboardChange = graph.settings::setShareClipboard,
+                        displaySize = graph.settings.displaySize.collectAsStateWithLifecycle().value,
+                        onDisplaySizeChange = graph.settings::setDisplaySize,
                         pairedHelpers = pairedHelpers,
                         onForgetHelper = { id ->
                             graph.helperStore.remove(id)
@@ -222,7 +225,7 @@ private fun App() {
                 val externalScreen = rememberExternalScreen()
                 var onExternal by rememberSaveable { mutableStateOf(false) }
                 val showOnExternal = onExternal && externalScreen != null
-                val phoneDisplay = rememberDisplayRequest()
+                val phoneDisplay = rememberDisplayRequest(graph.settings.displaySize.collectAsStateWithLifecycle().value)
                 // On an external screen the Mac's display takes that screen's size instead of the phone's.
                 val display = if (showOnExternal) {
                     remember(externalScreen) { externalDisplayRequest(externalScreen!!, HevcRenderer::supportsSize) }
@@ -281,9 +284,9 @@ private fun AskToShowSessionNotification(onAllowed: () -> Unit) {
     }
 }
 
-/** The display to ask the Mac for, from this window's size; see [displayRequestFor]. */
+/** The display to ask the Mac for, from the setting and this window's size; see [displayRequestFor]. */
 @Composable
-private fun rememberDisplayRequest(): DisplayRequest {
+private fun rememberDisplayRequest(setting: DisplaySize): DisplayRequest {
     // The window's own size, which in split screen or a desktop window is not the screen's.
     val size = LocalWindowInfo.current.containerSize
     val density = LocalDensity.current.density
@@ -291,7 +294,7 @@ private fun rememberDisplayRequest(): DisplayRequest {
     // Before the first layout the size can still be zero.
     val widthDp = if (size.width > 0) (size.width / density).roundToInt() else configuration.screenWidthDp
     val heightDp = if (size.height > 0) (size.height / density).roundToInt() else configuration.screenHeightDp
-    return remember(widthDp, heightDp) { displayRequestFor(widthDp, heightDp, HevcRenderer::supportsSize) }
+    return remember(setting, widthDp, heightDp) { displayRequestFor(setting, widthDp, heightDp, HevcRenderer::supportsSize) }
 }
 
 /** The helpers this phone is paired with, for the Settings sheet. */
