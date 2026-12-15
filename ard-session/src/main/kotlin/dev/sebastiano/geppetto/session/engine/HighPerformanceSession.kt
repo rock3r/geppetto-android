@@ -242,6 +242,14 @@ class HighPerformanceSession(
     /** The Mac's cursor: its shape, where it is, and whether it shows. */
     val cursor: StateFlow<CursorState> = _cursor.asStateFlow()
 
+    private val _displayChanging = MutableStateFlow(false)
+
+    /**
+     * True while the Mac makes a new display for a change Geppetto asked for. The stream stops for
+     * that time, often a second or two, and the last picture stays on screen.
+     */
+    val displayChanging: StateFlow<Boolean> = _displayChanging.asStateFlow()
+
     private val _pasteboardChanges = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
     /**
@@ -823,6 +831,9 @@ class HighPerformanceSession(
         note((if (isReassertion) "asked again for a virtual display: " else "asked for a virtual display: ") + describe(state.desired))
         state.applied = state.desired
         state.changeOutstanding = true
+        // Only a change while pictures arrive is one the user sees; the first display has its own
+        // progress card.
+        if (state.hasStreamed) _displayChanging.value = true
         state.layoutSinceChange = false
         state.requestSerial += 1
         startTimer(Request.CHANGE)
@@ -865,6 +876,8 @@ class HighPerformanceSession(
                 state.changeOutstanding = false
                 state.applied = null
                 state.reassertPending = false
+                // Unless the change is asked for again below, the old stream goes on.
+                _displayChanging.value = false
                 holdInputAfterDisplayChange(clock.markNow())
                 if (!state.hasStreamed && unanswered != VirtualDisplayMode.opening) {
                     sendOpeningDisplay()
@@ -953,6 +966,9 @@ class HighPerformanceSession(
                 val unit = event.unit
                 val (width, height) = streamSize
                 if (unit.isKeyframe) note("keyframe, ${unit.nalUnits.sumOf { it.size }} bytes")
+                // The new display's stream starts with a keyframe; pictures still in flight from the
+                // old one do not end the change.
+                if (unit.isKeyframe) _displayChanging.value = false
                 setState(State.Streaming(width, height))
                 if (mediaWatchEpoch == null) mediaWatchEpoch = clock.markNow()
                 onPicture(Picture(unit.annexB, unit.timestamp, unit.isKeyframe, unit.isRefresh, width, height, unit.ssrc, unit))
@@ -1469,6 +1485,7 @@ class HighPerformanceSession(
     private fun finish(reason: State.Ended) {
         if (!isFinished.compareAndSet(false, true)) return
         note("session ended: ${reason.reason}")
+        _displayChanging.value = false
         val releases = synchronized(inputLock) {
             val releases = releaseEverything()
             inputFlush?.cancel()

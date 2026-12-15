@@ -34,6 +34,8 @@ sealed interface SessionState {
 /** A pointer button on the Mac's mouse. */
 private val NO_CURSOR: StateFlow<CursorState> = kotlinx.coroutines.flow.MutableStateFlow(CursorState(isVisible = false))
 
+private val NOT_CHANGING: StateFlow<Boolean> = kotlinx.coroutines.flow.MutableStateFlow(false)
+
 enum class PointerButton { Primary, Secondary, Middle }
 
 /** One connection to one Mac. The app owns its lifetime: [close] it when the screen goes away. */
@@ -42,6 +44,9 @@ interface RemoteSession {
 
     /** The Mac's pointer: where it is and what it looks like. The video does not include it. */
     val cursor: StateFlow<CursorState> get() = NO_CURSOR
+
+    /** True while the Mac changes its display to a new size, and the picture is paused. */
+    val displayChanging: StateFlow<Boolean> get() = NOT_CHANGING
 
     /** Whether the Mac signed in with SRP and encrypts the session. Known once the session is streaming. */
     val macProvedItself: Boolean

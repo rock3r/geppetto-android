@@ -230,6 +230,8 @@ class HighPerformanceRemoteSession(
 
     override val cursor: StateFlow<CursorState> get() = engine.cursor
 
+    override val displayChanging: StateFlow<Boolean> get() = engine.displayChanging
+
     override fun clearSurface(surface: Surface) {
         val current = synchronized(lock) { this.surface === surface }
         if (current) setSurface(null)

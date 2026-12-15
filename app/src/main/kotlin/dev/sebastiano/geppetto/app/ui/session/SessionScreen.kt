@@ -1,6 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 package dev.sebastiano.geppetto.app.ui.session
 
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.geometry.Rect
 import android.os.Build
 import androidx.compose.material3.Surface
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -178,11 +187,14 @@ fun SessionScreen(
         }
     }
     LaunchedEffect(imeOpen) { if (!imeOpen) keyboardOpenedForField = false }
-    // Keep a focused field in sight when the picture is zoomed in.
-    LaunchedEffect(helperFocus, state) {
+    // Keep the field being typed into in sight: the one the helper reports, or else the place the
+    // pointer was put last. The keyboard slides in over the picture, so follow it while it moves.
+    LaunchedEffect(helperFocus, state, imeOpen) {
         val streamingState = state as? SessionState.Streaming ?: return@LaunchedEffect
-        val frame = helperFocus?.takeIf { it.textInput }?.frame ?: return@LaunchedEffect
-        focusPointInStream(frame, helperDisplays, streamingState.width, streamingState.height)?.let { viewport.reveal(it, FIELD_MARGIN) }
+        val field = helperFocus?.takeIf { it.textInput }?.frame
+            ?.let { focusRectInStream(it, helperDisplays, streamingState.width, streamingState.height) }
+        val target = field ?: pointer.position?.takeIf { imeOpen }?.let { Rect(it, Size.Zero) } ?: return@LaunchedEffect
+        snapshotFlow { viewport.obscuredBottom }.collect { viewport.reveal(target, FIELD_MARGIN) }
     }
     var controlsOpen by rememberSaveable { mutableStateOf(false) }
     var shortcutsOpen by rememberSaveable { mutableStateOf(false) }
@@ -200,7 +212,7 @@ fun SessionScreen(
             onHardwareKey = { event -> streaming && HardwareKeys.send(currentSession, KeyEvent(event)) },
             modifier = Modifier.size(1.dp),
         )
-        Column(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize()) {
             // One surface for the whole visit, ready while connecting, so the first picture has
             // somewhere to go and is not lost when streaming starts. A new session (after a retry)
             // gets a new one. With the phone's keyboard open, the picture sits above it.
@@ -217,11 +229,17 @@ fun SessionScreen(
                         // Hidden actions still work by gesture: hiding only tidies the sheet.
                         shortcutEdits.comboFor(action, shortcuts ?: ShortcutSet.defaults())?.send(session)
                     },
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.fillMaxSize(),
                 )
             }
-            if (streaming && imeOpen) ExtraKeysRow(keyboard)
-            Spacer(Modifier.windowInsetsPadding(WindowInsets.ime.only(WindowInsetsSides.Bottom)))
+            // The keyboard and its key row cover the bottom of the picture without shrinking it.
+            Column(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                    .onSizeChanged { viewport.obscuredBottom = it.height.toFloat() },
+            ) {
+                if (streaming && imeOpen) ExtraKeysRow(keyboard)
+                Spacer(Modifier.windowInsetsPadding(WindowInsets.ime.only(WindowInsetsSides.Bottom)))
+            }
         }
         if (showOnExternal && externalScreen != null) {
             key(session) {
@@ -235,6 +253,7 @@ fun SessionScreen(
                 modifier = Modifier.align(Alignment.Center).padding(32.dp),
             )
         }
+        DisplayChangingOverlay(session, visible = streaming && !showOnExternal)
         when (state) {
             SessionState.Connecting -> ProgressCard(macName, "Connecting…", Modifier.align(Alignment.Center), onLeave)
             SessionState.SigningIn -> ProgressCard(macName, "Signing in… A Mac that was asleep can take a few seconds to answer.", Modifier.align(Alignment.Center), onLeave)
@@ -448,6 +467,48 @@ private fun RemoteSurface(
     }
 }
 
+/**
+ * While the Mac makes a display of a new size, the stream stops and the last picture stays. Dim it,
+ * and say what is happening. A change that ends quickly shows nothing.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun DisplayChangingOverlay(session: RemoteSession, visible: Boolean) {
+    val changing by session.displayChanging.collectAsStateWithLifecycle()
+    var shown by remember { mutableStateOf(false) }
+    LaunchedEffect(changing, visible) {
+        if (changing && visible) {
+            delay(250)
+            shown = true
+        } else {
+            shown = false
+        }
+    }
+    AnimatedVisibility(shown, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.fillMaxSize()) {
+        Box(
+            Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)).semantics(mergeDescendants = true) {
+                liveRegion = LiveRegionMode.Polite
+            },
+            contentAlignment = Alignment.Center,
+        ) {
+            Surface(
+                shape = RoundedCornerShape(28.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                tonalElevation = 3.dp,
+            ) {
+                Row(
+                    Modifier.padding(start = 12.dp, end = 24.dp, top = 12.dp, bottom = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    LoadingIndicator(Modifier.size(40.dp))
+                    Text("Resizing the Mac’s display…", style = MaterialTheme.typography.titleSmall)
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun ProgressCard(macName: String, message: String, modifier: Modifier, onLeave: () -> Unit) {
     Card(modifier.padding(24.dp).widthIn(max = 420.dp)) {
@@ -531,7 +592,11 @@ private fun KeyboardCaptureWhileStreaming(enabled: Boolean) {
  * points across all displays; the stream shows one display, which is the one whose pixel size
  * matches the stream, or else the one that holds the field.
  */
-internal fun focusPointInStream(frame: HelperRect, displays: List<HelperDisplay>, streamWidth: Int, streamHeight: Int): Offset? {
+internal fun focusPointInStream(frame: HelperRect, displays: List<HelperDisplay>, streamWidth: Int, streamHeight: Int): Offset? =
+    focusRectInStream(frame, displays, streamWidth, streamHeight)?.center
+
+/** Where a field the helper reported is in the stream's pixels; see [focusPointInStream]. */
+internal fun focusRectInStream(frame: HelperRect, displays: List<HelperDisplay>, streamWidth: Int, streamHeight: Int): Rect? {
     val centreX = frame.x + frame.width / 2
     val centreY = frame.y + frame.height / 2
     fun holds(display: HelperDisplay) = centreX >= display.frame.x && centreX < display.frame.x + display.frame.width &&
@@ -540,9 +605,11 @@ internal fun focusPointInStream(frame: HelperRect, displays: List<HelperDisplay>
         ?: displays.firstOrNull(::holds)
         ?: return null
     if (display.frame.width <= 0 || display.frame.height <= 0) return null
-    val x = (centreX - display.frame.x) / display.frame.width * streamWidth
-    val y = (centreY - display.frame.y) / display.frame.height * streamHeight
-    return Offset(x.toFloat(), y.toFloat())
+    val scaleX = streamWidth / display.frame.width
+    val scaleY = streamHeight / display.frame.height
+    val left = (frame.x - display.frame.x) * scaleX
+    val top = (frame.y - display.frame.y) * scaleY
+    return Rect(left.toFloat(), top.toFloat(), (left + frame.width * scaleX).toFloat(), (top + frame.height * scaleY).toFloat())
 }
 
 /** How much room to keep around a focused field when the zoomed picture follows it, in pixels. */

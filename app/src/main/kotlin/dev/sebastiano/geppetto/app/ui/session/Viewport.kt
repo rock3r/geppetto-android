@@ -13,6 +13,9 @@ import androidx.compose.ui.geometry.Size
 /**
  * Where the Mac's picture sits on the phone's screen: zoomed out, it fits the screen; zoomed in,
  * the user pans around it. [zoom] is relative to the fitted size (1 = fits).
+ *
+ * The phone's keyboard covers the bottom of the screen ([obscuredBottom]) without changing the
+ * zoom: the picture keeps its size, and panning reaches every part of it above the keyboard.
  */
 @Stable
 class Viewport(private val maxZoom: Float = 4f) {
@@ -21,6 +24,12 @@ class Viewport(private val maxZoom: Float = 4f) {
 
     /** The Mac's picture, in pixels. */
     var content by mutableStateOf(Size(16f, 10f))
+
+    /** How much of the container's bottom the phone's keyboard and its key row cover, in pixels. */
+    var obscuredBottom by mutableFloatStateOf(0f)
+
+    /** The height of the part of the container that is not covered. */
+    private val visibleHeight: Float get() = (container.height - obscuredBottom).coerceAtLeast(1f)
 
     var zoom by mutableFloatStateOf(1f)
         private set
@@ -36,7 +45,7 @@ class Viewport(private val maxZoom: Float = 4f) {
             val fitted = fitted()
             val width = fitted.width * zoom
             val height = fitted.height * zoom
-            return Rect(Offset(axis(origin.x, width, container.width), axis(origin.y, height, container.height)), Size(width, height))
+            return Rect(Offset(axis(origin.x, width, container.width), axis(origin.y, height, visibleHeight)), Size(width, height))
         }
 
     /** Zooms by [factor] around [centroid] and moves the picture by [pan], as a pinch does. */
@@ -82,17 +91,33 @@ class Viewport(private val maxZoom: Float = 4f) {
             return if (shown.width > 0f) content.width / shown.width else 1f
         }
 
-    /** Pans a zoomed-in picture just enough that [content] is at least [margin] pixels inside the screen. */
-    fun reveal(content: Offset, margin: Float) {
-        if (!isZoomed) return
-        val point = fromContent(content)
-        var dx = 0f
-        var dy = 0f
-        if (point.x < margin) dx = margin - point.x else if (point.x > container.width - margin) dx = container.width - margin - point.x
-        if (point.y < margin) dy = margin - point.y else if (point.y > container.height - margin) dy = container.height - margin - point.y
+    /** Pans the picture just enough that [content] is at least [margin] pixels inside the visible area. */
+    fun reveal(content: Offset, margin: Float) = reveal(Rect(content, Size.Zero), margin)
+
+    /**
+     * Pans the picture just enough that [content], a part of the Mac's picture in its own pixels, is
+     * inside the visible area with [margin] pixels around it. A part too big to fit shows its start.
+     * A picture that fits the visible area does not move.
+     */
+    fun reveal(content: Rect, margin: Float) {
+        val topLeft = fromContent(content.topLeft)
+        val bottomRight = fromContent(content.bottomRight)
+        val dx = shift(topLeft.x, bottomRight.x, container.width, margin)
+        val dy = shift(topLeft.y, bottomRight.y, visibleHeight, margin)
         if (dx == 0f && dy == 0f) return
         origin = bounds.topLeft + Offset(dx, dy)
         origin = bounds.topLeft
+    }
+
+    /** How far to move [start]..[end] so it sits inside 0..[available], [margin] in from each end. */
+    private fun shift(start: Float, end: Float, available: Float, margin: Float): Float {
+        val room = (available - 2 * margin).coerceAtLeast(0f)
+        return when {
+            end - start > room -> margin - start
+            start < margin -> margin - start
+            end > available - margin -> available - margin - end
+            else -> 0f
+        }
     }
 
     private fun fitted(): Size {
