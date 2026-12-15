@@ -18,7 +18,8 @@ including High Performance mode (HEVC video and sound over UDP), so the Mac need
 
 ## Positioning
 Other Android apps reach a Mac through generic VNC, which is slow and has no sound. This app uses the
-Mac's High Performance mode, as Apple's own Screen Sharing app does (inferred).
+Mac's High Performance mode, as Apple's own Screen Sharing app does (inferred). Sound is part of that
+mode, but the app does not play it yet.
 
 ## Operating Context
 - The Mac may be on the same network, or reached over a VPN or SSH tunnel (inferred).
@@ -33,15 +34,45 @@ Mac's High Performance mode, as Apple's own Screen Sharing app does (inferred).
 - Video is HEVC 4:2:0 (pixel format `420f`). Measured: the Pixel 7 Pro hardware HEVC decoder has no
   4:4:4 support, and a Mac streams 4:2:0 when asked.
 - Sign-in uses the Mac account's user name and password. Passwords are stored only with the user's
-  consent, protected by the Android Keystore (inferred).
+  consent, encrypted with a key from the Android Keystore. The app can ask for a fingerprint, face or
+  screen lock before it uses a password.
 - The product is named Geppetto (decided 2026-12-08). "Marionette" is upstream's name and cannot be used for it.
   Check EU and US trademark records for "Geppetto" before publishing on the Play Store.
+
+### What the App Does Today
+Read from CHANGELOG.md and the code on 2026-12-15. Design must keep room for all of these.
+
+- **Finding Macs:** Macs on the same network appear by themselves (Bonjour). A Mac can also be added by
+  host name or IP address.
+- **Someone else signed in:** the app offers a session of the user's own.
+- **Touch input:** direct mode (a tap clicks under the finger), trackpad mode (with three-finger swipes),
+  and a precise mode with a magnifier.
+- **Keyboard:** a key row above the on-screen keyboard (Esc, Tab, Command, Option, Control, Shift,
+  arrows, F-keys). Hardware keyboards and mice work, and Command shortcuts go to the Mac. A sheet lists
+  the Mac's own shortcuts. The phone keyboard keeps the zoom and pans so the focused field stays
+  visible.
+- **Shared clipboard:** both directions, for text, rich text and pictures. Passwords copied on the
+  phone are never sent. A switch in Settings turns it off.
+- **Files:** send files to the Mac, get files from the Mac, and share files to the app from other apps.
+- **Capture:** screenshots and screen recordings of the Mac's screen, saved on the phone.
+- **Display size:** the Mac's virtual display follows the shape of the phone, or uses a fixed size the
+  user picks (presets or a custom size, with or without Retina). A rotation does not end the session,
+  and an overlay shows while the Mac resizes its display.
+- **Background:** the session stays open for 3 minutes in the background, with the stream paused.
+- **Geppetto Helper for Mac:** an optional menu bar app, paired with a code. It sends the Mac's current
+  shortcuts and its desktops and displays, and tells the phone when a text field gets focus so the
+  phone's keyboard opens.
+- **External screen:** showing the Mac on an external screen is built but not tested.
+- **Settings:** clipboard sharing, display size, Geppetto Helper, and an About section with the
+  open-source licences.
+
+Not done yet: sound.
 
 ## Evidence on Hand
 - A real High Performance stream captured from a Mac, and frames decoded from it:
   `../marionette-android-codec-probe/captures/`.
 - Codec measurements for the Pixel 7 Pro: `../marionette-android-codec-probe/results/`.
-- Not available yet: screenshots, brand assets, product copy, an app icon.
+- An app icon exists. Not available yet: brand assets, store screenshots, product copy.
 
 ## Product Principles
 - The Mac's screen comes first. Controls stay out of the way until needed (inferred).
@@ -55,10 +86,13 @@ Mac's High Performance mode, as Apple's own Screen Sharing app does (inferred).
 
 ## Explicit Non-Goals
 - Generic VNC servers, Windows or Linux hosts.
-- File browsing over SSH (inferred, for the first version).
+- File browsing over SSH (inferred, for the first version). Screen Sharing's own file transfer is in
+  the app.
 
 ## Screens & Flows in Mind
-Hints only (inferred):
-- **Mac list**: saved Macs and Macs found on the network.
-- **Sign in**: user name and password, with an option to remember them.
-- **Session**: the Mac's screen, a control strip, keyboard, and the connection state.
+The screens that exist today:
+- **Mac list**: saved Macs and Macs found on the network, with sheets to add, edit and sign in.
+- **Settings sheet**: clipboard, display size, Geppetto Helper, About.
+- **Session**: the Mac's screen, a control strip, the key row, keyboard, shortcuts sheet, file transfer,
+  capture, and the connection state.
+- **Open-source licences**: the libraries and their licence texts.
