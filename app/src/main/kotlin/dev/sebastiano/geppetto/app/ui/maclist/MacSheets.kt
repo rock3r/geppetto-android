@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 package dev.sebastiano.geppetto.app.ui.maclist
 
+import androidx.compose.runtime.remember
+import dev.sebastiano.geppetto.app.BuildConfig
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.material3.AlertDialog
 import dev.sebastiano.geppetto.app.ui.closeOnEscape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -177,7 +181,7 @@ fun SettingsSheet(
 ) {
     ModalBottomSheet(onDismissRequest = onDismiss, modifier = Modifier.closeOnEscape(onDismiss), sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(
-            Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 24.dp).navigationBarsPadding(),
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 24.dp).navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text("Settings", style = MaterialTheme.typography.headlineSmall)
@@ -220,6 +224,39 @@ fun SettingsSheet(
                     TextButton(onClick = { onForgetHelper(id) }) { Text("Forget") }
                 }
             }
+            AboutSection()
         }
     }
 }
+
+/** The app's version, who its code comes from, and the licence texts. */
+@Composable
+private fun AboutSection() {
+    val context = LocalContext.current
+    var showing by rememberSaveable { mutableStateOf<String?>(null) }
+    Text("About", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
+    Text(
+        "Geppetto ${BuildConfig.VERSION_NAME}. Parts of it are a Kotlin port of Marionette by Turing Software, " +
+            "used under the Apache License 2.0.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        TextButton(onClick = { showing = "NOTICE" }) { Text("Credits") }
+        TextButton(onClick = { showing = "LICENSE" }) { Text("Licence") }
+    }
+    val name = showing ?: return
+    val text = remember(name) {
+        val raw = runCatching { context.assets.open("legal/$name").bufferedReader().use { it.readText() } }.getOrDefault("")
+        // NOTICE is wrapped for a wide editor: let its paragraphs wrap to the phone instead. Indented
+        // lines start a line of their own.
+        if (name == "NOTICE") raw.replace(Regex("(?<=\\S)\n(?=\\S)"), " ") else raw
+    }
+    AlertDialog(
+        onDismissRequest = { showing = null },
+        confirmButton = { TextButton(onClick = { showing = null }) { Text("Close") } },
+        title = { Text(if (name == "NOTICE") "Credits" else "Licence") },
+        text = { Text(text, style = MaterialTheme.typography.bodySmall, modifier = Modifier.verticalScroll(rememberScrollState())) },
+    )
+}
+

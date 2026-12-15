@@ -56,3 +56,26 @@ dependencies {
     // Android's org.json is a stub in local unit tests.
     testImplementation(libs.org.json)
 }
+
+/** Puts the NOTICE and LICENSE files in the app, where Settings › About shows them. */
+abstract class CopyLegalFiles : DefaultTask() {
+    @get:InputFiles abstract val files: ConfigurableFileCollection
+
+    @get:OutputDirectory abstract val outputDir: DirectoryProperty
+
+    @TaskAction
+    fun copy() {
+        val dir = outputDir.get().asFile.resolve("legal")
+        dir.deleteRecursively()
+        dir.mkdirs()
+        files.forEach { it.copyTo(dir.resolve(it.name), overwrite = true) }
+    }
+}
+
+val copyLegalFiles = tasks.register<CopyLegalFiles>("copyLegalFiles") {
+    files.from(rootProject.file("NOTICE"), rootProject.file("LICENSE"))
+}
+
+androidComponents {
+    onVariants { variant -> variant.sources.assets?.addGeneratedSourceDirectory(copyLegalFiles, CopyLegalFiles::outputDir) }
+}
