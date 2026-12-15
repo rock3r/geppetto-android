@@ -230,10 +230,10 @@ class FileTransferController(private val context: Context, private val scope: Co
                 val fileName = safeName(name ?: uri.lastPathSegment ?: "File from Android")
                 val known = size
                 if (known != null && known >= 0) {
-                    return ContentSource(fileName, known, modified, { resolver.openUnstableInputStream(uri)!! }, null)
+                    return ContentSource(fileName, known, modified, { resolver.openUnstableInputStream(uri) }, null)
                 }
                 val copy = File.createTempFile("upload", null, context.cacheDir)
-                resolver.openUnstableInputStream(uri)!!.use { input -> copy.outputStream().use { input.copyTo(it) } }
+                resolver.openUnstableInputStream(uri).use { input -> copy.outputStream().use { input.copyTo(it) } }
                 return ContentSource(fileName, copy.length(), modified, { copy.inputStream() }, copy)
             }
 

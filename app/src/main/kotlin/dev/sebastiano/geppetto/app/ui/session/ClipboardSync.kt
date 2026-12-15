@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package dev.sebastiano.geppetto.app.ui.session
 
+import dev.sebastiano.geppetto.app.session.SessionState
 import dev.sebastiano.geppetto.app.data.openUnstableInputStream
 import dev.sebastiano.geppetto.app.data.unstableType
 import android.content.ClipData
@@ -79,18 +80,33 @@ fun ClipboardSync(session: RemoteSession, enabled: Boolean) {
     fun sendIfNew() {
         val description = clipboard.primaryClipDescription ?: return
         // Reading the description does not count as reading the clipboard; only send when it is new.
-        if (description.timestamp == state.ownTimestamp || description.timestamp == state.checkedTimestamp) return
-        state.checkedTimestamp = description.timestamp
-        if (description.isSensitive()) return
+        val timestamp = description.timestamp
+        if (timestamp == state.ownTimestamp || timestamp == state.checkedTimestamp || timestamp == state.sendingTimestamp) return
+        // A clip counts as handled once it was sent or deliberately skipped. One that could not be
+        // read, or whose session ended meanwhile, is tried again later.
+        if (description.isSensitive()) {
+            state.checkedTimestamp = timestamp
+            return
+        }
         val hasText = description.hasMimeType(ClipDescription.MIMETYPE_TEXT_PLAIN) || description.hasMimeType(ClipDescription.MIMETYPE_TEXT_HTML)
         val hasImage = description.hasMimeType("image/*")
-        if (!hasText && !hasImage) return
+        if (!hasText && !hasImage) {
+            state.checkedTimestamp = timestamp
+            return
+        }
         val data = clipboard.primaryClip ?: return
+        state.sendingTimestamp = timestamp
         scope.launch {
-            val clip = withContext(Dispatchers.IO) { macClip(context, data, description) } ?: return@launch
-            if (clip.signature == state.lastSent || clip.signature == state.lastRemote) return@launch
-            state.lastSent = clip.signature
-            session.sendClipboard(clip)
+            try {
+                val clip = withContext(Dispatchers.IO) { macClip(context, data, description) } ?: return@launch
+                if (clip.signature != state.lastSent && clip.signature != state.lastRemote) {
+                    state.lastSent = clip.signature
+                    session.sendClipboard(clip)
+                }
+                if (session.state.value is SessionState.Streaming) state.checkedTimestamp = timestamp
+            } finally {
+                if (state.sendingTimestamp == timestamp) state.sendingTimestamp = null
+            }
         }
     }
     LaunchedEffect(session) {
@@ -114,6 +130,9 @@ private class ClipboardSyncState(context: Context) {
     // clip again. The clip Geppetto wrote from a Mac would go back to that Mac, and a clip already
     // sent would overwrite what the user copied on the Mac since.
     private val saved = context.applicationContext.getSharedPreferences("clipboard", Context.MODE_PRIVATE)
+
+    /** The phone clip being read and sent now. */
+    var sendingTimestamp: Long? = null
 
     /** The phone clip Geppetto wrote itself, which is not the user's copy. */
     var ownTimestamp: Long?
@@ -185,7 +204,7 @@ private fun readImage(context: Context, uri: Uri, description: ClipDescription):
     if (type == null || !type.startsWith("image/")) {
         null
     } else {
-        val bytes = resolver.openUnstableInputStream(uri)?.use { input ->
+        val bytes = resolver.openUnstableInputStream(uri).use { input ->
             val buffer = ByteArrayOutputStream()
             val chunk = ByteArray(64 * 1024)
             while (true) {

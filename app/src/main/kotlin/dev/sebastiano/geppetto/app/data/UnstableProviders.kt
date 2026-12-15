@@ -2,8 +2,10 @@
 package dev.sebastiano.geppetto.app.data
 
 import android.content.ContentResolver
+import android.content.res.AssetFileDescriptor
 import android.database.Cursor
 import android.net.Uri
+import java.io.FileNotFoundException
 import java.io.FilterInputStream
 import java.io.InputStream
 
@@ -33,27 +35,29 @@ fun <T> ContentResolver.unstableQuery(uri: Uri, projection: Array<String>?, read
     }
 }
 
-/** Opens [uri] for reading, or returns `null` when there is nothing to read. */
-fun ContentResolver.openUnstableInputStream(uri: Uri): InputStream? {
-    if (uri.scheme != ContentResolver.SCHEME_CONTENT) return openInputStream(uri)
-    val client = acquireUnstableContentProviderClient(uri) ?: return null
-    val stream = try {
-        client.openAssetFile(uri, "r")?.createInputStream()
-    } catch (error: Exception) {
-        client.close()
-        throw error
+/** Opens [uri] for reading. Throws [FileNotFoundException] when there is nothing to read. */
+fun ContentResolver.openUnstableInputStream(uri: Uri): InputStream {
+    if (uri.scheme != ContentResolver.SCHEME_CONTENT) {
+        return openInputStream(uri) ?: throw FileNotFoundException("Nothing to read at $uri")
     }
-    if (stream == null) {
-        client.close()
-        return null
-    }
-    return object : FilterInputStream(stream) {
-        override fun close() {
-            try {
-                super.close()
-            } finally {
-                client.close()
+    val client = acquireUnstableContentProviderClient(uri) ?: throw FileNotFoundException("No content provider for $uri")
+    var file: AssetFileDescriptor? = null
+    try {
+        // The call ContentResolver.openInputStream makes, so a provider answers as it does there.
+        file = client.openTypedAssetFileDescriptor(uri, "*/*", null) ?: throw FileNotFoundException("Nothing to read at $uri")
+        val stream = file.createInputStream()
+        return object : FilterInputStream(stream) {
+            override fun close() {
+                try {
+                    super.close()
+                } finally {
+                    client.close()
+                }
             }
         }
+    } catch (error: Exception) {
+        file?.close()
+        client.close()
+        throw error
     }
 }
