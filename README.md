@@ -1,0 +1,83 @@
+# Geppetto
+
+Geppetto shows and controls a Mac from an Android phone or tablet. It connects to the Screen
+Sharing server that every Mac already has, in High Performance mode: the Mac sends its screen as
+an HEVC video stream. The Mac needs no extra software.
+
+Status: getting ready for a first release. Tested on a Pixel 7 Pro with Android 17 and a MacBook
+Pro (M1 Max) with macOS 27. Other phones and Macs have not been tested yet.
+
+## What works
+
+- **Finding Macs.** Macs on the same network appear by themselves (Bonjour). Any other Mac can be
+  added by host name or IP address, for example over a VPN.
+- **Signing in** with the user name and password of an account on the Mac. Geppetto can remember
+  the password. It stays on the phone, encrypted with a key from the Android Keystore, and can
+  ask for a fingerprint, face or screen lock before each use.
+- **Touch.** In direct mode, a tap clicks where the finger is. In trackpad mode, the phone works
+  like a Mac trackpad, including three-finger swipes. A precise mode with a magnifier helps with
+  small targets.
+- **Keyboards.** Above the on-screen keyboard, a row adds the keys a phone keyboard lacks: Esc,
+  Tab, Command, Option, Control, Shift, the arrows and the F-keys. A hardware keyboard and mouse
+  work too. On Android 17, Command shortcuts such as Command-S go to the Mac instead of to
+  Android.
+- **Mac shortcuts.** A sheet lists the Mac's own keyboard shortcuts, for example for Mission
+  Control, so they work from a touch screen.
+- **Clipboard.** Text, rich text and pictures go both ways. Passwords copied on the phone are
+  never sent. A switch in Settings turns sharing off.
+- **Files.** Send files to the Mac, get files from it, or share files to Geppetto from another
+  app.
+- **Screenshots and screen recordings** of the Mac's screen, saved on the phone.
+- **Rotation and resizing.** The Mac's display follows the phone's shape. A rotation does not end
+  the session.
+- **Background.** The session stays open for a while when Geppetto goes to the background. The
+  stream pauses until Geppetto comes back.
+
+Not built yet: sound. Showing the Mac on an external screen is built but has not been tested.
+
+The full description of every gesture and button is in [docs/INTERACTION.md](docs/INTERACTION.md).
+
+## Set up the Mac
+
+1. On the Mac, open System Settings › General › Sharing, and turn on Screen Sharing.
+2. Under the (i) button next to it, allow access for your user account.
+
+High Performance mode needs a Mac with Apple silicon. Geppetto has only been tested with one.
+
+## Optional: Geppetto Helper
+
+Geppetto Helper is a small Mac app that gives Geppetto facts that Screen Sharing does not, such
+as the Mac's current keyboard shortcuts. Geppetto works without it. See
+[docs/HELPER.md](docs/HELPER.md) and the `mac-helper/` folder.
+
+## Build
+
+Geppetto needs Android 12 (API 31) or later, and a phone with a hardware HEVC decoder.
+
+```bash
+./gradlew :app:assembleDebug
+```
+
+The app is in `app/build/outputs/apk/debug/`. [docs/TESTING-ON-DEVICE.md](docs/TESTING-ON-DEVICE.md)
+explains how to test it on a phone.
+
+| Module | What it holds |
+|---|---|
+| `ard` | The Screen Sharing protocol: messages, encryption and media formats |
+| `ard-session` | The connection to a Mac and the High Performance session engine |
+| `app` | The Android app |
+| `gesture-tool` | A test app that sends gestures and clipboard content on a phone |
+| `mac-helper` | Geppetto Helper for Mac (Swift) |
+
+## Licence and credits
+
+Geppetto is licensed under the [Apache License 2.0](LICENSE).
+
+Parts of Geppetto are a Kotlin port of [Marionette](https://github.com/TuringSoftware/Marionette)
+by Turing Software, LLC. Only files that are licensed under the Apache License 2.0 were ported.
+[NOTICE](NOTICE) lists the work that Geppetto builds on, and
+[docs/PROVENANCE.md](docs/PROVENANCE.md) says where each file comes from. The app shows the same
+credits in Settings › About.
+
+Geppetto is not made by Apple and is not connected to Apple. Mac and macOS are trademarks of
+Apple Inc.

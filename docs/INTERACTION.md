@@ -23,10 +23,10 @@ and the drawn pointer, and three-finger swipes in trackpad mode.
 | Source | Today | Planned |
 |---|---|---|
 | Touch, direct mode | Built | Changed as below |
-| Touch, trackpad mode | Not built | New |
+| Touch, trackpad mode | Built | No change |
 | Hardware keyboard | Built. Command is Meta and Option is Alt. Shifted keys send the character they type. On Android 17 and later, a session takes Meta shortcuts such as Meta+S before Android does | No change |
-| On-screen keyboard | The session can type text, but no button opens the keyboard | Keyboard button and an extra-keys row |
-| Hardware mouse | Treated as a finger: pressing and moving drags; hovering, the right button and the wheel do nothing | Full mouse support |
+| On-screen keyboard | Built, with a Keyboard button and an extra-keys row | No change |
+| Hardware mouse | Built: hovering, both buttons and the wheel work | No change |
 
 ## Touch, direct mode
 
