@@ -9,6 +9,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Android 17: lets a session take keys such as Meta+S before Android's own shortcuts do. -->
+    <uses-permission android:name="android.permission.CAPTURE_KEYBOARD" />
 
     <application
         android:name=".GeppettoApplication"

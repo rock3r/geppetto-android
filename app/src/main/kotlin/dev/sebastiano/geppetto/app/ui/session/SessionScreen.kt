@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package dev.sebastiano.geppetto.app.ui.session
 
+import android.os.Build
 import androidx.compose.material3.Surface
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.sizeIn
@@ -118,6 +119,7 @@ fun SessionScreen(
 ) {
     val streaming = state is SessionState.Streaming
     ImmersiveWhileStreaming(streaming)
+    KeyboardCaptureWhileStreaming(streaming)
     if (streaming) ClipboardSync(session, shareClipboard)
     val viewport = remember { Viewport() }
     val surface = remember { PictureSurface() }
@@ -495,6 +497,32 @@ private fun ImmersiveWhileStreaming(enabled: Boolean) {
             controller.hide(WindowInsetsCompat.Type.systemBars())
         }
         onDispose { controller?.show(WindowInsetsCompat.Type.systemBars()) }
+    }
+}
+
+/**
+ * While the session streams, a hardware keyboard's shortcuts go to the Mac. Command is Meta on an
+ * Android keyboard, and Android keeps Meta shortcuts for itself: Meta+S takes a screenshot, and
+ * Meta+A opens Circle to Search. From Android 17 a window can take those keys first. Android still
+ * keeps Home, Power and a few others, and a long press of Escape gives the keys back to Android.
+ */
+@Composable
+private fun KeyboardCaptureWhileStreaming(enabled: Boolean) {
+    if (Build.VERSION.SDK_INT < 37) return
+    val view = LocalView.current
+    DisposableEffect(enabled) {
+        val window = (view.context as? android.app.Activity)?.window
+        fun capture(on: Boolean) {
+            val attributes = window?.attributes ?: return
+            try {
+                attributes.setKeyboardCaptureEnabled(on)
+                window.attributes = attributes
+            } catch (_: Exception) {
+                // The phone turned the feature off: its shortcuts stay with Android.
+            }
+        }
+        if (enabled) capture(true)
+        onDispose { if (enabled) capture(false) }
     }
 }
 

@@ -92,8 +92,10 @@ log show --last 30m --style compact --predicate 'process == "WindowServer" AND e
 ```
 
 `adb shell input text` sends keys the way a hardware keyboard does, not the way the phone's
-keyboard does. Do not use `input keycombination` with Meta: Android keeps Meta shortcuts for
-itself (Meta+S takes a screenshot, and Meta+A opens Circle to Search).
+keyboard does. Outside a session, Android keeps Meta shortcuts for itself: Meta+S takes a
+screenshot, and Meta+A opens Circle to Search. During a session on Android 17 or later, Geppetto
+takes them first, so `input keycombination KEYCODE_META_LEFT KEYCODE_S` sends Command-S to the
+Mac. On an older phone, don't send Meta combinations.
 
 ## External screen
 
