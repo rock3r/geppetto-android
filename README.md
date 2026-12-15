@@ -1,5 +1,7 @@
 # Geppetto
 
+<img src="docs/assets/icon-512.png" alt="Geppetto's icon: a Mac held on strings from a wooden marionette control" width="128">
+
 Geppetto shows and controls a Mac from an Android phone or tablet. It connects to the Screen
 Sharing server that every Mac already has, in High Performance mode: the Mac sends its screen as
 an HEVC video stream. The Mac needs no extra software.
