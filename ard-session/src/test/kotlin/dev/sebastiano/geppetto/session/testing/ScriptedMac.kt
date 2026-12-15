@@ -1113,6 +1113,10 @@ class ScriptedMac(private val stream: PipeStream, val options: Options = Options
                 }
             }
         }
+        // wayshare sent its keys before the switch, so the viewer may seal its next messages at
+        // once, and they can arrive in the same read as the switch: those bytes are records. A Mac
+        // sends its keys only now, so anything after the switch would be in clear.
+        val early = if (options.isWayshare) clear.drain() else ByteArray(0)
         if (!clear.isEmpty) throw Failure.Unexpected("the viewer went on in clear after asking for records")
         if (!options.isWayshare && wrapKey != null) stream.write(rekey())
 
@@ -1150,7 +1154,7 @@ class ScriptedMac(private val stream: PipeStream, val options: Options = Options
                 }
             }
             try {
-                readSession(sessionKeys)
+                readSession(sessionKeys, early)
             } finally {
                 jobs.close()
                 writer.cancel()
@@ -1160,7 +1164,7 @@ class ScriptedMac(private val stream: PipeStream, val options: Options = Options
         }
     }
 
-    private suspend fun readSession(keys: RecordKeys?) {
+    private suspend fun readSession(keys: RecordKeys?, early: ByteArray = ByteArray(0)) {
         val opener = keys?.let { RecordOpener(it) }
         val ciphertext = InboundBuffer()
         val plaintext = InboundBuffer()
@@ -1169,8 +1173,10 @@ class ScriptedMac(private val stream: PipeStream, val options: Options = Options
         val inputKey = if (options.takesEncryptedInput && !options.isWayshare) keys?.key else null
         // The viewer's drag over the picture: its token, and whether its button has gone down.
         var viewerDrag: Pair<UInt, Boolean>? = null
+        // Bytes that came with the switch to records go first, before waiting for more.
+        var pending: ByteArray? = early.takeIf { it.isNotEmpty() }
         while (true) {
-            val chunk = stream.read(65536) ?: break
+            val chunk = pending?.also { pending = null } ?: stream.read(65536) ?: break
             if (opener != null) {
                 ciphertext.append(chunk)
                 opener.open(ciphertext, plaintext)
