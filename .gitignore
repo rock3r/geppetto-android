@@ -6,3 +6,6 @@ local.properties
 .idea/
 captures/
 .claude/settings.local.json
+
+# Agent worktrees and local tool state
+.claude/
