@@ -12,12 +12,28 @@ android {
         applicationId = "dev.sebastiano.geppetto"
         minSdk = 31
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        // The release workflow sets these from the tag. See docs/RELEASING.md.
+        versionCode = providers.gradleProperty("geppettoVersionCode").orNull?.toInt() ?: 1
+        versionName = providers.gradleProperty("geppettoVersionName").orNull ?: "0.1.0"
+    }
+    signingConfigs {
+        // Release signing needs all four variables. Without them the release APK is unsigned.
+        val signingEnv = listOf(
+            "ANDROID_KEYSTORE_FILE", "ANDROID_KEYSTORE_PASSWORD", "ANDROID_KEY_ALIAS", "ANDROID_KEY_PASSWORD",
+        ).associateWith { providers.environmentVariable(it).orNull.orEmpty() }
+        if (signingEnv.values.all { it.isNotBlank() }) {
+            create("release") {
+                storeFile = file(signingEnv.getValue("ANDROID_KEYSTORE_FILE"))
+                storePassword = signingEnv.getValue("ANDROID_KEYSTORE_PASSWORD")
+                keyAlias = signingEnv.getValue("ANDROID_KEY_ALIAS")
+                keyPassword = signingEnv.getValue("ANDROID_KEY_PASSWORD")
+            }
+        }
     }
     buildTypes {
         debug { applicationIdSuffix = ".debug" }
         release {
+            signingConfigs.findByName("release")?.let { signingConfig = it }
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))

@@ -1,0 +1,399 @@
+name: Release
+
+# Pushing a tag such as v1.2.3 builds and publishes a release. docs/RELEASING.md explains the
+# steps and the secrets.
+#
+# Jobs:
+#   version     Reads the version from the tag. versionCode = major * 10000 + minor * 100 + patch.
+#   android     Builds the release APK, signs it with the upload keystore and checks the signature.
+#   mac-helper  Builds Geppetto Helper for Mac (arm64 and x86_64), signs it with Developer ID,
+#               notarizes it and staples the ticket.
+#   release     Writes the release notes and creates the GitHub release with the APK, the
+#               helper zip and a SHA256SUMS file.
+#
+# Secrets:
+#   ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD
+#   APPLE_DEVELOPER_ID_P12, APPLE_DEVELOPER_ID_P12_PASSWORD, APPLE_SIGNING_KEYCHAIN_PASSWORD,
+#   APPLE_DEVELOPER_IDENTITY, APPLE_NOTARY_API_KEY, APPLE_NOTARY_API_KEY_ID, APPLE_NOTARY_API_ISSUER
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  version:
+    name: Read the version from the tag
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      version_code: ${{ steps.version.outputs.version_code }}
+    steps:
+      - name: Check the tag and compute the version code
+        id: version
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "::error::The tag '$TAG' is not a release tag. Use the form vMAJOR.MINOR.PATCH, for example v1.2.3."
+            exit 1
+          fi
+          major="${BASH_REMATCH[1]}"
+          minor="${BASH_REMATCH[2]}"
+          patch="${BASH_REMATCH[3]}"
+          if (( minor > 99 || patch > 99 )); then
+            echo "::error::Minor and patch must be 99 or less, because versionCode is major * 10000 + minor * 100 + patch."
+            exit 1
+          fi
+          version="$major.$minor.$patch"
+          version_code=$(( major * 10000 + minor * 100 + patch ))
+          if (( version_code < 1 )); then
+            echo "::error::Version 0.0.0 gives versionCode 0. Android needs a versionCode of 1 or more."
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "version_code=$version_code" >> "$GITHUB_OUTPUT"
+          echo "Version $version, versionCode $version_code"
+
+  android:
+    name: Build and sign the Android APK
+    runs-on: ubuntu-latest
+    needs: version
+    timeout-minutes: 45
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      VERSION_CODE: ${{ needs.version.outputs.version_code }}
+    steps:
+      - name: Check that the Android signing secrets are set
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          missing=0
+          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [ -z "${!name:-}" ]; then
+              echo "::error::The repository secret $name is not set. See docs/RELEASING.md."
+              missing=1
+            fi
+          done
+          exit "$missing"
+
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Install Android SDK platform 37 and build tools 37.0.0
+        run: |
+          set -euo pipefail
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$sdkmanager" --licenses > /dev/null || true
+          "$sdkmanager" --install "platforms;android-37" "build-tools;37.0.0" "platform-tools"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          # A release build must not write to the cache that pull requests read.
+          cache-read-only: true
+
+      - name: Decode the keystore
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.jks"
+          if [ ! -s "$RUNNER_TEMP/release.jks" ]; then
+            echo "::error::ANDROID_KEYSTORE_BASE64 did not decode to a keystore file. See docs/RELEASING.md."
+            exit 1
+          fi
+
+      - name: Build the signed release APK
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          ANDROID_KEYSTORE_FILE="$RUNNER_TEMP/release.jks" ./gradlew :app:assembleRelease \
+            -PgeppettoVersionName="$VERSION" \
+            -PgeppettoVersionCode="$VERSION_CODE"
+
+      - name: Check the signature and rename the APK
+        run: |
+          set -euo pipefail
+          apk="app/build/outputs/apk/release/app-release.apk"
+          if [ ! -f "$apk" ]; then
+            echo "::error::$apk was not built. The release build may have been unsigned."
+            ls -la app/build/outputs/apk/release/ || true
+            exit 1
+          fi
+          "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --verbose --print-certs "$apk"
+          mkdir -p "$RUNNER_TEMP/dist"
+          cp "$apk" "$RUNNER_TEMP/dist/geppetto-$VERSION.apk"
+
+      - name: Upload the APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: android-apk
+          path: ${{ runner.temp }}/dist/geppetto-${{ needs.version.outputs.version }}.apk
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Delete the keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.jks"
+
+  mac-helper:
+    name: Build, sign and notarize Geppetto Helper
+    runs-on: macos-latest
+    needs: version
+    timeout-minutes: 60
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      VERSION_CODE: ${{ needs.version.outputs.version_code }}
+      APP: mac-helper/build/Geppetto Helper.app
+    steps:
+      - name: Check that the Apple secrets are set
+        env:
+          APPLE_DEVELOPER_ID_P12: ${{ secrets.APPLE_DEVELOPER_ID_P12 }}
+          APPLE_DEVELOPER_ID_P12_PASSWORD: ${{ secrets.APPLE_DEVELOPER_ID_P12_PASSWORD }}
+          APPLE_SIGNING_KEYCHAIN_PASSWORD: ${{ secrets.APPLE_SIGNING_KEYCHAIN_PASSWORD }}
+          APPLE_DEVELOPER_IDENTITY: ${{ secrets.APPLE_DEVELOPER_IDENTITY }}
+          APPLE_NOTARY_API_KEY: ${{ secrets.APPLE_NOTARY_API_KEY }}
+          APPLE_NOTARY_API_KEY_ID: ${{ secrets.APPLE_NOTARY_API_KEY_ID }}
+          APPLE_NOTARY_API_ISSUER: ${{ secrets.APPLE_NOTARY_API_ISSUER }}
+        run: |
+          missing=0
+          for name in APPLE_DEVELOPER_ID_P12 APPLE_DEVELOPER_ID_P12_PASSWORD APPLE_SIGNING_KEYCHAIN_PASSWORD \
+              APPLE_DEVELOPER_IDENTITY APPLE_NOTARY_API_KEY APPLE_NOTARY_API_KEY_ID APPLE_NOTARY_API_ISSUER; do
+            if [ -z "${!name:-}" ]; then
+              echo "::error::The repository secret $name is not set. Copy it from the Spectre repository. See docs/RELEASING.md."
+              missing=1
+            fi
+          done
+          exit "$missing"
+
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Show Swift version
+        run: swift --version
+
+      - name: Import Developer ID certificate
+        env:
+          APPLE_DEVELOPER_ID_P12: ${{ secrets.APPLE_DEVELOPER_ID_P12 }}
+          APPLE_DEVELOPER_ID_P12_PASSWORD: ${{ secrets.APPLE_DEVELOPER_ID_P12_PASSWORD }}
+          KEYCHAIN_PASSWORD: ${{ secrets.APPLE_SIGNING_KEYCHAIN_PASSWORD }}
+        run: |
+          set -euo pipefail
+          CERTIFICATE_PATH="$RUNNER_TEMP/developer-id.p12"
+          KEYCHAIN_PATH="$RUNNER_TEMP/geppetto-signing.keychain-db"
+
+          echo "$APPLE_DEVELOPER_ID_P12" | base64 --decode > "$CERTIFICATE_PATH"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security import "$CERTIFICATE_PATH" \
+            -P "$APPLE_DEVELOPER_ID_P12_PASSWORD" \
+            -A \
+            -t cert \
+            -f pkcs12 \
+            -k "$KEYCHAIN_PATH"
+          security list-keychains -d user -s "$KEYCHAIN_PATH"
+          security default-keychain -d user -s "$KEYCHAIN_PATH"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: \
+            -s \
+            -k "$KEYCHAIN_PASSWORD" \
+            "$KEYCHAIN_PATH"
+          security find-identity -v -p codesigning "$KEYCHAIN_PATH"
+
+      - name: Build the universal app
+        run: |
+          set -euo pipefail
+          # build.sh signs ad hoc. The next step stamps the version and signs again with Developer ID.
+          ./mac-helper/build.sh --universal
+          lipo -info "$APP/Contents/MacOS/GeppettoHelper"
+          lipo "$APP/Contents/MacOS/GeppettoHelper" -verify_arch arm64 x86_64
+
+      - name: Stamp the version and sign with Developer ID
+        env:
+          GEPPETTO_HELPER_IDENTITY: ${{ secrets.APPLE_DEVELOPER_IDENTITY }}
+        run: |
+          set -euo pipefail
+          plutil -replace CFBundleShortVersionString -string "$VERSION" "$APP/Contents/Info.plist"
+          plutil -replace CFBundleVersion -string "$VERSION_CODE" "$APP/Contents/Info.plist"
+          plutil -lint "$APP/Contents/Info.plist"
+          ./mac-helper/sign.sh "$APP"
+          codesign --verify --deep --strict --verbose=2 "$APP"
+          codesign --display --verbose=2 "$APP"
+
+      - name: Notarize and staple
+        env:
+          APPLE_NOTARY_API_KEY: ${{ secrets.APPLE_NOTARY_API_KEY }}
+          APPLE_NOTARY_API_KEY_ID: ${{ secrets.APPLE_NOTARY_API_KEY_ID }}
+          APPLE_NOTARY_API_ISSUER: ${{ secrets.APPLE_NOTARY_API_ISSUER }}
+        run: |
+          set -euo pipefail
+          API_KEY_PATH="$RUNNER_TEMP/AuthKey_${APPLE_NOTARY_API_KEY_ID}.p8"
+          echo "$APPLE_NOTARY_API_KEY" | base64 --decode > "$API_KEY_PATH"
+
+          notarization_archive="$RUNNER_TEMP/notarize/Geppetto-Helper.zip"
+          mkdir -p "$(dirname "$notarization_archive")"
+          ditto -c -k --keepParent "$APP" "$notarization_archive"
+
+          notarization_output=$(xcrun notarytool submit "$notarization_archive" \
+            --key "$API_KEY_PATH" \
+            --key-id "$APPLE_NOTARY_API_KEY_ID" \
+            --issuer "$APPLE_NOTARY_API_ISSUER" \
+            --timeout 30m \
+            --wait 2>&1) || true
+          printf '%s\n' "$notarization_output"
+          if ! printf '%s\n' "$notarization_output" | grep -q 'status: Accepted'; then
+            submission_id=$(printf '%s\n' "$notarization_output" | awk '/^[[:space:]]*id:/ { print $2; exit }')
+            if [ -n "$submission_id" ]; then
+              echo "Apple's notarization log for $submission_id:"
+              xcrun notarytool log "$submission_id" \
+                --key "$API_KEY_PATH" \
+                --key-id "$APPLE_NOTARY_API_KEY_ID" \
+                --issuer "$APPLE_NOTARY_API_ISSUER" || true
+            fi
+            echo "::error::Apple did not accept Geppetto Helper for notarization."
+            exit 1
+          fi
+
+          xcrun stapler staple "$APP"
+          xcrun stapler validate "$APP"
+          codesign --verify --deep --strict --verbose=2 "$APP"
+          spctl --assess --type execute --verbose=2 "$APP"
+
+          mkdir -p "$RUNNER_TEMP/dist"
+          ditto -c -k --keepParent "$APP" "$RUNNER_TEMP/dist/Geppetto-Helper-$VERSION.zip"
+
+      - name: Upload the helper zip
+        uses: actions/upload-artifact@v7
+        with:
+          name: mac-helper
+          path: ${{ runner.temp }}/dist/Geppetto-Helper-${{ needs.version.outputs.version }}.zip
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Clean up Apple credentials and the signing keychain
+        # Runners are thrown away after each job, but removing the keys costs nothing.
+        # `if: always()` runs this step even when notarization fails.
+        if: always()
+        env:
+          APPLE_NOTARY_API_KEY_ID: ${{ secrets.APPLE_NOTARY_API_KEY_ID }}
+        run: |
+          KEYCHAIN_PATH="$RUNNER_TEMP/geppetto-signing.keychain-db"
+          if [ -f "$KEYCHAIN_PATH" ]; then
+            security delete-keychain "$KEYCHAIN_PATH" || true
+          fi
+          rm -f "$RUNNER_TEMP/developer-id.p12"
+          if [ -n "${APPLE_NOTARY_API_KEY_ID:-}" ]; then
+            rm -f "$RUNNER_TEMP/AuthKey_${APPLE_NOTARY_API_KEY_ID}.p8"
+          fi
+
+  release:
+    name: Create the GitHub release
+    runs-on: ubuntu-latest
+    needs:
+      - version
+      - android
+      - mac-helper
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - name: Check out repository with full history
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Download the APK and the helper zip
+        uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Write SHA256SUMS
+        working-directory: dist
+        run: |
+          set -euo pipefail
+          test -f "geppetto-$VERSION.apk"
+          test -f "Geppetto-Helper-$VERSION.zip"
+          sha256sum "geppetto-$VERSION.apk" "Geppetto-Helper-$VERSION.zip" > SHA256SUMS
+          cat SHA256SUMS
+
+      - name: Write the release notes
+        run: |
+          set -euo pipefail
+          notes="$RUNNER_TEMP/release-notes.md"
+          : > "$notes"
+
+          # 1. The section for this version from CHANGELOG.md, without its heading.
+          #    It matches "## [1.2.3]", "## [1.2.3] - 2026-12-15" and "## 1.2.3".
+          if [ -f CHANGELOG.md ]; then
+            awk -v version="$VERSION" '
+              /^## / {
+                if (found) exit
+                heading = substr($0, 4)
+                sub(/^\[/, "", heading)
+                sub(/[] ].*$/, "", heading)
+                if (heading == version) found = 1
+                next
+              }
+              found { print }
+            ' CHANGELOG.md | sed -e '/./,$!d' > "$RUNNER_TEMP/changelog-section.md"
+          fi
+          if [ -s "$RUNNER_TEMP/changelog-section.md" ]; then
+            cat "$RUNNER_TEMP/changelog-section.md" >> "$notes"
+          else
+            echo "::warning::CHANGELOG.md has no section for $VERSION."
+          fi
+
+          # 2. The commit subjects since the previous release tag. For the first release there is
+          #    no previous tag, so the notes use only CHANGELOG.md.
+          previous_tag=$(git describe --tags --abbrev=0 --match 'v*.*.*' "$TAG^" 2>/dev/null || true)
+          if [ -n "$previous_tag" ]; then
+            {
+              echo
+              echo "## Commits since $previous_tag"
+              echo
+              git log --no-merges --format='- %s' "$previous_tag..$TAG"
+            } >> "$notes"
+          fi
+
+          if [ ! -s "$notes" ]; then
+            echo "::error::The release notes are empty. Add a section for $VERSION to CHANGELOG.md."
+            exit 1
+          fi
+          cat "$notes"
+
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release create "$TAG" \
+            --verify-tag \
+            --title "Geppetto $VERSION" \
+            --notes-file "$RUNNER_TEMP/release-notes.md" \
+            "dist/geppetto-$VERSION.apk" \
+            "dist/Geppetto-Helper-$VERSION.zip" \
+            dist/SHA256SUMS
