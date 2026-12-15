@@ -1,0 +1,14 @@
+{
+  "waivers": [
+    {
+      "rule": "A-002",
+      "files": [
+        "src/main/kotlin/dev/sebastiano/geppetto/app/MainActivity.kt"
+      ],
+      "kind": "false-positive",
+      "reason": "Fallback only: the window size comes from LocalWindowInfo, and Configuration is read only while that size is still zero before the first layout.",
+      "createdAt": "2026-12-15",
+      "standardsVersion": "0.2.0"
+    }
+  ]
+}

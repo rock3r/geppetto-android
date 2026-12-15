@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 package dev.sebastiano.geppetto.app
 
+import kotlin.math.roundToInt
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.animation.togetherWith
@@ -273,10 +275,14 @@ private fun AskToShowSessionNotification(onAllowed: () -> Unit) {
 /** The display to ask the Mac for, from this window's size; see [displayRequestFor]. */
 @Composable
 private fun rememberDisplayRequest(): DisplayRequest {
+    // The window's own size, which in split screen or a desktop window is not the screen's.
+    val size = LocalWindowInfo.current.containerSize
+    val density = LocalDensity.current.density
     val configuration = LocalConfiguration.current
-    return remember(configuration.screenWidthDp, configuration.screenHeightDp) {
-        displayRequestFor(configuration.screenWidthDp, configuration.screenHeightDp, HevcRenderer::supportsSize)
-    }
+    // Before the first layout the size can still be zero.
+    val widthDp = if (size.width > 0) (size.width / density).roundToInt() else configuration.screenWidthDp
+    val heightDp = if (size.height > 0) (size.height / density).roundToInt() else configuration.screenHeightDp
+    return remember(widthDp, heightDp) { displayRequestFor(widthDp, heightDp, HevcRenderer::supportsSize) }
 }
 
 /** The helpers this phone is paired with, for the Settings sheet. */
