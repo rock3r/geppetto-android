@@ -178,7 +178,8 @@ These do not change the gestures above. Each gets its own spec section when it s
    Each phone copy goes over once: a later session does not send it again, and a clip that came
    from the Mac never goes back to it. Clips that Android marks as sensitive (password managers
    mark theirs) are never sent. A switch in Settings turns sharing off. The sensitive clips and
-   the switch were checked on a Pixel with Coso (2026-12-15). Pictures and rich text were added later the same day: HTML
+   the switch were checked on a Pixel with Coso (2026-12-15), and so was a 20 MB picture: it
+   was left out, and its caption still went. Pictures and rich text were added later the same day: HTML
    goes both ways next to the plain text, and one picture goes as PNG or JPEG (other formats
    from the phone become PNG). A picture from the Mac is kept in Geppetto's cache and offered to
    other apps through a content URI. A picture too large for the Mac's limit (about 7 MB

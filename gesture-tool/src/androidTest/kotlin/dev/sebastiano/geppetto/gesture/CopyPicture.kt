@@ -15,7 +15,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * Puts a test picture, rich text (`-e copy html`) or a text marked sensitive (`-e copy secret`)
+ * Puts a test picture, a picture over the Mac's limit with a caption (`-e copy big`), rich text
+ * (`-e copy html`) or a text marked sensitive (`-e copy secret`)
  * on the phone's clipboard, as a copy in
  * another app would. It runs only when
  * asked:
@@ -30,7 +31,7 @@ class CopyPicture {
     @Test
     fun copy() {
         val what = InstrumentationRegistry.getArguments().getString("copy")
-        assumeTrue("Pass -e copy picture, html or secret to copy", what == "picture" || what == "html" || what == "secret")
+        assumeTrue("Pass -e copy picture, big, html or secret to copy", what in setOf("picture", "big", "html", "secret"))
         val context = InstrumentationRegistry.getInstrumentation().context
         val clip = if (what == "html") {
             ClipData.newHtmlText("Geppetto test text", "Geppetto bold test", "<p>Geppetto <b>bold</b> test</p>")
@@ -39,6 +40,9 @@ class CopyPicture {
             ClipData.newPlainText("Geppetto test secret", "geppetto-not-a-real-secret").apply {
                 description.extras = android.os.PersistableBundle().apply { putBoolean(android.content.ClipDescription.EXTRA_IS_SENSITIVE, true) }
             }
+        } else if (what == "big") {
+            // A picture over the Mac's limit, with text next to it.
+            ClipData("Geppetto big picture", arrayOf("image/png", "text/plain"), ClipData.Item("Geppetto big picture caption", null, null, PictureProvider.BIG_URI))
         } else {
             ClipData.newUri(context.contentResolver, "Geppetto test picture", PictureProvider.URI)
         }

@@ -21,7 +21,19 @@ class PictureProvider : ContentProvider() {
     override fun getType(uri: Uri) = "image/png"
 
     override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor =
-        ParcelFileDescriptor.open(picture(), ParcelFileDescriptor.MODE_READ_ONLY)
+        ParcelFileDescriptor.open(if (uri == BIG_URI) bigPicture() else picture(), ParcelFileDescriptor.MODE_READ_ONLY)
+
+    /** 2400 × 2400 pixels of noise, which PNG can't compress: about 17 MB, over the Mac's limit. */
+    private fun bigPicture(): File {
+        val file = File(context!!.cacheDir, "big.png")
+        if (!file.exists()) {
+            val random = java.util.Random(1)
+            val pixels = IntArray(2400 * 2400) { random.nextInt() or (0xff shl 24) }
+            val bitmap = Bitmap.createBitmap(pixels, 2400, 2400, Bitmap.Config.ARGB_8888)
+            file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }
+        return file
+    }
 
     private fun picture(): File {
         val file = File(context!!.cacheDir, "picture.png")
@@ -38,7 +50,7 @@ class PictureProvider : ContentProvider() {
 
     override fun query(uri: Uri, projection: Array<out String>?, selection: String?, selectionArgs: Array<out String>?, sortOrder: String?): Cursor {
         val columns = projection ?: arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE)
-        val file = picture()
+        val file = if (uri == BIG_URI) bigPicture() else picture()
         return MatrixCursor(columns).apply {
             addRow(columns.map { column ->
                 when (column) {
@@ -60,5 +72,6 @@ class PictureProvider : ContentProvider() {
         const val NAME = "Geppetto test picture.png"
 
         val URI: Uri = Uri.parse("content://dev.sebastiano.geppetto.gesture.picture/picture.png")
+        val BIG_URI: Uri = Uri.parse("content://dev.sebastiano.geppetto.gesture.picture/big.png")
     }
 }
