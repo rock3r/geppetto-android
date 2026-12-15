@@ -1,0 +1,94 @@
+{
+  "schema": "android-ux-adaptive/1",
+  "verifications": {},
+  "notApplicable": {},
+  "captures": [],
+  "probeResults": {},
+  "latestRun": null,
+  "history": [
+    {
+      "at": "2026-12-15T07:08:00.167Z",
+      "label": "Baseline",
+      "commit": "0cee0f1",
+      "dirty": false,
+      "tiers": {
+        "2": {
+          "state": "unverified",
+          "applicable": 8,
+          "counts": {
+            "fail": 0,
+            "unverified": 8,
+            "pass": 0,
+            "n/a": 4,
+            "review": 1,
+            "stale": 0
+          },
+          "staticReadiness": 100,
+          "verifiedShare": 0
+        },
+        "3": {
+          "state": "unverified",
+          "applicable": 8,
+          "counts": {
+            "fail": 0,
+            "unverified": 8,
+            "pass": 0,
+            "n/a": 2,
+            "review": 2,
+            "stale": 0
+          },
+          "staticReadiness": 100,
+          "verifiedShare": 0
+        }
+      },
+      "statuses": {
+        "Config_Changes": "unverified",
+        "Config_Combinations": "unverified",
+        "Multi-Window_Functionality": "unverified",
+        "Multi-Resume": "unverified",
+        "Camera_Preview": "n/a",
+        "Media_Projection": "n/a",
+        "Keyboard_Input": "unverified",
+        "Mouse_Trackpad_Basic": "unverified",
+        "Stylus_Basic": "unverified",
+        "Stylus_Text_Input": "unverified",
+        "Responsive_adaptive_layouts": "unverified",
+        "UI_Secondary_Elements": "unverified",
+        "Touch_Targets": "unverified",
+        "Drawable_Focus": "unverified",
+        "Keyboard_Navigation": "unverified",
+        "Keyboard_Shortcuts": "unverified",
+        "Keyboard_Media_Playback": "n/a",
+        "Keyboard_Send": "n/a",
+        "Keyboard_Exit": "unverified",
+        "Context_Menus": "n/a",
+        "Content_Zoom": "n/a",
+        "Hover_States": "unverified"
+      },
+      "staticStates": {
+        "Config_Changes": "clean",
+        "Config_Combinations": "manual",
+        "Multi-Window_Functionality": "clean",
+        "Multi-Resume": "clean",
+        "Camera_Preview": "n/a",
+        "Media_Projection": "n/a",
+        "Keyboard_Input": "review",
+        "Mouse_Trackpad_Basic": "clean",
+        "Stylus_Basic": "manual",
+        "Stylus_Text_Input": "review",
+        "Responsive_adaptive_layouts": "review",
+        "UI_Secondary_Elements": "manual",
+        "Touch_Targets": "clean",
+        "Drawable_Focus": "clean",
+        "Keyboard_Navigation": "clean",
+        "Keyboard_Shortcuts": "manual",
+        "Keyboard_Media_Playback": "n/a",
+        "Keyboard_Send": "n/a",
+        "Keyboard_Exit": "clean",
+        "Context_Menus": "n/a",
+        "Content_Zoom": "n/a",
+        "Hover_States": "clean"
+      }
+    }
+  ]
+}

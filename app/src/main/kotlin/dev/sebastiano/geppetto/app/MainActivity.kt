@@ -1,6 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 package dev.sebastiano.geppetto.app
 
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.ContentTransform
 import dev.sebastiano.geppetto.app.data.unstableQuery
 import android.Manifest
 import android.content.pm.PackageManager
@@ -107,10 +116,15 @@ private fun App() {
         backStack.add(SessionKey(mac.id, System.nanoTime()))
     }
 
+    val spatial = MaterialTheme.motionScheme.defaultSpatialSpec<IntOffset>()
+    val effects = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
     NavDisplay(
         backStack = backStack,
         onBack = { backStack.removeLastOrNull() },
         entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator(), rememberViewModelStoreNavEntryDecorator()),
+        transitionSpec = { forwardAndBack(forward = true, spatial, effects) },
+        popTransitionSpec = { forwardAndBack(forward = false, spatial, effects) },
+        predictivePopTransitionSpec = { forwardAndBack(forward = false, spatial, effects) },
         entryProvider = entryProvider {
             entry<MacListKey> {
                 val model = viewModel { MacListViewModel(graph) }
@@ -268,3 +282,14 @@ private fun rememberDisplayRequest(): DisplayRequest {
 /** The helpers this phone is paired with, for the Settings sheet. */
 private fun describeHelpers(graph: AppGraph): List<Pair<String, String>> =
     graph.helperStore.helpers().map { it.id to "${it.computerName} (${it.userName})" }
+
+/**
+ * The move between the Mac list and a session: a parent and its child, so the child comes in a
+ * little from the side it lies on, and goes back the same way. It happens a few times a day, so it
+ * uses the theme's default motion. With animations off, the screens simply swap.
+ */
+private fun forwardAndBack(forward: Boolean, spatial: FiniteAnimationSpec<IntOffset>, effects: FiniteAnimationSpec<Float>): ContentTransform {
+    val sign = if (forward) 1 else -1
+    return (slideInHorizontally(spatial) { sign * it / 10 } + fadeIn(effects)) togetherWith
+        (slideOutHorizontally(spatial) { -sign * it / 10 } + fadeOut(effects))
+}

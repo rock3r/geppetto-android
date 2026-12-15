@@ -82,6 +82,8 @@ fun MacListScreen(
         floatingActionButton = {
             ExtendedFloatingActionButton(
                 onClick = onAdd,
+                // This Material version leaves the button's text out of what a screen reader hears.
+                modifier = Modifier.semantics { contentDescription = "Add a Mac" },
                 icon = { Icon(Icons.Filled.Add, contentDescription = null) },
                 text = { Text("Add a Mac") },
             )
@@ -136,8 +138,10 @@ private fun SavedMacCard(mac: SavedMac, onConnect: () -> Unit, onEdit: () -> Uni
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 4.dp)) {
             Column(Modifier.weight(1f)) {
                 Text(mac.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                val detail = if (mac.username.isBlank()) mac.address else "${mac.username} · ${mac.address}"
-                Text(detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                // A Mac saved without a name is shown by its address: don't repeat it.
+                val address = mac.address.takeIf { it != mac.name }
+                val detail = listOfNotNull(mac.username.ifBlank { null }, address).joinToString(" · ")
+                if (detail.isNotEmpty()) Text(detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Box {
                 IconButton(onClick = { menuOpen = true }, modifier = Modifier.semantics { contentDescription = "More options for ${mac.name}" }) {
