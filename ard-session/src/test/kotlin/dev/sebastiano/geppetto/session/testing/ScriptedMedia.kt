@@ -136,7 +136,9 @@ class ScriptedMediaPath(
     /** Stops sending, as a Mac whose path went away. */
     fun stopMedia() {
         val executor = synchronized(lock) { sender.also { sender = null } }
-        executor?.shutdownNow()
+        // Not shutdownNow: an interrupt that lands while a picture is being sent closes the channel,
+        // and the next stream on this port would find it closed.
+        executor?.shutdown()
         executor?.awaitTermination(1, TimeUnit.SECONDS)
     }
 
@@ -267,14 +269,30 @@ class ScriptedMediaPath(
         /** A UDP port that was free a moment ago, 1024 or above. */
         fun freePort(): Int = reservePort().use { it.localPort }
 
-        /** A socket bound to a free UDP port, 1024 or above, on every address as the viewer binds it. */
+        /**
+         * A socket bound to a free UDP port, on every address as the viewer binds it.
+         *
+         * The port comes from below every system's ephemeral range (32768 on Linux, 49152 on macOS
+         * and Windows). A reservation is closed just before the viewer binds the port, and in that
+         * moment any socket bound to port 0, in this process or another (a DNS lookup, a parallel
+         * build), could take an ephemeral port. Nothing takes a port outside that range unless it
+         * asks for it by number.
+         */
         fun reservePort(): DatagramSocket {
             while (true) {
-                val socket = DatagramSocket(0)
-                if (socket.localPort >= 1024) return socket
-                socket.close()
+                val socket = DatagramSocket(null)
+                try {
+                    socket.reuseAddress = false
+                    socket.bind(InetSocketAddress(RESERVED_PORTS.random()))
+                    return socket
+                } catch (_: java.net.SocketException) {
+                    socket.close()
+                }
             }
         }
+
+        /** Above the well-known ports, below every ephemeral range. */
+        private val RESERVED_PORTS = 10_000 until 32_768
     }
 }
 

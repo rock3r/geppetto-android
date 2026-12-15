@@ -2,6 +2,7 @@
 // New tests (upstream has none for UDPDatagramChannel): two channels talk over the loopback interface.
 package dev.sebastiano.geppetto.session.transport
 
+import dev.sebastiano.geppetto.session.testing.ScriptedMediaPath
 import java.net.DatagramSocket
 import java.net.InetAddress
 import java.util.concurrent.CountDownLatch
@@ -18,7 +19,8 @@ import kotlin.test.assertTrue
 class UDPDatagramChannelTest {
     private val loopback: InetAddress = InetAddress.getByName("127.0.0.1")
 
-    private fun freePort(): UShort = DatagramSocket(0).use { it.localPort.toUShort() }
+    /** Outside the ephemeral range, which another socket could take between the check and the bind. */
+    private fun freePort(): UShort = ScriptedMediaPath.freePort().toUShort()
 
     @Test fun channelsBindTheirPortsAndCarryDatagramsBothWays() {
         val first = freePort()
