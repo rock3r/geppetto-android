@@ -72,7 +72,7 @@ Not done yet: sound.
 - A real High Performance stream captured from a Mac, and frames decoded from it:
   `../marionette-android-codec-probe/captures/`.
 - Codec measurements for the Pixel 7 Pro: `../marionette-android-codec-probe/results/`.
-- An app icon exists. Not available yet: brand assets, store screenshots, product copy.
+- An app icon and a design system (`DESIGN.md`) exist. Not available yet: store screenshots, product copy.
 
 ## Product Principles
 - The Mac's screen comes first. Controls stay out of the way until needed (inferred).
@@ -92,7 +92,7 @@ Not done yet: sound.
 ## Screens & Flows in Mind
 The screens that exist today:
 - **Mac list**: saved Macs and Macs found on the network, with sheets to add, edit and sign in.
-- **Settings sheet**: clipboard, display size, Geppetto Helper, About.
+- **Settings**: display size, clipboard, saved passwords, Geppetto Helper, About.
 - **Session**: the Mac's screen, a control strip, the key row, keyboard, shortcuts sheet, file transfer,
   capture, and the connection state.
 - **Open-source licences**: the libraries and their licence texts.

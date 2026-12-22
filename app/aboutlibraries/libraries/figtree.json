@@ -1,0 +1,14 @@
+{
+  "uniqueId": "font:figtree",
+  "name": "Figtree",
+  "description": "The typeface of Geppetto's text.",
+  "website": "https://github.com/erikdkennedy/figtree",
+  "developers": [
+    {
+      "name": "The Figtree Project Authors"
+    }
+  ],
+  "licenses": [
+    "figtree-ofl"
+  ]
+}

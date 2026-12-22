@@ -1,0 +1,37 @@
+// SPDX-License-Identifier: Apache-2.0
+package dev.sebastiano.geppetto.app.ui.stage
+
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.addPathNodes
+import androidx.compose.ui.unit.dp
+
+/** Geppetto's own icons: 24 dp, drawn with one round 2 dp line, to sit well next to the heavy titles. */
+object StageIcons {
+    val Keyboard = line("Keyboard", "M4,6h16a2,2 0,0 1,2 2v8a2,2 0,0 1,-2 2h-16a2,2 0,0 1,-2 -2v-8a2,2 0,0 1,2 -2zM6.5,10h0.01M10.2,10h0.01M13.8,10h0.01M17.5,10h0.01M8,14h8")
+    val Command = line("Command", "M9,9V6a3,3 0,1 0,-3 3zM9,9h6M15,9h3a3,3 0,1 0,-3 -3zM15,9v6M15,15v3a3,3 0,1 0,3 -3zM15,15h-6M9,15h-3a3,3 0,1 0,3 3zM9,15v-6")
+    val Files = line("Files", "M3,7a2,2 0,0 1,2 -2h4l2.5,3h7.5a2,2 0,0 1,2 2v7a2,2 0,0 1,-2 2h-14a2,2 0,0 1,-2 -2z")
+    val Trackpad = line("Trackpad", "M5,4h14a2,2 0,0 1,2 2v12a2,2 0,0 1,-2 2h-14a2,2 0,0 1,-2 -2v-12a2,2 0,0 1,2 -2zM3,15h18M12,15v5")
+    val Direct = line("Direct", "M5,3.5l5,15.5l2.8,-6.2l6.2,-2.8zM13.5,13.5l6,6")
+    val Fit = line("Fit", "M4,9v-3a2,2 0,0 1,2 -2h3M15,4h3a2,2 0,0 1,2 2v3M20,15v3a2,2 0,0 1,-2 2h-3M9,20h-3a2,2 0,0 1,-2 -2v-3")
+    val Camera = line("Camera", "M4,8h3.5l1.5,-3h6l1.5,3h3.5a1.5,1.5 0,0 1,1.5 1.5v8.5a1.5,1.5 0,0 1,-1.5 1.5h-16a1.5,1.5 0,0 1,-1.5 -1.5v-8.5a1.5,1.5 0,0 1,1.5 -1.5zM12,10.2a3.2,3.2 0,1 0,0.01 0z")
+    val Record = line("Record", "M12,3a9,9 0,1 0,0.01 0zM12,9a3,3 0,1 0,0.01 0z")
+    val Stop = line("Stop", "M12,3a9,9 0,1 0,0.01 0zM9.5,9.5h5v5h-5z")
+    val Screen = line("Screen", "M4,4h16a1.5,1.5 0,0 1,1.5 1.5v9.5a1.5,1.5 0,0 1,-1.5 1.5h-16a1.5,1.5 0,0 1,-1.5 -1.5v-9.5a1.5,1.5 0,0 1,1.5 -1.5zM12,16.5v3.5M8,20h8")
+    val Phone = line("Phone", "M8,2.5h8a2,2 0,0 1,2 2v15a2,2 0,0 1,-2 2h-8a2,2 0,0 1,-2 -2v-15a2,2 0,0 1,2 -2zM11,18.5h2")
+    val Close = line("Close", "M6,6l12,12M18,6l-12,12")
+
+    private fun line(name: String, path: String): ImageVector =
+        ImageVector.Builder(name = "Stage.$name", defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f)
+            .addPath(
+                pathData = addPathNodes(path),
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+            )
+            .build()
+}

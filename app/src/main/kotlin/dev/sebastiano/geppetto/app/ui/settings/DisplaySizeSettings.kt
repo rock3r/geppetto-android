@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-package dev.sebastiano.geppetto.app.ui.maclist
+package dev.sebastiano.geppetto.app.ui.settings
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -40,27 +40,32 @@ fun DisplaySizeSection(size: DisplaySize, onChange: (DisplaySize) -> Unit) {
     val fits: (Int, Int) -> Boolean = HevcRenderer::supportsSize
     // The last fixed size, kept while "Match this phone" is chosen so that switching back restores it.
     var fixed by rememberSaveable(stateSaver = FixedSaver) { mutableStateOf(size as? DisplaySize.Fixed ?: DisplaySize.Fixed(1920, 1080, retina = true)) }
-    Text("Mac display", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
-    Column(Modifier.selectableGroup()) {
-        Choice(
-            selected = size == DisplaySize.MatchPhone,
-            title = "Match this phone",
-            detail = "The display takes the phone's shape and turns with it. It is at least $MIN_LONG × $MIN_SHORT points, at Retina sharpness.",
-            onClick = { onChange(DisplaySize.MatchPhone) },
-        )
-        Choice(
-            selected = size is DisplaySize.Fixed,
-            title = "Fixed size",
-            detail = "The same size every time. It still turns with the phone. Zoom in to read small text.",
-            onClick = { onChange(fixed) },
-        )
+    Column {
+        Column(Modifier.selectableGroup().padding(vertical = 8.dp)) {
+            Choice(
+                selected = size == DisplaySize.MatchPhone,
+                title = "Match this phone",
+                detail = "The display takes the phone's shape and turns with it. It is at least $MIN_LONG × $MIN_SHORT points, at Retina sharpness.",
+                onClick = { onChange(DisplaySize.MatchPhone) },
+            )
+            Choice(
+                selected = size is DisplaySize.Fixed,
+                title = "Fixed size",
+                detail = "The same size every time. It still turns with the phone. Zoom in to read small text.",
+                onClick = { onChange(fixed) },
+            )
+        }
+        if (size is DisplaySize.Fixed) FixedSize(size, fits) { new ->
+            fixed = new
+            if (DisplaySize.problemWith(new, fits) == null) onChange(new)
+        }
     }
-    if (size !is DisplaySize.Fixed) return
-    fun choose(new: DisplaySize.Fixed) {
-        fixed = new
-        if (DisplaySize.problemWith(new, fits) == null) onChange(new)
-    }
-    Column(Modifier.padding(start = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+}
+
+/** What there is to choose about a fixed size: the size itself, and Retina. */
+@Composable
+private fun FixedSize(size: DisplaySize.Fixed, fits: (Int, Int) -> Boolean, choose: (DisplaySize.Fixed) -> Unit) {
+    Column(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for ((long, short) in DisplaySize.presets) {
                 val preset = DisplaySize.Fixed(long, short, size.retina)
@@ -72,10 +77,10 @@ fun DisplaySizeSection(size: DisplaySize, onChange: (DisplaySize) -> Unit) {
                 )
             }
         }
-        CustomSize(size, onApply = ::choose, fits = fits)
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+        CustomSize(size, onApply = choose, fits = fits)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Retina", style = MaterialTheme.typography.bodyLarge)
+                Text("Retina", style = MaterialTheme.typography.titleMedium)
                 Text(
                     "Twice the pixels, for sharp text. Off gives the same space at a quarter of the pixels, " +
                         "which the Mac sends faster.",
@@ -103,13 +108,13 @@ fun DisplaySizeSection(size: DisplaySize, onChange: (DisplaySize) -> Unit) {
 @Composable
 private fun Choice(selected: Boolean, title: String, detail: String, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().selectable(selected = selected, onClick = onClick, role = Role.RadioButton).padding(vertical = 4.dp),
+        Modifier.fillMaxWidth().selectable(selected = selected, onClick = onClick, role = Role.RadioButton).padding(horizontal = 20.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         RadioButton(selected = selected, onClick = null)
-        Column(Modifier.padding(start = 12.dp).weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
-            Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Column(Modifier.padding(start = 16.dp).weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            Text(detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

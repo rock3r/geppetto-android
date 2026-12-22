@@ -1,0 +1,14 @@
+{
+  "uniqueId": "font:bowlby-one",
+  "name": "Bowlby One",
+  "description": "The typeface of Geppetto's titles.",
+  "website": "https://fonts.google.com/specimen/Bowlby+One",
+  "developers": [
+    {
+      "name": "Vernon Adams"
+    }
+  ],
+  "licenses": [
+    "bowlby-one-ofl"
+  ]
+}

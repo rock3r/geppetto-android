@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 package dev.sebastiano.geppetto.app.ui.session
 
-import dev.sebastiano.geppetto.app.ui.closeOnEscape
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,9 +16,11 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
@@ -29,6 +30,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -41,6 +43,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -51,6 +54,7 @@ import dev.sebastiano.geppetto.app.shortcuts.ShortcutEdits
 import dev.sebastiano.geppetto.app.shortcuts.ShortcutKey
 import dev.sebastiano.geppetto.app.shortcuts.ShortcutSet
 import dev.sebastiano.geppetto.app.shortcuts.comboOf
+import dev.sebastiano.geppetto.app.ui.closeOnEscape
 
 /**
  * The Mac's system actions. Picking one sends its key combination to the Mac and closes the sheet,
@@ -79,7 +83,7 @@ fun ShortcutsSheet(
         contentWindowInsets = { WindowInsets.navigationBarsIgnoringVisibility.only(WindowInsetsSides.Bottom) },
     ) {
         Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Mac shortcuts", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+            Text("Mac shortcuts", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
             if (shortcuts != null) TextButton(onClick = { editing = !editing }) { Text(if (editing) "Done" else "Edit") }
         }
         if (shortcuts == null) {
@@ -120,11 +124,19 @@ fun ShortcutsSheet(
                             modifier = Modifier.semantics { contentDescription = "Show ${action.label}" },
                         )
                         Text(action.label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-                        Text(
-                            (combo?.text ?: "Not set") + if (action in edits.combos) " (yours)" else "",
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                        if (combo == null) {
+                            Text("Not set", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        } else {
+                            if (action in edits.combos) {
+                                Text(
+                                    "Yours",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(end = 8.dp),
+                                )
+                            }
+                            KeyCaps(combo)
+                        }
                     }
                 }
                 if (!edits.isEmpty) {
@@ -166,9 +178,7 @@ fun ShortcutsSheet(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(action.label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-                        Box(Modifier.padding(start = 16.dp)) {
-                            Text(combo.text, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
+                        KeyCaps(combo, Modifier.padding(start = 16.dp))
                     }
                 }
                 if (helper != null) item(key = "helper") { HelperPanel(helper) }
@@ -191,6 +201,21 @@ fun ShortcutsSheet(
             },
             onDismiss = { changing = null },
         )
+    }
+}
+
+/** A key combination, drawn as the keys to press. */
+@Composable
+private fun KeyCaps(combo: KeyCombo, modifier: Modifier = Modifier) {
+    val keys = MacModifier.entries.filter { it in combo.modifiers }.map { it.symbol } + combo.label
+    Row(modifier.clearAndSetSemantics { contentDescription = combo.text }, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        for (label in keys) {
+            Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest) {
+                Box(Modifier.sizeIn(minWidth = 34.dp, minHeight = 34.dp).padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
+                    Text(label, style = MaterialTheme.typography.titleMedium)
+                }
+            }
+        }
     }
 }
 

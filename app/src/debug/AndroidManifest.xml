@@ -6,6 +6,12 @@
             android:name=".debug.RendererCheckActivity"
             android:exported="true"
             android:theme="@android:style/Theme.Material.NoActionBar" />
+        <!-- Debug builds only: shows each screen with made-up Macs. -->
+        <activity
+            android:name=".debug.GalleryActivity"
+            android:exported="true"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize"
+            android:theme="@style/Theme.Geppetto" />
         <!-- Debug builds only: lets a test put text on the clipboard. -->
         <receiver
             android:name=".debug.SetClipboardReceiver"

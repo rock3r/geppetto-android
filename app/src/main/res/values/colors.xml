@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The app's surface colour, for the window before Compose draws. Keep in step with Color.kt. -->
+    <color name="stage">#FAFAFA</color>
+</resources>

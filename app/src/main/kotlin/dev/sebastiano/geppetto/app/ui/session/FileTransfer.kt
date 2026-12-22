@@ -283,7 +283,7 @@ fun FilesSheet(
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text("Files", style = MaterialTheme.typography.titleLarge)
+            Text("Files", style = MaterialTheme.typography.headlineSmall)
             if (!session.canTransferFiles) {
                 Text("This connection can't transfer files.", style = MaterialTheme.typography.bodyMedium)
             }

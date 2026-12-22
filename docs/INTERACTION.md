@@ -106,19 +106,20 @@ The controls are a small handle at the top edge of the screen. A tap on the hand
 strip. The strip closes when the user taps the Mac's screen. The handle can be dragged along the
 edge so it does not cover what the user needs.
 
-The open strip holds, in this order:
+Each button has an icon and a name. When the screen is too narrow for one row, the buttons take more
+rows, so that none of them is out of sight. The open strip holds, in this order:
 
 | Button | Action | Phase |
 |---|---|---|
 | Keyboard | Opens or closes the on-screen keyboard | 1 |
 | Shortcuts | Opens the Mac shortcuts sheet | 1 |
+| Files | Sends files to the Mac and gets files from it | Built, and checked with a Mac |
 | Direct / Trackpad | Shows the current mode; a tap switches to the other one. Geppetto remembers the choice. | Built |
+| Show on external screen / Show on phone | Moves the Mac's display to a second screen, and back. Shown only when one is connected | Built, not tried |
 | Fit | Zooms out to fit the picture (shown only when zoomed in) | Built |
-| Disconnect | Ends the session | Built |
 | Screenshot | Saves the Mac's screen to Pictures/Geppetto | Built |
 | Record / Stop recording | Records the Mac's screen to Movies/Geppetto. A recording stops and is saved when another screen covers Geppetto (the home screen, the file picker, a screen lock), because the stream pauses then | Built |
-| Files | Sends files to the Mac and gets files from it | Built, and checked with a Mac |
-| Show on external screen / Show on phone | Moves the Mac's display to a second screen, and back. Shown only when one is connected | Built, not tried |
+| Disconnect | Ends the session | Built |
 
 ## On-screen keyboard
 

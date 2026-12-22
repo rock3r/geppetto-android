@@ -21,19 +21,14 @@ class MacListViewModel(private val graph: AppGraph) : ViewModel() {
 
     val state: StateFlow<MacListState> = combine(graph.macStore.macs, graph.discovery.found(), resolving) { saved, found, resolvingName ->
         val savedNames = saved.map { it.name.lowercase() }.toSet()
-        MacListState(saved, found.filterNot { it.name.lowercase() in savedNames }, resolvingName)
+        val foundNames = found.map { it.name.lowercase() }.toSet()
+        MacListState(
+            saved,
+            found.filterNot { it.name.lowercase() in savedNames },
+            resolvingName,
+            nearby = saved.filter { it.name.lowercase() in foundNames }.map { it.id }.toSet(),
+        )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MacListState(graph.macStore.macs.value, emptyList()))
-
-    val confirmPasswords: StateFlow<Boolean> = graph.settings.confirmPasswords
-
-    fun canConfirmPasswords(): Boolean = graph.settings.canConfirm()
-
-    /** Turns the fingerprint check on or off. Saved passwords were sealed for the old choice, so they are forgotten. */
-    fun setConfirmPasswords(on: Boolean) {
-        if (on == confirmPasswords.value) return
-        graph.settings.setConfirmPasswords(on)
-        graph.vault.forgetAll()
-    }
 
     fun hasPassword(mac: SavedMac): Boolean = graph.vault.hasPassword(mac.id)
 
@@ -70,7 +65,7 @@ class MacListViewModel(private val graph: AppGraph) : ViewModel() {
         graph.vault.forget(mac.id)
         graph.holdPassword(mac.id, password)
         if (!remember) return null
-        if (!confirmPasswords.value) {
+        if (!graph.settings.confirmPasswords.value) {
             graph.vault.storePassword(mac, password)
             return null
         }

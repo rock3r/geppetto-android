@@ -9,3 +9,6 @@ captures/
 
 # Agent worktrees and local tool state
 .claude/
+
+# Android UX Studio: its state, font cache and preview build
+/.android-ux/

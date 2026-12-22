@@ -1,38 +1,57 @@
 // SPDX-License-Identifier: Apache-2.0
 package dev.sebastiano.geppetto.app.ui.maclist
 
-import androidx.compose.material3.AlertDialog
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LargeTopAppBar
+import androidx.compose.material3.LargeFlexibleTopAppBar
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -41,13 +60,20 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.sebastiano.geppetto.app.data.FoundMac
 import dev.sebastiano.geppetto.app.data.SavedMac
+import dev.sebastiano.geppetto.app.ui.stage.HangingMac
+import dev.sebastiano.geppetto.app.ui.stage.Puppet
+import dev.sebastiano.geppetto.app.ui.stage.StageIcons
+import dev.sebastiano.geppetto.app.ui.stage.hangingOnStrings
 
 /** What the Mac list shows. Found Macs that are already saved are left out by the caller. */
 data class MacListState(
@@ -55,9 +81,14 @@ data class MacListState(
     val found: List<FoundMac>,
     /** The name of a found Mac whose address is being looked up, if any. */
     val resolving: String? = null,
+    /** The IDs of the saved Macs that announce themselves on this network now. */
+    val nearby: Set<String> = emptySet(),
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** The space between cards, which the strings they hang on cross. */
+private val STRING = 20.dp
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun MacListScreen(
     state: MacListState,
@@ -74,7 +105,7 @@ fun MacListScreen(
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
-            LargeTopAppBar(
+            LargeFlexibleTopAppBar(
                 title = { Text("Macs") },
                 actions = { IconButton(onClick = onSettings) { Icon(Icons.Filled.Settings, contentDescription = "Settings") } },
                 scrollBehavior = scrollBehavior,
@@ -85,10 +116,14 @@ fun MacListScreen(
                 onClick = onAdd,
                 // This Material version leaves the button's text out of what a screen reader hears.
                 modifier = Modifier.semantics { contentDescription = "Add a Mac" },
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
                 icon = { Icon(Icons.Filled.Add, contentDescription = null) },
-                text = { Text("Add a Mac") },
+                text = { Text("Add a Mac", style = MaterialTheme.typography.titleMedium) },
             )
         },
+        // Cards also keep clear of the camera cutout when the phone lies on its side.
+        contentWindowInsets = WindowInsets.safeDrawing,
     ) { padding ->
         if (state.saved.isEmpty() && state.found.isEmpty()) {
             Column(Modifier.padding(padding)) {
@@ -97,44 +132,56 @@ fun MacListScreen(
             }
             return@Scaffold
         }
+        val direction = LocalLayoutDirection.current
         LazyVerticalGrid(
             columns = GridCells.Adaptive(minSize = 300.dp),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + 88.dp),
+            contentPadding = PaddingValues(start = 16.dp + padding.calculateStartPadding(direction), end = 16.dp + padding.calculateEndPadding(direction), top = padding.calculateTopPadding() + STRING, bottom = padding.calculateBottomPadding() + 88.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(STRING),
         ) {
             if (shared != null) {
                 item(span = { GridItemSpan(maxLineSpan) }, key = "shared-files") { SharedFilesCard(shared, onDiscardShared) }
             }
-            if (state.saved.isNotEmpty()) {
-                item(span = { GridItemSpan(maxLineSpan) }, key = "saved-header") { SectionHeader("Saved") }
-                items(state.saved, key = { "saved-" + it.id }) { mac ->
-                    SavedMacCard(mac, onConnect = { onConnect(mac) }, onEdit = { onEdit(mac) }, onRemove = { onRemove(mac) })
-                }
+            items(state.saved, key = { "saved-" + it.id }) { mac ->
+                SavedMacCard(
+                    mac,
+                    nearby = mac.id in state.nearby,
+                    onConnect = { onConnect(mac) },
+                    onEdit = { onEdit(mac) },
+                    onRemove = { onRemove(mac) },
+                    modifier = Modifier.animateItem(),
+                )
             }
             if (state.found.isNotEmpty()) {
-                item(span = { GridItemSpan(maxLineSpan) }, key = "found-header") { SectionHeader("On this network") }
+                item(span = { GridItemSpan(maxLineSpan) }, key = "found-header") {
+                    Text(
+                        if (state.saved.isEmpty()) "Found on this network" else "Also on this network",
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.padding(start = 4.dp, top = 12.dp).semantics { heading() },
+                    )
+                }
                 items(state.found, key = { "found-" + it.name }) { mac ->
-                    FoundMacCard(mac, resolving = state.resolving == mac.name, onClick = { onPickFound(mac) })
+                    FoundMacCard(mac.name, resolving = state.resolving == mac.name, onClick = { onPickFound(mac) }, modifier = Modifier.animateItem())
                 }
             }
         }
     }
 }
 
+/**
+ * A saved Mac, hanging on its strings. When the Mac is on this network now, the light is on: the card
+ * is bright and says so. A dim card does not mean the Mac is off, as it can be on another network.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun SectionHeader(text: String) {
-    Text(
-        text,
-        style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(top = 8.dp),
-    )
-}
-
-@Composable
-private fun SavedMacCard(mac: SavedMac, onConnect: () -> Unit, onEdit: () -> Unit, onRemove: () -> Unit) {
-    var menuOpen by remember { mutableStateOf(false) }
+internal fun SavedMacCard(
+    mac: SavedMac,
+    nearby: Boolean,
+    onConnect: () -> Unit,
+    onEdit: () -> Unit,
+    onRemove: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     var confirmRemove by rememberSaveable { mutableStateOf(false) }
     if (confirmRemove) {
         // A saved password can't be brought back, so ask first.
@@ -146,22 +193,40 @@ private fun SavedMacCard(mac: SavedMac, onConnect: () -> Unit, onEdit: () -> Uni
             dismissButton = { TextButton(onClick = { confirmRemove = false }) { Text("Cancel") } },
         )
     }
-    Card(onClick = onConnect, modifier = Modifier.fillMaxWidth()) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 4.dp)) {
-            Column(Modifier.weight(1f)) {
-                Text(mac.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    val colors = MaterialTheme.colorScheme
+    val light = MaterialTheme.motionScheme.slowEffectsSpec<Color>()
+    val container by animateColorAsState(if (nearby) colors.primaryContainer else colors.surfaceContainer, light, label = "card")
+    val content by animateColorAsState(if (nearby) colors.onPrimaryContainer else colors.onSurface, light, label = "words")
+    Surface(
+        onClick = onConnect,
+        shape = RoundedCornerShape(28.dp),
+        color = container,
+        contentColor = content,
+        modifier = modifier.fillMaxWidth().hangingOnStrings(colors.outline, STRING),
+    ) {
+        Row(Modifier.padding(start = 24.dp, top = 8.dp, end = 8.dp, bottom = 16.dp).height(IntrinsicSize.Min)) {
+            Column(Modifier.weight(1f).padding(top = 12.dp, bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (nearby) Text("On this network", style = MaterialTheme.typography.labelLarge)
+                Text(mac.name, style = MaterialTheme.typography.headlineSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 // A Mac saved without a name is shown by its address: don't repeat it.
                 val address = mac.address.takeIf { it != mac.name }
                 val detail = listOfNotNull(mac.username.ifBlank { null }, address).joinToString(" · ")
-                if (detail.isNotEmpty()) Text(detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (detail.isNotEmpty()) Text(detail, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            Box {
-                IconButton(onClick = { menuOpen = true }, modifier = Modifier.semantics { contentDescription = "More options for ${mac.name}" }) {
-                    Icon(Icons.Filled.MoreVert, contentDescription = null)
-                }
-                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                    DropdownMenuItem(text = { Text("Edit") }, onClick = { menuOpen = false; onEdit() })
-                    DropdownMenuItem(text = { Text("Remove") }, onClick = { menuOpen = false; confirmRemove = true })
+            Column(
+                Modifier.fillMaxHeight().padding(start = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.SpaceBetween,
+            ) {
+                MacMenu(mac, onEdit, onRemove = { confirmRemove = true })
+                Box(
+                    Modifier
+                        .padding(horizontal = 4.dp)
+                        .size(48.dp)
+                        .background(if (nearby) content else colors.surfaceContainerHighest, if (nearby) MaterialShapes.Sunny.toShape() else CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(StageIcons.Screen, contentDescription = null, tint = if (nearby) container else content, modifier = Modifier.size(22.dp))
                 }
             }
         }
@@ -169,15 +234,33 @@ private fun SavedMacCard(mac: SavedMac, onConnect: () -> Unit, onEdit: () -> Uni
 }
 
 @Composable
-private fun FoundMacCard(mac: FoundMac, resolving: Boolean, onClick: () -> Unit) {
-    OutlinedCard(onClick = onClick, enabled = !resolving, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp)) {
-            Text(mac.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(
-                if (resolving) "Looking up its address…" else "Found with Bonjour. Tap to add.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+private fun MacMenu(mac: SavedMac, onEdit: () -> Unit, onRemove: () -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { open = true }, modifier = Modifier.semantics { contentDescription = "More options for ${mac.name}" }) {
+            Icon(Icons.Filled.MoreVert, contentDescription = null)
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuItem(text = { Text("Edit") }, onClick = { open = false; onEdit() })
+            DropdownMenuItem(text = { Text("Remove") }, onClick = { open = false; onRemove() })
+        }
+    }
+}
+
+/** A Mac Geppetto found but does not know yet. It has no strings: nobody has picked it up. */
+@Composable
+internal fun FoundMacCard(name: String, resolving: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    OutlinedCard(onClick = onClick, enabled = !resolving, shape = RoundedCornerShape(28.dp), modifier = modifier.fillMaxWidth()) {
+        Row(Modifier.padding(start = 24.dp, top = 16.dp, bottom = 16.dp, end = 24.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(name, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    if (resolving) "Looking up its address…" else "Tap to add it",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Icon(Icons.Filled.Add, contentDescription = null)
         }
     }
 }
@@ -195,9 +278,10 @@ private fun SharedFilesCard(shared: SharedFilesHint, onDiscard: () -> Unit, modi
     }
     Card(
         modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(28.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
     ) {
-        Row(Modifier.padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(start = 24.dp, top = 16.dp, bottom = 16.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text("Send $what to a Mac", style = MaterialTheme.typography.titleSmall)
                 Text(
@@ -212,9 +296,13 @@ private fun SharedFilesCard(shared: SharedFilesHint, onDiscard: () -> Unit, modi
 
 @Composable
 private fun EmptyMacList(modifier: Modifier = Modifier) {
-    Box(modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("No Macs yet", style = MaterialTheme.typography.titleLarge)
+    Column(
+        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 96.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        HangingMac(Puppet.Still, Modifier.fillMaxWidth().height(260.dp))
+        Column(Modifier.widthIn(max = 480.dp).padding(horizontal = 32.dp, vertical = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("No Macs yet", style = MaterialTheme.typography.headlineSmall)
             Text(
                 "Turn on Screen Sharing on your Mac (System Settings › General › Sharing), then add it here. " +
                     "Macs on this network show up by themselves.",

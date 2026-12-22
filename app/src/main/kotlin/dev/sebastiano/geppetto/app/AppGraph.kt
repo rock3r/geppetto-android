@@ -39,6 +39,13 @@ class AppGraph(context: Context) {
         HighPerformanceRemoteSession(it, keepsNetworkInBackground = { sessionKeepAlive.isRunning })
     }
 
+    /** Turns the check before a saved password is used on or off. Saved passwords were sealed for the old choice, so they are forgotten. */
+    fun setConfirmPasswords(on: Boolean) {
+        if (on == settings.confirmPasswords.value) return
+        settings.setConfirmPasswords(on)
+        vault.forgetAll()
+    }
+
     /**
      * A password the user just typed but did not ask to remember. It is handed to the session screen
      * once and then dropped; it is never written anywhere.

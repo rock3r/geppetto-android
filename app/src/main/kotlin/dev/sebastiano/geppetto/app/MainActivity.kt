@@ -51,7 +51,7 @@ import dev.sebastiano.geppetto.app.ui.maclist.MacEditorSheet
 import dev.sebastiano.geppetto.app.ui.maclist.MacListScreen
 import dev.sebastiano.geppetto.app.ui.maclist.SharedFilesHint
 import dev.sebastiano.geppetto.app.ui.maclist.MacListViewModel
-import dev.sebastiano.geppetto.app.ui.maclist.SettingsSheet
+import dev.sebastiano.geppetto.app.ui.settings.SettingsScreen
 import dev.sebastiano.geppetto.app.ui.maclist.SignInSheet
 import dev.sebastiano.geppetto.app.ui.maclist.confirmWithUser
 import dev.sebastiano.geppetto.app.ui.maclist.rememberDraftHolder
@@ -67,6 +67,9 @@ import dev.sebastiano.geppetto.app.ui.about.LicencesScreen
 
 /** The Mac list. */
 data object MacListKey
+
+/** The app's settings. */
+data object SettingsKey
 
 /** The open-source licences. */
 data object LicencesKey
@@ -115,12 +118,16 @@ private fun App() {
     // Which Mac's sign-in sheet is open, and why the last attempt failed.
     var signIn by rememberSaveable { mutableStateOf<String?>(null) }
     var signInProblem by rememberSaveable { mutableStateOf<String?>(null) }
-    var settingsOpen by rememberSaveable { mutableStateOf(false) }
 
     fun connect(mac: SavedMac) {
         // A second tap before the screen changes must not open a second session.
         if (backStack.lastOrNull() is SessionKey) return
         backStack.add(SessionKey(mac.id, System.nanoTime()))
+    }
+
+    /** Opens a screen, once: a second tap before it shows must not add it again. */
+    fun open(key: Any) {
+        if (key !in backStack) backStack.add(key)
     }
 
     val spatial = MaterialTheme.motionScheme.defaultSpatialSpec<IntOffset>()
@@ -160,35 +167,12 @@ private fun App() {
                     onEdit = { editing.value = MacDraft.of(it) },
                     onRemove = model::remove,
                     onPickFound = { found -> model.pick(found) { editing.value = it } },
-                    onSettings = { settingsOpen = true },
+                    onSettings = { open(SettingsKey) },
                     shared = graph.sharedFiles.collectAsStateWithLifecycle().value.takeIf { it.isNotEmpty() }?.let { uris ->
                         remember(uris) { SharedFilesHint(uris.size, if (uris.size == 1) displayName(activity, uris.single()) else null) }
                     },
                     onDiscardShared = { graph.sharedFiles.value = emptyList() },
                 )
-                if (settingsOpen) {
-                    var pairedHelpers by remember { mutableStateOf(describeHelpers(graph)) }
-                    val confirmPasswords by model.confirmPasswords.collectAsStateWithLifecycle()
-                    SettingsSheet(
-                        confirmPasswords = confirmPasswords,
-                        canConfirm = remember { model.canConfirmPasswords() },
-                        onConfirmPasswordsChange = model::setConfirmPasswords,
-                        shareClipboard = graph.settings.shareClipboard.collectAsStateWithLifecycle().value,
-                        onShareClipboardChange = graph.settings::setShareClipboard,
-                        displaySize = graph.settings.displaySize.collectAsStateWithLifecycle().value,
-                        onDisplaySizeChange = graph.settings::setDisplaySize,
-                        pairedHelpers = pairedHelpers,
-                        onForgetHelper = { id ->
-                            graph.helperStore.remove(id)
-                            pairedHelpers = describeHelpers(graph)
-                        },
-                        onOpenLicences = {
-                            settingsOpen = false
-                            backStack.add(LicencesKey)
-                        },
-                        onDismiss = { settingsOpen = false },
-                    )
-                }
                 editing.value?.let { draft ->
                     MacEditorSheet(
                         draft = draft,
@@ -219,6 +203,25 @@ private fun App() {
                     )
                 }
             }
+            entry<SettingsKey> {
+                var pairedHelpers by remember { mutableStateOf(describeHelpers(graph)) }
+                SettingsScreen(
+                    confirmPasswords = graph.settings.confirmPasswords.collectAsStateWithLifecycle().value,
+                    canConfirm = remember { graph.settings.canConfirm() },
+                    onConfirmPasswordsChange = graph::setConfirmPasswords,
+                    shareClipboard = graph.settings.shareClipboard.collectAsStateWithLifecycle().value,
+                    onShareClipboardChange = graph.settings::setShareClipboard,
+                    displaySize = graph.settings.displaySize.collectAsStateWithLifecycle().value,
+                    onDisplaySizeChange = graph.settings::setDisplaySize,
+                    pairedHelpers = pairedHelpers,
+                    onForgetHelper = { id ->
+                        graph.helperStore.remove(id)
+                        pairedHelpers = describeHelpers(graph)
+                    },
+                    onOpenLicences = { open(LicencesKey) },
+                    onBack = { backStack.remove(SettingsKey) },
+                )
+            }
             entry<LicencesKey> { LicencesScreen(onBack = { backStack.remove(LicencesKey) }) }
             entry<SessionKey> { key ->
                 val mac = graph.macStore.find(key.macId) ?: return@entry
@@ -238,30 +241,33 @@ private fun App() {
                 AskToShowSessionNotification(onAllowed = model::notificationsAllowed)
                 val session by model.session.collectAsStateWithLifecycle()
                 val state by session.state.collectAsStateWithLifecycle()
-                SessionScreen(
-                    macName = mac.name,
-                    session = session,
-                    state = state,
-                    shortcuts = model.shortcuts.collectAsStateWithLifecycle().value,
-                    shortcutEdits = remember(mac.id) { graph.shortcutEdits.edits(mac.id) }.collectAsStateWithLifecycle().value,
-                    onShortcutEditsChange = { graph.shortcutEdits.save(mac.id, it) },
-                    helper = model.helper,
-                    pointerMode = graph.settings.pointerMode.collectAsStateWithLifecycle().value,
-                    onPointerMode = graph.settings::setPointerMode,
-                    shareClipboard = graph.settings.shareClipboard.collectAsStateWithLifecycle().value,
-                    sharedFiles = graph.sharedFiles.collectAsStateWithLifecycle().value,
-                    onSharedFilesHandled = { graph.sharedFiles.value = emptyList() },
-                    externalScreen = externalScreen,
-                    showOnExternal = showOnExternal,
-                    onShowOnExternal = { onExternal = it },
-                    onLeave = { backStack.remove(key) },
-                    onRetry = model::retry,
-                    onSignInAgain = {
-                        backStack.remove(key)
-                        signInProblem = "The Mac did not accept that user name and password."
-                        signIn = mac.id
-                    },
-                )
+                // The session is always dark: the Mac's picture is the bright thing on the screen.
+                GeppettoTheme(darkTheme = true) {
+                    SessionScreen(
+                        macName = mac.name,
+                        session = session,
+                        state = state,
+                        shortcuts = model.shortcuts.collectAsStateWithLifecycle().value,
+                        shortcutEdits = remember(mac.id) { graph.shortcutEdits.edits(mac.id) }.collectAsStateWithLifecycle().value,
+                        onShortcutEditsChange = { graph.shortcutEdits.save(mac.id, it) },
+                        helper = model.helper,
+                        pointerMode = graph.settings.pointerMode.collectAsStateWithLifecycle().value,
+                        onPointerMode = graph.settings::setPointerMode,
+                        shareClipboard = graph.settings.shareClipboard.collectAsStateWithLifecycle().value,
+                        sharedFiles = graph.sharedFiles.collectAsStateWithLifecycle().value,
+                        onSharedFilesHandled = { graph.sharedFiles.value = emptyList() },
+                        externalScreen = externalScreen,
+                        showOnExternal = showOnExternal,
+                        onShowOnExternal = { onExternal = it },
+                        onLeave = { backStack.remove(key) },
+                        onRetry = model::retry,
+                        onSignInAgain = {
+                            backStack.remove(key)
+                            signInProblem = "The Mac did not accept that user name and password."
+                            signIn = mac.id
+                        },
+                    )
+                }
             }
         },
     )
