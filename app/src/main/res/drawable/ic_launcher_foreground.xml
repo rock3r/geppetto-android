@@ -1,70 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Geppetto's icon: a Mac held on strings from a wooden marionette control. The strings end on the
-     Mac's screen and on its pointer. Everything stays inside the 66 dp circle that every mask keeps. -->
+<!-- Geppetto's icon: a Mac on two strings in front of a spotlight, Material's "sunny" shape. It is one shape: the
+     even-odd fill cuts the Mac and its strings out of the light, and draws the strings above it. The
+     strings start at the top edge, outside every mask; the Mac is inside the circle every mask keeps. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <group android:pivotX="54" android:pivotY="54" android:scaleX="0.84" android:scaleY="0.84" android:translateY="2">
-
-    <!-- Strings, behind the control and the screen. -->
-    <path android:strokeColor="#F3E6D3" android:strokeWidth="1.15" android:strokeLineCap="round"
-        android:pathData="M40.5,29L35,47M67.5,29L73,47" />
-
-    <!-- The screen's shadow. -->
-    <path android:fillColor="#40000000"
-        android:pathData="M31.5,47.2h45a3.5,3.5 0,0 1,3.5 3.5v22a3.5,3.5 0,0 1,-3.5 3.5h-45a3.5,3.5 0,0 1,-3.5 -3.5v-22a3.5,3.5 0,0 1,3.5 -3.5z" />
-
-    <!-- The stand. -->
-    <path android:fillColor="#8E95A6" android:pathData="M50,74.5h8l1.2,5h-10.4z" />
-    <path android:pathData="M44.5,79h19a1.6,1.6 0,0 1,0 3.2h-19a1.6,1.6 0,0 1,0 -3.2z">
-        <aapt:attr name="android:fillColor">
-            <gradient android:type="linear" android:startX="0" android:startY="79" android:endX="0" android:endY="82.2"
-                android:startColor="#E4E8F0" android:endColor="#A9B0BF" />
-        </aapt:attr>
-    </path>
-
-    <!-- The bezel. -->
-    <path android:fillColor="#1A1D27"
-        android:pathData="M31.5,46h45a3.5,3.5 0,0 1,3.5 3.5v22a3.5,3.5 0,0 1,-3.5 3.5h-45a3.5,3.5 0,0 1,-3.5 -3.5v-22a3.5,3.5 0,0 1,3.5 -3.5z" />
-
-    <!-- The Mac's screen: a bright wallpaper. -->
-    <path android:pathData="M31.5,48.3h45a1.2,1.2 0,0 1,1.2 1.2v20.2a1.2,1.2 0,0 1,-1.2 1.2h-45a1.2,1.2 0,0 1,-1.2 -1.2v-20.2a1.2,1.2 0,0 1,1.2 -1.2z">
-        <aapt:attr name="android:fillColor">
-            <gradient android:type="linear" android:startX="30" android:startY="48" android:endX="78" android:endY="71"
-                android:startColor="#FFB547" android:centerColor="#F0477A" android:endColor="#6C46F2" />
-        </aapt:attr>
-    </path>
-    <!-- A soft hill across the wallpaper. -->
-    <path android:fillColor="#33FFFFFF"
-        android:pathData="M30.3,64C40,58 50,62 58,60C66,58 72,55 77.7,56.5V69.7a1.2,1.2 0,0 1,-1.2 1.2h-45a1.2,1.2 0,0 1,-1.2 -1.2z" />
-    <!-- The menu bar. -->
-    <path android:fillColor="#40FFFFFF"
-        android:pathData="M31.5,48.3h45a1.2,1.2 0,0 1,1.2 1.2v1.3h-47.4v-1.3a1.2,1.2 0,0 1,1.2 -1.2z" />
-
-    <!-- The control: two crossed bars of wood. -->
-    <path android:pathData="M40,25.5h28a2.6,2.6 0,0 1,0 5.2h-28a2.6,2.6 0,0 1,0 -5.2z">
-        <aapt:attr name="android:fillColor">
-            <gradient android:type="linear" android:startX="0" android:startY="25.5" android:endX="0" android:endY="30.7"
-                android:startColor="#E9A866" android:endColor="#A85A27" />
-        </aapt:attr>
-    </path>
-    <path android:pathData="M51.4,24a2.6,2.6 0,0 1,5.2 0v9.5a2.6,2.6 0,0 1,-5.2 0z">
-        <aapt:attr name="android:fillColor">
-            <gradient android:type="linear" android:startX="51.4" android:startY="0" android:endX="56.6" android:endY="0"
-                android:startColor="#F2B675" android:endColor="#B8682F" />
-        </aapt:attr>
-    </path>
-    <!-- Highlights on the wood. -->
-    <path android:fillColor="#59FFFFFF" android:pathData="M40.5,26.3h27a1,0.6 0,0 1,0 1.2h-27a1,0.6 0,0 1,0 -1.2z" />
-
-    <!-- The middle string, over the screen and down to the pointer. -->
-    <path android:strokeColor="#F3E6D3" android:strokeWidth="1.15" android:strokeLineCap="round"
-        android:pathData="M54,32.5L55.6,54" />
-    <!-- The pointer, hanging from the middle string. -->
-    <path android:fillColor="#FFFFFF" android:strokeColor="#111111" android:strokeWidth="0.8" android:strokeLineJoin="round"
-        android:pathData="M55.6,54L55.6,66.2L58.4,63.6L60.4,68L62.4,67.1L60.4,62.8L64.2,62.6Z" />
-    </group>
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M50.74,24.28A5.02,5.02 0 0,1 57.26,24.28L63.02,29.18A5.02,5.02 0 0,0 65.88,30.37L73.42,30.97A5.02,5.02 0 0,1 78.03,35.58L78.63,43.12A5.02,5.02 0 0,0 79.82,45.98L84.72,51.74A5.02,5.02 0 0,1 84.72,58.26L79.82,64.02A5.02,5.02 0 0,0 78.63,66.88L78.03,74.42A5.02,5.02 0 0,1 73.42,79.03L65.88,79.63A5.02,5.02 0 0,0 63.02,80.82L57.26,85.72A5.02,5.02 0 0,1 50.74,85.72L44.98,80.82A5.02,5.02 0 0,0 42.12,79.63L34.58,79.03A5.02,5.02 0 0,1 29.97,74.42L29.37,66.88A5.02,5.02 0 0,0 28.18,64.02L23.28,58.26A5.02,5.02 0 0,1 23.28,51.74L28.18,45.98A5.02,5.02 0 0,0 29.37,43.12L29.97,35.58A5.02,5.02 0 0,1 34.58,30.97L42.12,30.37A5.02,5.02 0 0,0 44.98,29.18ZM34.50,44.40A3.9,3.9 0 0,1 38.40,40.50L41.9,40.5L41.9,0L44.1,0L44.1,40.5L63.9,40.5L63.9,0L66.1,0L66.1,40.5L69.60,40.50A3.9,3.9 0 0,1 73.50,44.40L73.50,63.12A3.9,3.9 0 0,1 69.60,67.02L57.51,67.02L57.51,70.92L61.52,70.92A1.4525,1.4525 0 0,1 62.97,72.37L62.97,72.39A1.4525,1.4525 0 0,1 61.52,73.85L46.48,73.85A1.4525,1.4525 0 0,1 45.03,72.39L45.03,72.37A1.4525,1.4525 0 0,1 46.48,70.92L50.49,70.92L50.49,67.02L38.40,67.02A3.9,3.9 0 0,1 34.50,63.12ZM37.15,44.91A1.755,1.755 0 0,1 38.91,43.15L69.09,43.15A1.755,1.755 0 0,1 70.85,44.91L70.85,62.61A1.755,1.755 0 0,1 69.09,64.37L38.91,64.37A1.755,1.755 0 0,1 37.15,62.61ZM50.20,46.11A0.55,0.55 0 0,1 51.13,45.71L60.16,54.53A0.55,0.55 0 0,1 59.80,55.48L56.99,55.62A0.55,0.55 0 0,0 56.52,56.40L58.50,60.63A0.55,0.55 0 0,1 58.21,61.37L56.32,62.16A0.55,0.55 0 0,1 55.60,61.86L53.81,57.63A0.55,0.55 0 0,0 52.92,57.46L51.14,59.23A0.55,0.55 0 0,1 50.20,58.84Z" />
 </vector>
