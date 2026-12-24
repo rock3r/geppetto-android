@@ -117,6 +117,26 @@ final class UpdateTests: XCTestCase {
         XCTAssertThrowsError(try AppUpdater.check(app, team: team, newerThan: older), "changed after signing")
     }
 
+    /// Replaces a real signed copy with a newer one, when GEPPETTO_SIGNED_HELPER names the old app and
+    /// GEPPETTO_NEWER_HELPER_ZIP the new one's zip.
+    func testASignedHelperReplacesItself() throws {
+        let environment = ProcessInfo.processInfo.environment
+        guard let old = environment["GEPPETTO_SIGNED_HELPER"], let zip = environment["GEPPETTO_NEWER_HELPER_ZIP"] else { throw XCTSkip("no signed helpers given") }
+        let app = directory.appendingPathComponent("Geppetto Helper.app")
+        try FileManager.default.copyItem(atPath: old, toPath: app.path)
+        let before = try XCTUnwrap(AppSignature.version(of: app))
+        var started: URL?
+        try XCTUnwrap(AppUpdater(app: app) { started = $0 }).install(zip: URL(fileURLWithPath: zip))
+        XCTAssertEqual(started, app)
+        XCTAssertGreaterThan(try XCTUnwrap(AppSignature.version(of: app)), before)
+        try AppSignature.check(app, identifier: AppUpdater.identifier, team: XCTUnwrap(AppSignature.team(of: app)))
+        // The same zip a second time is not newer.
+        started = nil
+        XCTAssertThrowsError(try XCTUnwrap(AppUpdater(app: app) { started = $0 }).install(zip: URL(fileURLWithPath: zip)))
+        XCTAssertNil(started)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: directory.path), ["Geppetto Helper.app"], "nothing is left behind")
+    }
+
     func testUnpackWantsExactlyOneApp() throws {
         let work = directory.appendingPathComponent("work")
         try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
