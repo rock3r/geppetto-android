@@ -265,7 +265,6 @@ fun SessionScreen(
             )
         }
         DisplayChangingOverlay(session, visible = streaming && !showOnExternal)
-        SessionStage(macName, stageSceneFor(state), onLeave, onRetry, onSignInAgain)
         when (state) {
             is SessionState.SomeoneElseSignedIn -> AlertDialog(
                 onDismissRequest = onLeave,
@@ -319,6 +318,8 @@ fun SessionScreen(
             )
             else -> Unit
         }
+        // Over the controls: they appear as the curtain goes up, not on top of it.
+        SessionStage(macName, stageSceneFor(state), onLeave, onRetry, onSignInAgain)
         // While recording, a red button in the corner says so and stops it.
         if (recording.isRecording) {
             Surface(
