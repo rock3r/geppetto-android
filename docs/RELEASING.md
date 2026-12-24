@@ -54,8 +54,8 @@ gh workflow run release.yml -R rock3r/geppetto-android -f version=0.1.1
 ```
 
 It signs and notarizes the same files as a release does, and keeps them as artifacts of the run for
-7 days. It creates no tag and no release. The app has versionCode 1, so every release installs over
-it. Anyone with a GitHub account can download the artifacts, because the repository is public.
+7 days. It creates no tag and no release. Its versionCode is one below that of the release, so it
+installs over older releases, and the release installs over it. Anyone with a GitHub account can download the artifacts, because the repository is public.
 
 ### Version numbers in local builds
 

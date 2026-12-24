@@ -18,12 +18,15 @@ public protocol HelperServices: AnyObject {
 public struct HelperInfo {
     public let computerName: String
     public let userName: String
+    /// The user's full name, which also works to sign in to Screen Sharing.
+    public let fullUserName: String
     /// The helper's own version, such as "0.1.0". The phone offers an update when its copy is newer.
     public let version: String
 
-    public init(computerName: String, userName: String, version: String) {
+    public init(computerName: String, userName: String, fullUserName: String = "", version: String) {
         self.computerName = computerName
         self.userName = userName
+        self.fullUserName = fullUserName
         self.version = version
     }
 
@@ -149,6 +152,16 @@ public final class ServerProtocol {
 
     private func start(_ message: JSON) throws -> Output {
         switch message["type"] as? String {
+        case "who":
+            // What a phone needs to choose a helper when it cannot see the Bonjour record. This may be
+            // asked from any network, so it says no names: only whether the phone's guess is right.
+            let user = (message["user"] as? String ?? "").lowercased()
+            let isSessionUser = !user.isEmpty && [info.userName, info.fullUserName].contains { $0.lowercased() == user }
+            phase = .closed
+            return try Output(frames: [Message.encode([
+                "type": "helper", "version": Message.protocolVersion, "id": state.helperID,
+                "pairing": pairing.isOpen, "sameUser": isSessionUser,
+            ])], close: true)
         case "pair.start":
             guard let version = message["version"] as? Int, version >= 1 else {
                 return fail(HelperError("version", "unsupported protocol version"))
@@ -185,7 +198,7 @@ public final class ServerProtocol {
                 "type": "session.accept", "ephemeral": Message.base64(Array(ephemeral.publicKey.x963Representation)),
             ])])
         default:
-            return fail(HelperError("malformed", "expected pair.start or session.start"))
+            return fail(HelperError("malformed", "expected who, pair.start or session.start"))
         }
     }
 

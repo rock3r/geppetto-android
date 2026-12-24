@@ -46,6 +46,9 @@ class LiveHelperTest {
             val output = process.inputStream.bufferedReader()
             val port = output.readLine()?.removePrefix("LISTENING ")?.trim()?.toIntOrNull() ?: error("helper did not start")
             val store = HelperPairingStore(File(dir, "phone.json"))
+            val probed = HelperProbe.find("127.0.0.1", System.getProperty("user.name"), listOf(port))
+            assertEquals(port, probed?.port)
+            assertTrue("pairing is open, for this user", probed!!.pairing && probed.sameUser)
 
             try {
                 HelperPairing.pair("127.0.0.1", port, "999999", "Live test", store)
@@ -54,6 +57,7 @@ class LiveHelperTest {
                 assertEquals(2, expected.triesLeft)
             }
             val paired = HelperPairing.pair("127.0.0.1", port, "271828", "Live test", store)
+            assertEquals("the same helper as the one asked", probed.id, paired.id)
             val client = HelperClient.connect("127.0.0.1", port, paired, store)
             try {
                 assertTrue(client.features.containsAll(listOf("shortcuts", "displays", "spaces", "focus")))

@@ -184,6 +184,29 @@ final class ProtocolTests: XCTestCase {
         XCTAssertEqual(reply["code"] as? String, "pairing-closed")
     }
 
+    func testWhoTellsAPhoneWithoutBonjourWhatItNeedsAndNoNames() throws {
+        func who(_ user: String?) throws -> JSON {
+            var question: JSON = ["type": "who", "version": 1]
+            question["user"] = user
+            let output = server().receive(try Message.encode(question))
+            XCTAssertTrue(output.close)
+            return try TestPhone.single(output)
+        }
+        let closed = try who(info.userName.uppercased())
+        XCTAssertEqual(closed["type"] as? String, "helper")
+        XCTAssertEqual(closed["id"] as? String, state.helperID)
+        XCTAssertEqual(closed["sameUser"] as? Bool, true)
+        XCTAssertEqual(closed["pairing"] as? Bool, false)
+        XCTAssertEqual(Set(closed.keys), ["type", "version", "id", "pairing", "sameUser"])
+        pairing.open()
+        let other = try who("someone-else")
+        XCTAssertEqual(other["sameUser"] as? Bool, false)
+        XCTAssertEqual(other["pairing"] as? Bool, true)
+        XCTAssertEqual(try who(nil)["sameUser"] as? Bool, false)
+        // Asking does not get in the way of a pairing.
+        XCTAssertNil(try TestPhone().pair(server(), code: pairing.code!))
+    }
+
     func testOnlyOnePairingAtATime() throws {
         pairing.open()
         let first = server()

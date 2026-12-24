@@ -77,6 +77,7 @@ class HelperSetup(
     private var work: Job? = null
     private var offered = false
     private var updateOffered = false
+    private var codeShown = false
 
     /** Call once the Mac's screen shows. */
     fun start() {
@@ -97,10 +98,16 @@ class HelperSetup(
     private fun onStatus(status: HelperStatus) {
         val step = _step.value
         when (status) {
-            is HelperStatus.CanPair -> when (step) {
-                // Without the user's interest in the helper, pairing waits in the Shortcuts sheet.
-                Step.Offer, is Step.OpenOnMac, is Step.Pair -> _step.value = Step.Pair(status)
-                else -> Unit
+            is HelperStatus.CanPair -> {
+                // A code on the Mac's screen means that someone wants to pair: ask for it, once for each code.
+                val newCode = status.showsCode && !codeShown
+                codeShown = status.showsCode
+                when (step) {
+                    // Without that, pairing waits in the Shortcuts sheet.
+                    Step.Offer, is Step.OpenOnMac, is Step.Pair -> _step.value = Step.Pair(status)
+                    null -> if (newCode) _step.value = Step.Pair(status)
+                    else -> Unit
+                }
             }
             is HelperStatus.Connected -> {
                 // This Mac has the helper. If it is removed later, that was the user's choice.

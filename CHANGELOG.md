@@ -12,6 +12,18 @@ notes are the section for that version, followed by the list of commits since th
 
 ## [Unreleased]
 
+### Added
+
+- Geppetto Helper works over a VPN such as Tailscale. Before, the phone found the helper only on the
+  same local network. This needs version 0.2.0 of the app and of the helper. The VPN and the Mac's
+  firewall must let TCP ports 43788 to 43791 through.
+- When the helper shows a pairing code on the Mac, the phone asks for it by itself. The Shortcuts
+  sheet has a new button, "Pair with the helper", which says what to check if no helper answers.
+
+### Changed
+
+- When no picture arrives from the Mac, the message now suggests closing other remote desktop apps.
+
 ## [0.1.0] - 2026-12-24
 
 The first release.

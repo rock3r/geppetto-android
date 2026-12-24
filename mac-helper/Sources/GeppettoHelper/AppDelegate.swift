@@ -35,7 +35,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
         }
         let computer = Host.current().localizedName ?? "Mac"
-        server = HelperServer(state: state, services: services, info: HelperInfo(computerName: computer, userName: NSUserName(), version: HelperInfo.bundleVersion), options: .init(), updater: updater)
+        server = HelperServer(state: state, services: services, info: HelperInfo(computerName: computer, userName: NSUserName(), fullUserName: NSFullUserName(), version: HelperInfo.bundleVersion), options: .init(), updater: updater)
         server.onChange = { [weak self] in self?.refresh() }
         services.onAccessibilityChange = { [weak self] in self?.refresh() }
         services.onAccessibilityNeeded = { [weak self] in

@@ -1072,7 +1072,7 @@ class HighPerformanceSession(
                 }
                 if (now >= firstPictureDeadline) {
                     val lost = statistics?.lostShareSince() ?: 0.0
-                    finish(State.Ended(heavyLossReason(lost) ?: "No picture arrived from the Mac.", canRetry = true))
+                    finish(State.Ended(heavyLossReason(lost) ?: "No picture arrived from the Mac. If another remote desktop app is connected to it, close that app and try again.", canRetry = true))
                     return
                 }
                 continue

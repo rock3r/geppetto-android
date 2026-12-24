@@ -407,6 +407,7 @@ fun SessionScreen(
                     spaces = helperSpaces,
                     onPair = { code -> helper?.pair(code) ?: "The helper is not available." },
                     onRetry = { helper?.retry() },
+                    onLook = { if (helper != null) helper.lookNow() else "The helper is not available." },
                     onInstall = helperSetup?.takeIf { it.bundledVersion != null && session.canTransferFiles }?.let {
                         {
                             shortcutsOpen = false

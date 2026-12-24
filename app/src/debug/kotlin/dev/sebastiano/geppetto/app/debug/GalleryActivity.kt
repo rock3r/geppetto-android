@@ -35,7 +35,11 @@ import dev.sebastiano.geppetto.app.data.SavedMac
 import dev.sebastiano.geppetto.app.helper.HelperBundle
 import dev.sebastiano.geppetto.app.helper.HelperConnection
 import dev.sebastiano.geppetto.app.helper.HelperException
+import dev.sebastiano.geppetto.app.helper.HelperDiscovery
+import dev.sebastiano.geppetto.app.helper.HelperLink
+import dev.sebastiano.geppetto.app.helper.HelperPairingStore
 import dev.sebastiano.geppetto.app.helper.HelperSetup
+import java.io.File
 import dev.sebastiano.geppetto.app.helper.HelperStatus
 import dev.sebastiano.geppetto.app.helper.ResolvedHelper
 import dev.sebastiano.geppetto.app.session.RemoteSession
@@ -102,6 +106,25 @@ private fun Scene(scene: String) = when (scene) {
     "someone" -> Session(SessionState.SomeoneElseSignedIn("Maria"))
     "sound" -> ToneTest()
     "session" -> Session(SessionState.Streaming(1920, 1080))
+    // A real helper that Bonjour does not reach, as over a VPN. On the computer that runs the emulator:
+    // GeppettoHelper --headless --state-dir DIR --port 43788 --pair-code 123456
+    "helper-tunnel" -> {
+        val context = LocalContext.current
+        val scope = rememberCoroutineScope()
+        val link = remember {
+            HelperLink(
+                HelperPairingStore(File(context.cacheDir, "tunnel-${System.nanoTime()}.json")), HelperDiscovery(context), scope,
+                macName = "Berlin", macHost = "10.0.2.2", userName = null,
+            )
+        }
+        val setup = remember {
+            HelperSetup(link, null, scope, mayOffer = { false }, stopOffering = {}, upload = { file, _ -> file.name }).also {
+                link.start()
+                it.start()
+            }
+        }
+        Session(SessionState.Streaming(1920, 1080), setup, helper = link)
+    }
     // For the pictures in the README: a drawing of a Mac's desktop in the shape of the phone.
     "demo" -> {
         val context = LocalContext.current
@@ -148,13 +171,13 @@ private fun Settings() {
 }
 
 @Composable
-private fun Session(state: SessionState, setup: HelperSetup? = null, desktop: Bitmap? = null) = GeppettoTheme(darkTheme = true) {
+private fun Session(state: SessionState, setup: HelperSetup? = null, desktop: Bitmap? = null, helper: HelperLink? = null) = GeppettoTheme(darkTheme = true) {
     val session = remember { PaintedSession(desktop) }
     var mode by remember { mutableStateOf(PointerMode.Direct) }
     SessionScreen(
         macName = studio.name, session = session, state = state,
         shortcuts = ShortcutSet.defaults(), shortcutEdits = ShortcutEdits(), onShortcutEditsChange = {},
-        helper = null, pointerMode = mode, onPointerMode = { mode = it }, shareClipboard = false,
+        helper = helper, pointerMode = mode, onPointerMode = { mode = it }, shareClipboard = false,
         sharedFiles = emptyList(), onSharedFilesHandled = {},
         externalScreen = null, showOnExternal = false, onShowOnExternal = {},
         onLeave = {}, onRetry = {}, onSignInAgain = {}, helperSetup = setup,

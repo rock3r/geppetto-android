@@ -6,16 +6,21 @@ import Network
 public final class HelperServer {
     public static let serviceType = "_geppetto-helper._tcp"
 
+    /// Where a phone looks when Bonjour does not reach it, for example over a VPN (docs/HELPER.md,
+    /// "Other networks"). There are several because each signed-in user runs a helper of their own.
+    /// They are below the ports that macOS hands out by itself (49152 and up).
+    public static let ports: [UInt16] = [43788, 43789, 43790, 43791]
+
     public struct Options {
-        /// 0 picks a free port.
-        public var port: UInt16 = 0
+        /// The ports to try, in order; 0 picks a free one.
+        public var ports: [UInt16]
         /// Accept connections only from this Mac (headless development mode).
         public var loopbackOnly = false
         /// Advertise with Bonjour.
         public var advertise = true
 
-        public init(port: UInt16 = 0, loopbackOnly: Bool = false, advertise: Bool = true) {
-            self.port = port
+        public init(ports: [UInt16] = HelperServer.ports + [0], loopbackOnly: Bool = false, advertise: Bool = true) {
+            self.ports = ports
             self.loopbackOnly = loopbackOnly
             self.advertise = advertise
         }
@@ -28,6 +33,8 @@ public final class HelperServer {
     private let options: Options
     private let updater: HelperUpdater?
     private var listener: NWListener?
+    /// The entry of `options.ports` in use, or tried next.
+    private var portIndex = 0
     private var connections = [ObjectIdentifier: Connection]()
     private var expiryTimer: Timer?
 
@@ -63,6 +70,7 @@ public final class HelperServer {
             listener.cancel()
             self.listener = nil
             port = nil
+            portIndex = 0
         }
         expiryTimer?.invalidate()
         if let expiry = pairing.expiry {
@@ -88,17 +96,19 @@ public final class HelperServer {
     }
 
     private func startListening() {
+        let wanted = options.ports.indices.contains(portIndex) ? options.ports[portIndex] : 0
+        let wantedPort = NWEndpoint.Port(rawValue: wanted) ?? .any
         let parameters = NWParameters.tcp
         parameters.allowLocalEndpointReuse = true
         if options.loopbackOnly {
-            parameters.requiredLocalEndpoint = NWEndpoint.hostPort(host: .ipv4(.loopback), port: NWEndpoint.Port(rawValue: options.port) ?? .any)
+            parameters.requiredLocalEndpoint = NWEndpoint.hostPort(host: .ipv4(.loopback), port: wantedPort)
         }
         do {
             let listener: NWListener
             if options.loopbackOnly {
                 listener = try NWListener(using: parameters)
             } else {
-                listener = try NWListener(using: parameters, on: NWEndpoint.Port(rawValue: options.port) ?? .any)
+                listener = try NWListener(using: parameters, on: wantedPort)
             }
             if options.advertise {
                 let txt = NWTXTRecord([
@@ -121,7 +131,14 @@ public final class HelperServer {
                 case let .failed(error):
                     NSLog("Geppetto Helper: listener failed: \(error)")
                     listener.cancel()
-                    if self.listener === listener { self.listener = nil }
+                    guard self.listener === listener else { return }
+                    self.listener = nil
+                    if case .posix(.EADDRINUSE) = error, portIndex + 1 < options.ports.count {
+                        portIndex += 1
+                        update()
+                        return
+                    }
+                    portIndex = 0
                     // Try again a little later, for example after a network change.
                     DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in self?.update() }
                 default:

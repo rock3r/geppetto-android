@@ -5,11 +5,13 @@ import android.os.Build
 import dev.sebastiano.geppetto.app.shortcuts.ShortcutSet
 import java.io.IOException
 import java.net.InetAddress
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -24,7 +26,11 @@ sealed interface HelperStatus {
     data object NotFound : HelperStatus
 
     /** A helper for this Mac is open for pairing; this phone is not paired with it. */
-    data class CanPair(val helper: ResolvedHelper) : HelperStatus
+    data class CanPair(
+        val helper: ResolvedHelper,
+        /** The Mac shows a pairing code right now. False also when that is not known. */
+        val showsCode: Boolean = false,
+    ) : HelperStatus
 
     /** Connected; [focusWatched] is false while the Mac's Accessibility permission is missing. */
     data class Connected(
@@ -82,6 +88,7 @@ class HelperLink(
     fun start() {
         if (looking != null) return
         looking = scope.launch {
+            launch { probe() }
             val resolved = LinkedHashMap<String, ResolvedHelper>()
             discovery.found().collect { found ->
                 for (helper in found) {
@@ -95,6 +102,38 @@ class HelperLink(
         }
     }
 
+    /** Keeps asking the session's own address, which works on networks that Bonjour does not reach. */
+    private suspend fun probe() {
+        var asked = 0
+        while (true) {
+            // After a failure the user decides when to try again, and reads why until then.
+            if (_status.value is HelperStatus.NotFound || _status.value is HelperStatus.CanPair) askNow()
+            delay(if (asked++ < PROBES_IN_A_HURRY) PROBE_PAUSE else PROBE_LONG_PAUSE)
+        }
+    }
+
+    /** Asks once. Returns whether a helper answered. */
+    private suspend fun askNow(): Boolean {
+        val answer = HelperProbe.find(macHost, userName)
+        val known = _status.value as? HelperStatus.CanPair
+        if (answer == null) {
+            // The code may be gone from the Mac's screen, but Bonjour may still see the helper.
+            if (known?.showsCode == true) _status.compareAndSet(known, known.copy(showsCode = false))
+            return false
+        }
+        val helper = known?.helper?.takeIf { it.helperId == answer.id && it.port == answer.port }
+            ?: ResolvedHelper(macHost, answer.port, macName, if (answer.sameUser) userName.orEmpty() else "", answer.id)
+        onFound(helper, answer.pairing)
+        return true
+    }
+
+    /** Looks for the helper at the user's request. Returns a message for the user if none answers. */
+    suspend fun lookNow(): String? {
+        if (askNow() || _status.value != HelperStatus.NotFound) return null
+        return "No helper answered at $macHost. On the Mac, open Geppetto Helper so that it shows a code. It must be version 0.2.0 or later " +
+            "to pair over a VPN, and the VPN and the Mac’s firewall must let TCP ports ${HelperProbe.PORTS.first()} to ${HelperProbe.PORTS.last()} through."
+    }
+
     private suspend fun addresses(): Set<String> = macAddresses ?: withContext(Dispatchers.IO) {
         try {
             InetAddress.getAllByName(macHost).mapNotNull { it.hostAddress }.toSet()
@@ -103,11 +142,13 @@ class HelperLink(
         }
     }.also { macAddresses = it }
 
-    private suspend fun onFound(helper: ResolvedHelper) {
+    private suspend fun onFound(helper: ResolvedHelper, showsCode: Boolean? = null) {
         if (client?.isOpen == true) return
         val paired = store.helper(helper.helperId)
         if (paired == null) {
-            _status.value = HelperStatus.CanPair(helper)
+            // Bonjour does not say whether the code shows: keep what the helper itself said.
+            val before = (_status.value as? HelperStatus.CanPair)?.takeIf { it.helper.helperId == helper.helperId }
+            _status.value = HelperStatus.CanPair(helper, showsCode ?: before?.showsCode ?: false)
         } else {
             connect(helper, paired)
         }
@@ -203,6 +244,12 @@ class HelperLink(
         looking?.cancel()
         client?.close()
         client = null
+    }
+
+    private companion object {
+        val PROBE_PAUSE = 3.seconds
+        val PROBE_LONG_PAUSE = 10.seconds
+        const val PROBES_IN_A_HURRY = 40
     }
 }
 

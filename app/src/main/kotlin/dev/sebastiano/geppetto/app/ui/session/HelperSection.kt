@@ -45,6 +45,8 @@ class HelperSheetState(
     /** Pairs with the code from the helper's menu; returns a message for the user on failure. */
     val onPair: suspend (String) -> String?,
     val onRetry: () -> Unit,
+    /** Looks for the helper now; returns a message for the user if none answers. */
+    val onLook: suspend () -> String?,
     /** Copies the helper to the Mac; `null` if this app came without one. */
     val onInstall: (() -> Unit)? = null,
     /** Updates the connected helper; `null` if it is up to date. */
@@ -117,8 +119,9 @@ fun HelperPanel(state: HelperSheetState) {
             HelperStatus.NotFound -> {
                 Note(
                     "Geppetto Helper on the Mac reads its shortcuts and desktops, and opens this keyboard when you click a text field. " +
-                        "To pair it, choose Pair a Phone in its menu on the Mac, or open the Geppetto Helper app again. It shows up here then.",
+                        "To pair it, choose Pair a Phone in its menu on the Mac, or open the Geppetto Helper app again.",
                 )
+                LookForHelper(state.onLook)
                 state.onInstall?.let { TextButton(onClick = it) { Text("Add the helper to this Mac") } }
             }
             is HelperStatus.CanPair -> PairForm(status, state.onPair)
@@ -138,6 +141,25 @@ fun HelperPanel(state: HelperSheetState) {
             }
         }
     }
+}
+
+@Composable
+private fun LookForHelper(onLook: suspend () -> String?) {
+    var problem by remember { mutableStateOf<String?>(null) }
+    var looking by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    Button(
+        onClick = {
+            looking = true
+            problem = null
+            scope.launch {
+                problem = onLook()
+                looking = false
+            }
+        },
+        enabled = !looking,
+    ) { Text(if (looking) "Looking for the helper…" else "Pair with the helper") }
+    problem?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
 }
 
 @Composable

@@ -110,7 +110,7 @@ class HelperClient private constructor(
         request("update.begin", JSONObject().put("size", zip.size).put("sha256", digest))
         for (offset in zip.indices step UPDATE_PIECE) {
             val piece = zip.copyOfRange(offset, minOf(offset + UPDATE_PIECE, zip.size))
-            request("update.data", JSONObject().put("offset", offset).put("data", piece.base64()))
+            request("update.data", JSONObject().put("offset", offset).put("data", piece.base64()), PIECE_TIMEOUT_MS)
             progress((offset + piece.size).toFloat() / zip.size)
         }
         request("update.install", timeoutMs = INSTALL_TIMEOUT_MS)
@@ -176,9 +176,10 @@ class HelperClient private constructor(
     companion object {
         const val PROTOCOL_VERSION = 1
 
-        /** A session never waits longer than this for the helper. */
-        const val CONNECT_TIMEOUT_MS = 2_000
+        /** For each step of connecting. A tunnel can be slow; the session does not wait for this. */
+        const val CONNECT_TIMEOUT_MS = 5_000
         const val REQUEST_TIMEOUT_MS = 5_000L
+        private const val PIECE_TIMEOUT_MS = 60_000L
         private const val INSTALL_TIMEOUT_MS = 60_000L
 
         /** A frame holds 1 MiB, and Base64 makes the bytes a third larger. */

@@ -112,11 +112,28 @@ There is no other update path. The helper never contacts the internet, so it nee
 - The menu bar menu lists paired phones and can remove any of them. Geppetto's Mac settings can
   remove the pairing from the phone's side.
 
+## Other networks
+
+Bonjour stays on the local network, so it does not find the helper over a VPN such as Tailscale.
+Since version 0.2.0, Geppetto also asks the address that the session uses.
+
+- The helper listens on the first free TCP port of 43788, 43789, 43790 and 43791. There are four
+  because each signed-in user runs a helper. The VPN and the Mac's firewall must let them through.
+- The phone asks all four ports, every 3 seconds for the first 2 minutes and then every 10 seconds:
+  `{"type":"who","version":1,"user":…}`, with the user name of the session.
+- The helper answers `{"type":"helper","version":1,"id":…,"pairing":…,"sameUser":…}` and closes the
+  connection. `pairing` says whether the pairing window is open. `sameUser` says whether the helper
+  runs for that user, by short or full name. The answer holds no names, because anyone who can reach
+  the port can ask.
+- The answer is not proof of anything. Pairing and the key exchange work as on the local network, and
+  prove who is there.
+- When the pairing window opens, the phone shows the code field by itself. "Pair with the helper" in
+  the Shortcuts sheet looks at once, and says what to check if nothing answers.
+
 ## Connection
 
-- Geppetto connects to the helper on the local network when a session starts, and closes the
-  connection when the session ends. A session never waits for the helper: if the helper does not
-  answer within two seconds, Geppetto goes on without it.
+- Geppetto connects to the helper when a session starts, and closes the connection when the session
+  ends. A session never waits for the helper.
 - The helper listens only while at least one phone is paired, or while the pairing window is open.
   It advertises itself with Bonjour only while it listens.
 - Messages are JSON objects, one per frame, each frame prefixed with its length (32-bit, big
@@ -337,8 +354,8 @@ on the Mac that holds the identity: over SSH the keychain is locked (`errSecInte
 - **Several users on one Mac.** Geppetto must match the helper to the user whose session it
   shows. The Bonjour record carries the user name for this. Check it when Geppetto shows another
   user's session ("Use my own session").
-- **Network.** The helper needs the phone and the Mac on the same local network, like Bonjour
-  discovery of Macs today. Geppetto sessions over other networks work without the helper.
+- **All four ports taken.** The helper then listens on any free port. Bonjour still finds it on the
+  local network, but a phone on another network does not.
 
 ## Wiring
 

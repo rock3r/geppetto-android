@@ -75,6 +75,28 @@ class HelperSetupTest {
     }
 
     @Test
+    fun aCodeOnTheMacAsksForItOncePerCode() = runTest {
+        mayOffer = false
+        val setup = setup()
+        link.status.value = canPair
+        runCurrent()
+        assertNull("a helper that shows no code does not interrupt", setup.step.value)
+        val withCode = canPair.copy(showsCode = true)
+        link.status.value = withCode
+        runCurrent()
+        assertEquals(Step.Pair(withCode), setup.step.value)
+        setup.dismiss()
+        link.status.value = withCode.copy(helper = withCode.helper.copy(port = 4001))
+        runCurrent()
+        assertNull("the same code, after Not now", setup.step.value)
+        link.status.value = canPair
+        runCurrent()
+        link.status.value = withCode
+        runCurrent()
+        assertEquals("a new code", Step.Pair(withCode), setup.step.value)
+    }
+
+    @Test
     fun noOfferWhenRuledOutOrAlreadyThereOrNothingToInstall() = runTest {
         mayOffer = false
         val ruledOut = setup()
