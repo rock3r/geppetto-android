@@ -20,6 +20,11 @@ notes are the section for that version, followed by the list of commits since th
 - When the helper shows a pairing code on the Mac, the phone asks for it by itself. The Shortcuts
   sheet has a new button, "Pair with the helper", which says what to check if no helper answers.
 
+### Fixed
+
+- A double tap in direct mode is now a double click. Before, the second tap moved the pointer, so
+  the Mac often saw two single clicks.
+
 ### Changed
 
 - When no picture arrives from the Mac, the message now suggests closing other remote desktop apps.

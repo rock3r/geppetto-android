@@ -49,6 +49,10 @@ but that cannot work without delaying every tap: the Mac would take the tap and 
 follows for a double click, which selects words in text and zooms a window from its title bar.
 Only trackpad mode accepts that delay, because a Mac trackpad has it too.
 
+Tap twice for a double click. Two taps never land on exactly the same spot, and the Mac counts a
+double click only when both clicks are close together. So a second tap within the double-tap time
+and 40 dp clicks exactly where the first one did. A third tap does too, for a triple click.
+
 The Mac's pointer is drawn on the phone in both modes. In High Performance mode the Mac leaves
 the pointer out of the video (`isCursorCaptured=0` in its log), so before this the user could
 not see it.

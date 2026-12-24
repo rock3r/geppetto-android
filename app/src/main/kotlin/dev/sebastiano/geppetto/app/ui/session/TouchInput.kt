@@ -44,7 +44,8 @@ class PointerState(mode: PointerMode) {
  * Touch on the Mac's picture, in the mode [pointer] names (docs/INTERACTION.md):
  *
  * Direct mode: the pointer jumps to the finger. A tap clicks there at once; pressing and moving
- * drags with the button down.
+ * drags with the button down. A second tap soon after and close by clicks exactly where the first
+ * one did: two taps never land on the same spot, and the Mac takes clicks apart for two single ones.
  *
  * Trackpad mode: the pointer moves by the finger's movement, faster for faster moves. A tap clicks
  * where the pointer is; a tap and then a press that moves drags. So that the Mac does not take that
@@ -77,6 +78,8 @@ suspend fun PointerInputScope.touchInput(
     val doubleTap = viewConfiguration.doubleTapTimeoutMillis
     // A trackpad tap's click, waiting to see whether a drag follows.
     var pendingClick: Job? = null
+    // Direct mode's last tap, for the second tap of a double tap.
+    var lastTap: Tap? = null
 
     fun clamp(point: Offset) = Offset(
         point.x.coerceIn(0f, (contentSize.width - 1).toFloat()),
@@ -125,9 +128,16 @@ suspend fun PointerInputScope.touchInput(
         if (mode == PointerMode.Trackpad) {
             // Start from where the Mac says its pointer is: the Mac's own mouse may have moved it.
             session.cursor.value.position?.let { pointer.position = Offset(it.x.toFloat(), it.y.toFloat()) }
-        } else if (onPicture) {
+        }
+        // The second tap of a double tap leaves the pointer where the first one clicked.
+        var stays = mode == PointerMode.Direct && onPicture &&
+            isSecondTap(lastTap, Tap(down.position, down.uptimeMillis), doubleTap, DOUBLE_TAP_DISTANCE_DP * density)
+        lastTap = null
+        fun land() {
+            stays = false
             moveTo(viewport.toContent(down.position))
         }
+        if (mode == PointerMode.Direct && onPicture && !stays) land()
 
         var phase = Phase.Undecided
         var last = down.position
@@ -147,6 +157,7 @@ suspend fun PointerInputScope.touchInput(
 
         fun startPrecise(at: Offset) {
             payOwedClick()
+            if (stays) land()
             phase = Phase.Precise
             preciseFingerStart = at
             precisePointerStart = pointer.position ?: clamp(viewport.toContent(at))
@@ -225,6 +236,7 @@ suspend fun PointerInputScope.touchInput(
                             if (buttonDown) release(PointerButton.Primary)
                             buttonDown = false
                             payOwedClick()
+                            if (stays) land()
                             phase = Phase.TwoFingers
                             twoStartCentroid = centroid
                             twoStartSpan = span
@@ -278,6 +290,8 @@ suspend fun PointerInputScope.touchInput(
                     // The tap before a trackpad drag is part of the drag, not a click.
                     owedClick = false
                     if (phase == Phase.Dragging) {
+                        // Not a second tap after all: drag from under the finger.
+                        if (stays) land()
                         press(PointerButton.Primary)
                         buttonDown = true
                     }
@@ -310,7 +324,11 @@ suspend fun PointerInputScope.touchInput(
         when {
             phase == Phase.TwoFingers && maxFingers == 2 && lastTime - down.uptimeMillis < longPress -> click(PointerButton.Secondary)
             phase != Phase.Undecided || !onPicture -> payOwedClick()
-            mode == PointerMode.Direct -> click()
+            mode == PointerMode.Direct -> {
+                click()
+                // A third tap clicks there too: a triple click selects a line.
+                lastTap = Tap(down.position, lastTime)
+            }
             owedClick -> {
                 // The second tap of a double tap: both clicks, now.
                 click()
@@ -323,6 +341,14 @@ suspend fun PointerInputScope.touchInput(
         }
     }
 }
+
+/** Where and when a finger tapped. */
+internal data class Tap(val position: Offset, val uptimeMillis: Long)
+
+/** Whether [next] lands soon enough after [previous] lifted, and close enough, to be meant for the same spot. */
+internal fun isSecondTap(previous: Tap?, next: Tap, timeoutMillis: Long, distance: Float): Boolean =
+    previous != null && next.uptimeMillis - previous.uptimeMillis <= timeoutMillis &&
+        (next.position - previous.position).getDistance() <= distance
 
 private enum class Phase {
     Undecided, Moving, Dragging, Precise, TwoFingers, Scrolling, Pinching, ThreeFingers, Finished;
@@ -348,6 +374,9 @@ internal fun swipeAction(moved: Offset, distance: Float): MacAction? {
 
 /** How far three fingers move before the swipe counts, in dp. */
 private const val SWIPE_DISTANCE_DP = 48f
+
+/** How far apart the taps of a double tap may land, in dp. */
+private const val DOUBLE_TAP_DISTANCE_DP = 40f
 
 /** Precise mode moves the pointer at this fraction of the finger's speed. */
 private const val PRECISE_SPEED = 0.5f

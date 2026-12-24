@@ -42,6 +42,7 @@ import dev.sebastiano.geppetto.app.helper.HelperSetup
 import java.io.File
 import dev.sebastiano.geppetto.app.helper.HelperStatus
 import dev.sebastiano.geppetto.app.helper.ResolvedHelper
+import dev.sebastiano.geppetto.app.session.PointerButton
 import dev.sebastiano.geppetto.app.session.RemoteSession
 import dev.sebastiano.geppetto.app.session.SessionState
 import dev.sebastiano.geppetto.app.session.UnavailableSession
@@ -258,6 +259,14 @@ private fun rememberHelperSetup(scene: String): HelperSetup {
 
 /** A session that paints [desktop], or a plain blue picture, where the Mac's would be. */
 private class PaintedSession(private val desktop: Bitmap?, private val none: RemoteSession = UnavailableSession()) : RemoteSession by none {
+    // `adb logcat -s GalleryPointer` shows what the gestures ask of the Mac.
+    override fun movePointer(x: Int, y: Int) = log("move", x, y)
+    override fun pressPointer(button: PointerButton, x: Int, y: Int) = log("press $button", x, y)
+    override fun releasePointer(button: PointerButton, x: Int, y: Int) = log("release $button", x, y)
+    private fun log(what: String, x: Int, y: Int) {
+        android.util.Log.d("GalleryPointer", "$what $x,$y")
+    }
+
     override val state = MutableStateFlow<SessionState>(SessionState.Streaming(1920, 1080))
 
     private val handler = Handler(Looper.getMainLooper())
