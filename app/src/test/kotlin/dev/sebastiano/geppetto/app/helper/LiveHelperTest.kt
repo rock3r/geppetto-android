@@ -70,6 +70,10 @@ class LiveHelperTest {
                 } catch (unsupported: HelperException.Unsupported) {
                     println("live helper spaces: unsupported (${unsupported.message})")
                 }
+                assertTrue("addresses" in client.features)
+                val addresses = client.addresses()
+                println("live helper addresses: ${addresses.size}, ${addresses.count { it.vpn }} for a VPN")
+                assertTrue("this computer's own link is not an address for a phone", addresses.none { it.address.startsWith("127.") })
                 println("live helper focus active: ${client.watchFocus()}")
                 client.unwatchFocus()
                 try {

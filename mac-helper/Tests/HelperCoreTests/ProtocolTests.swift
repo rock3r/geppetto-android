@@ -10,6 +10,7 @@ final class FakeServices: HelperServices {
     func shortcuts() throws -> JSON { ["AppleSymbolicHotKeys": ["32": ["enabled": true, "value": ["type": "standard", "parameters": [65535, 126, 262144]]]]] }
     func displays() throws -> JSON { ["displays": [["id": 1, "name": "Built-in", "main": true]]] }
     func spaces() throws -> JSON { throw HelperError.unsupported("no SkyLight in tests") }
+    func addresses() throws -> JSON { ["addresses": [["address": "100.64.0.7", "vpn": true]]] }
     func addFocusWatcher(_ watcher: ObjectIdentifier) -> JSON {
         watchers.insert(watcher)
         onAddWatcher?()
@@ -134,6 +135,8 @@ final class ProtocolTests: XCTestCase {
         XCTAssertNotNil((shortcuts["result"] as? JSON)?["AppleSymbolicHotKeys"])
         let spaces = try phone.request(connection, "spaces.list")
         XCTAssertEqual((spaces["error"] as? JSON)?["code"] as? String, "unsupported")
+        let addresses = try phone.request(connection, "addresses.list")
+        XCTAssertEqual(((addresses["result"] as? JSON)?["addresses"] as? [JSON])?.first?["address"] as? String, "100.64.0.7")
         let switchSpace = try phone.request(connection, "spaces.switch")
         XCTAssertEqual((switchSpace["error"] as? JSON)?["code"] as? String, "unsupported")
         let unknown = try phone.request(connection, "files.read")

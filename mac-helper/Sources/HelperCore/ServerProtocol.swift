@@ -8,6 +8,8 @@ public protocol HelperServices: AnyObject {
     func shortcuts() throws -> JSON
     func displays() throws -> JSON
     func spaces() throws -> JSON
+    /// The addresses that reach this Mac.
+    func addresses() throws -> JSON
     /// Starts focus events for `watcher`. Returns `["active": Bool]`; when the Accessibility
     /// permission is missing, `active` is false and events start once it is granted.
     func addFocusWatcher(_ watcher: ObjectIdentifier) -> JSON
@@ -37,7 +39,7 @@ public struct HelperInfo {
 }
 
 public final class ServerProtocol {
-    public static let features = ["shortcuts", "displays", "spaces", "focus", "events"]
+    public static let features = ["shortcuts", "displays", "spaces", "focus", "events", "addresses"]
 
     public struct Output {
         public var frames: [Data] = []
@@ -255,6 +257,7 @@ public final class ServerProtocol {
             case "shortcuts.get": return Message.response(id: id, result: try services.shortcuts())
             case "displays.list": return Message.response(id: id, result: try services.displays())
             case "spaces.list": return Message.response(id: id, result: try services.spaces())
+            case "addresses.list": return Message.response(id: id, result: try services.addresses())
             case "focus.watch":
                 watchingFocus = true
                 return Message.response(id: id, result: services.addFocusWatcher(ObjectIdentifier(self)))

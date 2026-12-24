@@ -28,7 +28,10 @@ import dev.sebastiano.geppetto.app.helper.HelperLink
 import dev.sebastiano.geppetto.app.helper.HelperSetup
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.runningFold
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 
 /**
  * Owns one session for one Mac. It lives as long as the session screen's back-stack entry, so a
@@ -43,15 +46,23 @@ class SessionViewModel(
     private var password: String? = null
     private var passwordTaken = false
 
+    /** The address in use: the Mac's usual one, or another where its helper proved itself. */
+    private var host = mac.host
+    private var helperHost: String? = null
+    private var opening: Job? = null
+
     // Opening a saved password can take a while in StrongBox, so it happens off the main thread;
     // the screen shows "Connecting…" meanwhile.
-    private val _session = MutableStateFlow<RemoteSession>(StartingSession)
+    private val _session = MutableStateFlow<RemoteSession>(StartingSession())
     val session: StateFlow<RemoteSession> = _session.asStateFlow()
 
     private val _shortcuts = MutableStateFlow<ShortcutSet?>(null)
 
     /** The link to Geppetto Helper on the Mac, started once the session streams. */
-    val helper = HelperLink(graph.helperStore, graph.helperDiscovery, viewModelScope, mac.name, mac.host, mac.username.ifBlank { null }, graph.sessionLog::note)
+    val helper = HelperLink(
+        graph.helperStore, graph.helperDiscovery, viewModelScope, mac.name, { host }, mac.username.ifBlank { null }, graph.sessionLog::note,
+        onAddresses = { helperId, addresses -> graph.macStore.learnAddresses(mac.id, helperId, addresses) },
+    )
 
     /** Installs the helper on the Mac, or updates it, when the user agrees. */
     val helperSetup = HelperSetup(
@@ -73,7 +84,7 @@ class SessionViewModel(
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     init {
-        viewModelScope.launch {
+        opening = viewModelScope.launch {
             password = withContext(Dispatchers.IO) { graph.takePassword(mac) }
             passwordTaken = true
             _session.value = open()
@@ -109,9 +120,13 @@ class SessionViewModel(
         @OptIn(ExperimentalCoroutinesApi::class)
         _session.flatMapLatest { session -> session.state.filter { it is SessionState.Streaming }.take(1) }
             .onEach {
-                helper.start()
+                // A link to the address of an earlier try can look alive long after the phone changed networks.
+                if (helperHost != null && helperHost != host) helper.retry() else helper.start()
+                helperHost = host
                 helperSetup.start()
                 val password = password ?: return@onEach
+                // SSH trusts a new address at first sight. Elsewhere the helper reads the shortcuts.
+                if (host != mac.host) return@onEach
                 _shortcuts.value = graph.shortcutReader.read(mac.host, mac.username, password)
             }
             .launchIn(viewModelScope)
@@ -134,19 +149,30 @@ class SessionViewModel(
     /** The user ended the session from its notification, maybe while the app was in the background. */
     private fun disconnect() {
         if (_session.value.state.value is SessionState.Ended) return
+        opening?.cancel()
         _session.value.close()
         _session.value = EndedSession(SessionState.Ended("You disconnected from ${mac.name}.", canRetry = true))
     }
 
-    private fun open(): RemoteSession {
+    private suspend fun open(): RemoteSession {
         val password = password
             ?: return EndedSession(SessionState.Ended("Sign in to connect.", canRetry = false, credentialsRejected = true))
-        return graph.sessionFactory.open(
+        val saved = graph.macStore.find(mac.id) ?: mac
+        val found = graph.macRoute.find(saved)
+        host = found ?: mac.host
+        val session = graph.sessionFactory.open(
             ConnectionRequest(
-                mac.host, mac.port, mac.username, password, display.widthPoints, display.heightPoints, display.scale,
-                requireProof = graph.macStore.find(mac.id)?.provedItself ?: mac.provedItself,
+                host, mac.port, mac.username, password, display.widthPoints, display.heightPoints, display.scale,
+                // At another address only the login that never gives the password away.
+                requireProof = saved.provedItself || host != mac.host,
             ),
         )
+        when {
+            found == null -> graph.sessionLog.note("route: no address answered; trying the usual one")
+            host != mac.host -> graph.sessionLog.note("route: the usual address did not answer; the helper proved itself at another")
+        }
+        val needsVpn = found == null && saved.otherAddresses.any { it.vpn } && !graph.isOnVpn()
+        return if (needsVpn) HintedSession(session, "If you are away from its network, turn on the VPN on this phone.", viewModelScope) else session
     }
 
     /** The window changed shape (a rotation, a fold, a resize): ask the Mac for a matching display. */
@@ -158,8 +184,11 @@ class SessionViewModel(
 
     fun retry() {
         if (!passwordTaken) return
+        opening?.cancel()
         _session.value.close()
-        _session.value = open()
+        _session.value = StartingSession()
+        // Again from the start: the phone may be on another network by now.
+        opening = viewModelScope.launch { _session.value = open() }
     }
 
     override fun onCleared() {
@@ -172,9 +201,19 @@ class SessionViewModel(
 /** The size to ask the Mac for, in points, from the window this screen has. */
 data class DisplayRequest(val widthPoints: Int, val heightPoints: Int, val scale: Int)
 
-/** Stands in while the password is being opened. */
-private object StartingSession : RemoteSession by UnavailableSession() {
+/** Stands in while the password is being opened and the Mac's address is found. */
+private class StartingSession : RemoteSession by UnavailableSession() {
     override val state: StateFlow<SessionState> = MutableStateFlow(SessionState.Connecting)
+}
+
+/** Adds [hint] to the reason when [session] ends before the Mac answered. */
+internal class HintedSession(session: RemoteSession, hint: String, scope: CoroutineScope) : RemoteSession by session {
+    override val state: StateFlow<SessionState> = session.state
+        .runningFold(false to session.state.value) { (answered, _), state ->
+            (answered || state !is SessionState.Connecting && state !is SessionState.Ended) to state
+        }
+        .map { (answered, state) -> if (state is SessionState.Ended && !answered) state.copy(reason = "${state.reason} $hint") else state }
+        .stateIn(scope, SharingStarted.Eagerly, session.state.value)
 }
 
 /** A session that ended before it began. */

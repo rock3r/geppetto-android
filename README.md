@@ -26,7 +26,8 @@ Then set up the Mac as described below.
 ## What works
 
 - **Finding Macs.** Macs on the same network appear by themselves (Bonjour). Any other Mac can be
-  added by host name or IP address, for example over a VPN.
+  added by host name or IP address, for example over a VPN. With Geppetto Helper, a Mac that you
+  used at home also opens over a VPN such as Tailscale, with nothing to type.
 - **Signing in** with the user name and password of an account on the Mac. Geppetto can remember
   the password. It stays on the phone, encrypted with a key from the Android Keystore, and can
   ask for a fingerprint, face or screen lock before each use.

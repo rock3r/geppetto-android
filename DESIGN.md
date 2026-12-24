@@ -21,8 +21,9 @@ break this. The values are in `ui/theme/Color.kt`; screens use only theme roles.
 
 - **Red is the only colour.** It means trouble or a recording in progress. Never use it for anything
   else, not even for Disconnect.
-- **A lit card means "ready".** A saved Mac seen on the network gets the strongest contrast. The
-  others stay quiet. The card also says "On this network", so the meaning does not depend on colour.
+- **A lit card means "ready".** A saved Mac seen on the network, or over a VPN, gets the
+  strongest contrast. The others stay quiet. The card also says "On this network" or "Over VPN", so
+  the meaning does not depend on colour.
 - **Dark mode is pure black.** The light theme is almost white.
 - **A session is always dark**, in both themes, so that nothing around the Mac's picture shines.
 

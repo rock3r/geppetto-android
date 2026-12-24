@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package dev.sebastiano.geppetto.app.helper
 
+import dev.sebastiano.geppetto.app.data.MacAddress
 import dev.sebastiano.geppetto.app.shortcuts.ShortcutSet
 import java.io.BufferedInputStream
 import java.io.Closeable
@@ -74,6 +75,12 @@ class HelperClient private constructor(
 
     /** The desktops of each display. Throws [HelperException.Unsupported] if this macOS hides them. */
     suspend fun spaces(): List<HelperDisplaySpaces> = HelperDisplaySpaces.parseList(request("spaces.list"))
+
+    /** The addresses that reach the Mac. Only for a helper with the feature `addresses`. */
+    suspend fun addresses(): List<MacAddress> {
+        val array = request("addresses.list").optJSONArray("addresses") ?: return emptyList()
+        return MacAddress.listFromJson(array).take(MAX_ADDRESSES)
+    }
 
     /**
      * Starts [HelperEvent.Focus] events. Returns false while the Mac has not granted the helper the
@@ -184,7 +191,10 @@ class HelperClient private constructor(
 
         /** A frame holds 1 MiB, and Base64 makes the bytes a third larger. */
         private const val UPDATE_PIECE = 256 * 1024
-        val FEATURES = listOf("shortcuts", "displays", "spaces", "focus", "events")
+        val FEATURES = listOf("shortcuts", "displays", "spaces", "focus", "events", "addresses")
+
+        /** As many as the helper sends. */
+        private const val MAX_ADDRESSES = 16
 
         /**
          * Connects to [helper] at [host]:[port] and runs the authenticated key exchange. Throws

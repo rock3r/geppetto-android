@@ -2,6 +2,7 @@
 package dev.sebastiano.geppetto.app.helper
 
 import android.os.Build
+import dev.sebastiano.geppetto.app.data.MacAddress
 import dev.sebastiano.geppetto.app.shortcuts.ShortcutSet
 import java.io.IOException
 import java.net.InetAddress
@@ -56,10 +57,13 @@ class HelperLink(
     private val discovery: HelperDiscovery,
     private val scope: CoroutineScope,
     private val macName: String,
-    private val macHost: String,
+    /** The address that the session uses. */
+    private val macHost: () -> String,
     private val userName: String?,
     /** Steps for the session's log. Never the pairing code or a key. */
     private val log: (String) -> Unit = {},
+    /** The helper with this ID told the Mac's addresses, one of which the session uses. */
+    private val onAddresses: suspend (String, List<MacAddress>) -> Unit = { _, _ -> },
 ) : HelperConnection {
     private val _status = MutableStateFlow<HelperStatus>(HelperStatus.NotFound)
     override val status: StateFlow<HelperStatus> = _status.asStateFlow()
@@ -121,7 +125,7 @@ class HelperLink(
 
     /** Asks once. Returns whether a helper answered. */
     private suspend fun askNow(): Boolean {
-        val answer = HelperProbe.find(macHost, userName)
+        val answer = HelperProbe.find(macHost(), userName)
         val known = _status.value as? HelperStatus.CanPair
         if (answers != (answer != null)) log("helper: the Mac's address ${if (answer == null) "does not answer" else "answers on port ${answer.port}"}")
         answers = answer != null
@@ -131,7 +135,7 @@ class HelperLink(
             return false
         }
         val helper = known?.helper?.takeIf { it.helperId == answer.id && it.port == answer.port }
-            ?: ResolvedHelper(macHost, answer.port, macName, if (answer.sameUser) userName.orEmpty() else "", answer.id)
+            ?: ResolvedHelper(macHost(), answer.port, macName, if (answer.sameUser) userName.orEmpty() else "", answer.id)
         onFound(helper, answer.pairing)
         return true
     }
@@ -139,15 +143,15 @@ class HelperLink(
     /** Looks for the helper at the user's request. Returns a message for the user if none answers. */
     suspend fun lookNow(): String? {
         if (askNow() || _status.value != HelperStatus.NotFound) return null
-        return "No helper answered at $macHost. On the Mac, open Geppetto Helper so that it shows a code. It must be version 0.2.0 or later " +
+        return "No helper answered at ${macHost()}. On the Mac, open Geppetto Helper so that it shows a code. It must be version 0.2.0 or later " +
             "to pair over a VPN, and the VPN and the Mac’s firewall must let TCP ports ${HelperProbe.PORTS.first()} to ${HelperProbe.PORTS.last()} through."
     }
 
     private suspend fun addresses(): Set<String> = macAddresses ?: withContext(Dispatchers.IO) {
         try {
-            InetAddress.getAllByName(macHost).mapNotNull { it.hostAddress }.toSet()
+            InetAddress.getAllByName(macHost()).mapNotNull { it.hostAddress }.toSet()
         } catch (_: IOException) {
-            setOf(macHost)
+            setOf(macHost())
         }
     }.also { macAddresses = it }
 
@@ -213,6 +217,15 @@ class HelperLink(
         _status.value = HelperStatus.Connected(paired.computerName, watching, connected.version, "update" in connected.features)
         log("helper: connected, version ${connected.version ?: "unknown"}, sees focus: $watching")
         refresh(connected, shortcuts = true, displays = true, spaces = true)
+        if ("addresses" in connected.features) learnAddresses(connected, paired.id)
+    }
+
+    private suspend fun learnAddresses(client: HelperClient, helperId: String) {
+        val told = runCatching { client.addresses() }.getOrNull() ?: return
+        // Two Macs can have the same name. Only this session's Mac has the session's address.
+        val mine = told.any { it.address in addresses() }
+        log("helper: told ${told.size} addresses, ${told.count { it.vpn }} for a VPN${if (mine) "" else ", but not the one in use"}")
+        if (mine) onAddresses(helperId, told)
     }
 
     private suspend fun onEvent(client: HelperClient, event: HelperEvent) {
@@ -253,6 +266,7 @@ class HelperLink(
         old?.close()
         _focus.value = null
         _status.value = HelperStatus.NotFound
+        macAddresses = null
         start()
     }
 

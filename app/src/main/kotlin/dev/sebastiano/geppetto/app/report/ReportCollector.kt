@@ -91,7 +91,8 @@ class ReportCollector(private val context: Context, private val graph: AppGraph)
         val macs = graph.macStore.macs.value
         appendLine("Saved Macs: ${macs.size}")
         macs.forEachIndexed { index, mac ->
-            appendLine("  Mac ${index + 1}: ${addressKind(mac.host)}, port ${mac.port}, signed in securely before: ${mac.provedItself}")
+            appendLine("  Mac ${index + 1}: ${addressKind(mac.host)}, port ${mac.port}, signed in securely before: ${mac.provedItself}, " +
+                "other addresses: ${mac.otherAddresses.joinToString { addressKind(it.address) }.ifEmpty { "none" }}")
         }
     }
 

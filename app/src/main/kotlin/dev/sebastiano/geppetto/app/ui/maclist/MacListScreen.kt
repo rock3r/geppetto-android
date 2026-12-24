@@ -83,6 +83,8 @@ data class MacListState(
     val resolving: String? = null,
     /** The IDs of the saved Macs that announce themselves on this network now. */
     val nearby: Set<String> = emptySet(),
+    /** The IDs of the saved Macs that answer over a VPN now. */
+    val overVpn: Set<String> = emptySet(),
 )
 
 /** The space between cards, which the strings they hang on cross. */
@@ -145,7 +147,11 @@ fun MacListScreen(
             items(state.saved, key = { "saved-" + it.id }) { mac ->
                 SavedMacCard(
                     mac,
-                    nearby = mac.id in state.nearby,
+                    reach = when (mac.id) {
+                        in state.nearby -> "On this network"
+                        in state.overVpn -> "Over VPN"
+                        else -> null
+                    },
                     onConnect = { onConnect(mac) },
                     onEdit = { onEdit(mac) },
                     onRemove = { onRemove(mac) },
@@ -169,14 +175,16 @@ fun MacListScreen(
 }
 
 /**
- * A saved Mac, hanging on its strings. When the Mac is on this network now, the light is on: the card
- * is bright and says so. A dim card does not mean the Mac is off, as it can be on another network.
+ * A saved Mac, hanging on its strings. When the Mac is on this network now, or answers over a VPN, the
+ * light is on: the card is bright and says so. A dim card does not mean the Mac is off, as it can be on
+ * another network.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun SavedMacCard(
     mac: SavedMac,
-    nearby: Boolean,
+    /** How the phone can reach it now, in words; `null` when that is not known. */
+    reach: String?,
     onConnect: () -> Unit,
     onEdit: () -> Unit,
     onRemove: () -> Unit,
@@ -193,6 +201,7 @@ internal fun SavedMacCard(
             dismissButton = { TextButton(onClick = { confirmRemove = false }) { Text("Cancel") } },
         )
     }
+    val nearby = reach != null
     val colors = MaterialTheme.colorScheme
     val light = MaterialTheme.motionScheme.slowEffectsSpec<Color>()
     val container by animateColorAsState(if (nearby) colors.primaryContainer else colors.surfaceContainer, light, label = "card")
@@ -206,7 +215,7 @@ internal fun SavedMacCard(
     ) {
         Row(Modifier.padding(start = 24.dp, top = 8.dp, end = 8.dp, bottom = 16.dp).height(IntrinsicSize.Min)) {
             Column(Modifier.weight(1f).padding(top = 12.dp, bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                if (nearby) Text("On this network", style = MaterialTheme.typography.labelLarge)
+                if (reach != null) Text(reach, style = MaterialTheme.typography.labelLarge)
                 Text(mac.name, style = MaterialTheme.typography.headlineSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 // A Mac saved without a name is shown by its address: don't repeat it.
                 val address = mac.address.takeIf { it != mac.name }

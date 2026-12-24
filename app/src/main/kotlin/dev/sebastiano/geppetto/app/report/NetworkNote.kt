@@ -28,6 +28,12 @@ fun describeNetwork(context: Context): String = runCatching {
     }
 }.getOrElse { "Network: could not be read: $it" }
 
+/** Whether the app's traffic goes through a VPN on this phone. */
+fun isOnVpn(context: Context): Boolean = runCatching {
+    val connectivity = context.getSystemService(ConnectivityManager::class.java)
+    connectivity.getNetworkCapabilities(connectivity.activeNetwork)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
+}.getOrDefault(false)
+
 /** Signal in dBm: about -50 is strong, and below -70 is weak. Android gives values out of range for what it does not know. */
 internal fun wifiQuality(signal: Int, frequency: Int, down: Int, up: Int): String = buildString {
     append("; signal: ${if (signal in -126..-1) "$signal dBm" else "not said"}")

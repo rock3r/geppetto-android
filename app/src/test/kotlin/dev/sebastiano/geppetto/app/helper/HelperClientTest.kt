@@ -118,12 +118,14 @@ class HelperClientTest {
 }
 
 /** A minimal helper, one connection at a time, for the client tests. */
-private class FakeHelper(private val code: String) : AutoCloseable {
+internal class FakeHelper(private val code: String) : AutoCloseable {
     val identity: KeyPair = P256.generate()
     private val server = ServerSocket(0, 10, InetAddress.getLoopbackAddress())
     val port: Int = server.localPort
     private var tries = 3
     private val phones = mutableMapOf<String, ByteArray>()
+    /** What it says its Mac's addresses are. */
+    @Volatile var addresses = listOf("127.0.0.1")
     @Volatile var phoneName: String? = null
     @Volatile var update = ByteArray(0)
     @Volatile var updateDigest = ""
@@ -144,6 +146,10 @@ private class FakeHelper(private val code: String) : AutoCloseable {
         val wire = PlainWire(BufferedInputStream(socket.getInputStream()), socket.getOutputStream())
         val start = wire.receive()
         when (start.getString("type")) {
+            "who" -> {
+                val id = KeySchedule.keyId(P256.encode(identity.public as ECPublicKey))
+                wire.send(JSONObject().put("type", "helper").put("version", 1).put("id", id).put("pairing", true).put("sameUser", true))
+            }
             "pair.start" -> pair(wire)
             "session.start" -> session(wire, start)
         }
@@ -209,6 +215,7 @@ private class FakeHelper(private val code: String) : AutoCloseable {
                 "shortcuts.get" -> reply.put("result", JSONObject().put("AppleSymbolicHotKeys", JSONObject()))
                 "displays.list" -> reply.put("result", JSONObject("""{"displays":[{"id":1,"name":"Built-in","frame":{"x":0,"y":0,"width":1512,"height":982}}]}"""))
                 "spaces.list" -> reply.put("result", JSONObject("""{"displays":[{"display":"Main","current":1,"spaces":[{"id":1,"type":"desktop","index":1},{"id":2,"type":"desktop","index":2}]}]}"""))
+                "addresses.list" -> reply.put("result", JSONObject().put("addresses", JSONArray(addresses.map { JSONObject().put("address", it).put("vpn", true) })))
                 "focus.watch" -> reply.put("result", JSONObject().put("active", true))
                 "update.begin" -> {
                     update = ByteArray(0)

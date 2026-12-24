@@ -97,6 +97,7 @@ private fun found(name: String) = FoundMac(NsdServiceInfo().apply { serviceName 
 private fun Scene(scene: String) = when (scene) {
     "empty" -> MacList(MacListState(emptyList(), emptyList()))
     "shared" -> MacList(MacListState(macs, emptyList(), nearby = setOf("1")), SharedFilesHint(1, "Holiday plans.pdf"))
+    "vpn" -> MacList(MacListState(macs, emptyList(), nearby = setOf("1"), overVpn = setOf("2")))
     "found" -> MacList(MacListState(emptyList(), listOf(found("Mac mini"), found("Office iMac")), resolving = "Mac mini"))
     "sign-in" -> {
         MacList(MacListState(macs, emptyList(), nearby = setOf("1")))
@@ -126,7 +127,7 @@ private fun Scene(scene: String) = when (scene) {
         val link = remember {
             HelperLink(
                 HelperPairingStore(File(context.cacheDir, "tunnel-${System.nanoTime()}.json")), HelperDiscovery(context), scope,
-                macName = "Berlin", macHost = "10.0.2.2", userName = null,
+                macName = "Berlin", macHost = { "10.0.2.2" }, userName = null,
             )
         }
         val setup = remember {

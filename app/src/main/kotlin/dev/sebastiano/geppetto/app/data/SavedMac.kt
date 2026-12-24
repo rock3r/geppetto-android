@@ -5,6 +5,16 @@ import java.util.UUID
 import org.json.JSONArray
 import org.json.JSONObject
 
+/** Another address of a saved Mac, as its helper told it. */
+data class MacAddress(val address: String, /** Through a VPN, so it can work from other networks. */ val vpn: Boolean) {
+    fun toJson(): JSONObject = JSONObject().put("address", address).put("vpn", vpn)
+
+    companion object {
+        fun listFromJson(array: JSONArray): List<MacAddress> = (0 until array.length()).mapNotNull { array.optJSONObject(it) }
+            .map { MacAddress(it.optString("address"), it.optBoolean("vpn")) }.filter { it.address.isNotBlank() }
+    }
+}
+
 /** A Mac the user added. The password is never stored here; see [CredentialVault]. */
 data class SavedMac(
     val id: String = UUID.randomUUID().toString(),
@@ -18,7 +28,19 @@ data class SavedMac(
      * pretending to be it would offer a weaker login to learn the password.
      */
     val provedItself: Boolean = false,
+    /** The paired helper that told [otherAddresses], and has to prove itself at one before it is used. */
+    val helperId: String? = null,
+    /** Where to look when [host] does not answer. */
+    val otherAddresses: List<MacAddress> = emptyList(),
 ) {
+    /** Whether [other] is at the same place. What was learned about a Mac belongs to its address. */
+    fun isAt(other: SavedMac): Boolean = host.equals(other.host, ignoreCase = true) && port == other.port
+
+    /** This Mac as the user edited it, with what Geppetto learned [before] if the address is still the same. */
+    fun keepingLearned(before: SavedMac?): SavedMac =
+        if (before == null || !isAt(before)) copy(provedItself = false, helperId = null, otherAddresses = emptyList())
+        else copy(provedItself = before.provedItself, helperId = before.helperId, otherAddresses = before.otherAddresses)
+
     val address: String get() = if (port == DEFAULT_PORT) host else "$host:$port"
 
     fun toJson(): JSONObject = JSONObject()
@@ -28,6 +50,8 @@ data class SavedMac(
         .put("port", port)
         .put("username", username)
         .put("provedItself", provedItself)
+        .putOpt("helperId", helperId)
+        .put("otherAddresses", JSONArray(otherAddresses.map { it.toJson() }))
 
     companion object {
         const val DEFAULT_PORT = 5900
@@ -39,6 +63,8 @@ data class SavedMac(
             port = json.optInt("port", DEFAULT_PORT),
             username = json.optString("username"),
             provedItself = json.optBoolean("provedItself", false),
+            helperId = json.optString("helperId").ifBlank { null },
+            otherAddresses = json.optJSONArray("otherAddresses")?.let(MacAddress::listFromJson).orEmpty(),
         )
 
         fun listToJson(macs: List<SavedMac>): String = JSONArray(macs.map { it.toJson() }).toString()

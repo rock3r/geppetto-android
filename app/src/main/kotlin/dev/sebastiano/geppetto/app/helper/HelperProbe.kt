@@ -32,8 +32,13 @@ object HelperProbe {
     )
 
     /** The helper at [host] for a session of [userName], or `null` if none answers. */
-    suspend fun find(host: String, userName: String?, ports: List<Int> = PORTS): Answer? = coroutineScope {
-        choose(ports.map { port -> async { ask(host, port, userName) } }.awaitAll().filterNotNull())
+    suspend fun find(host: String, userName: String?, ports: List<Int> = PORTS): Answer? = choose(askAll(host, userName, ports))
+
+    /** The port at [host] of the helper that says it has this [id], or `null`. */
+    suspend fun findById(host: String, id: String, ports: List<Int> = PORTS): Int? = askAll(host, null, ports).firstOrNull { it.id == id }?.port
+
+    private suspend fun askAll(host: String, userName: String?, ports: List<Int>): List<Answer> = coroutineScope {
+        ports.map { port -> async { ask(host, port, userName) } }.awaitAll().filterNotNull()
     }
 
     /** Several users on one Mac each run a helper. As with Bonjour, one alone is taken for the right one. */

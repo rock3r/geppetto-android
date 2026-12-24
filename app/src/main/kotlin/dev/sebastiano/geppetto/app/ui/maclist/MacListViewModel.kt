@@ -8,7 +8,16 @@ import dev.sebastiano.geppetto.app.AppGraph
 import dev.sebastiano.geppetto.app.data.CredentialVault
 import dev.sebastiano.geppetto.app.data.FoundMac
 import dev.sebastiano.geppetto.app.data.SavedMac
+import dev.sebastiano.geppetto.app.helper.HelperProbe
+import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -19,7 +28,7 @@ import javax.crypto.Cipher
 class MacListViewModel(private val graph: AppGraph) : ViewModel() {
     private val resolving = MutableStateFlow<String?>(null)
 
-    val state: StateFlow<MacListState> = combine(graph.macStore.macs, graph.discovery.found(), resolving) { saved, found, resolvingName ->
+    val state: StateFlow<MacListState> = combine(graph.macStore.macs, graph.discovery.found(), resolving, overVpn()) { saved, found, resolvingName, overVpn ->
         val savedNames = saved.map { it.name.lowercase() }.toSet()
         val foundNames = found.map { it.name.lowercase() }.toSet()
         MacListState(
@@ -27,8 +36,30 @@ class MacListViewModel(private val graph: AppGraph) : ViewModel() {
             found.filterNot { it.name.lowercase() in savedNames },
             resolvingName,
             nearby = saved.filter { it.name.lowercase() in foundNames }.map { it.id }.toSet(),
+            overVpn = overVpn,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MacListState(graph.macStore.macs.value, emptyList()))
+
+    /**
+     * The saved Macs whose helper answers at a VPN address, asked again while the list shows. Only a
+     * hint for the list: before a session uses such an address, the helper has to prove itself there.
+     */
+    private fun overVpn(): Flow<Set<String>> = flow {
+        emit(emptySet())
+        while (true) {
+            val macs = if (graph.isOnVpn()) graph.macStore.macs.value.filter { mac -> mac.helperId?.let(graph.helperStore::helper) != null } else emptyList()
+            emit(
+                coroutineScope {
+                    macs.map { mac ->
+                        async {
+                            mac.id.takeIf { mac.otherAddresses.any { it.vpn && HelperProbe.findById(it.address, checkNotNull(mac.helperId)) != null } }
+                        }
+                    }.awaitAll().filterNotNull().toSet()
+                },
+            )
+            delay(VPN_PAUSE)
+        }
+    }.distinctUntilChanged()
 
     fun hasPassword(mac: SavedMac): Boolean = graph.vault.hasPassword(mac.id)
 
@@ -45,10 +76,9 @@ class MacListViewModel(private val graph: AppGraph) : ViewModel() {
     }
 
     fun save(mac: SavedMac) {
-        // What a Mac proved belongs to its address: a new address is a machine not yet seen.
-        val before = graph.macStore.find(mac.id)
-        val proved = before != null && before.provedItself && before.host.equals(mac.host, ignoreCase = true) && before.port == mac.port
-        viewModelScope.launch { graph.macStore.save(mac.copy(provedItself = proved)) }
+        // A new address is a machine not yet seen.
+        val edited = mac.keepingLearned(graph.macStore.find(mac.id))
+        viewModelScope.launch { graph.macStore.save(edited) }
     }
 
     fun remove(mac: SavedMac) {
@@ -87,5 +117,9 @@ class MacListViewModel(private val graph: AppGraph) : ViewModel() {
                 else MacDraft(name = found.name),
             )
         }
+    }
+
+    private companion object {
+        val VPN_PAUSE = 15.seconds
     }
 }

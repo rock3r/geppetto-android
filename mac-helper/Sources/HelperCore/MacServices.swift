@@ -149,6 +149,8 @@ public final class MacServices: HelperServices {
         return vendor == 0 || lower.contains("virtual") || lower.contains("screen sharing")
     }
 
+    public func addresses() throws -> JSON { NetworkAddresses.json() }
+
     // MARK: Desktops (Spaces)
 
     public func spaces() throws -> JSON {

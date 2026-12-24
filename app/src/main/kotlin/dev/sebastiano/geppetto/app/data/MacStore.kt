@@ -46,6 +46,13 @@ class MacStore(context: Context) {
         }
     }
 
+    /** Keeps the addresses that the Mac's helper told, except the one the user gave. */
+    suspend fun learnAddresses(id: String, helperId: String, addresses: List<MacAddress>) {
+        val mac = find(id) ?: return
+        val others = addresses.filterNot { it.address.equals(mac.host, ignoreCase = true) }
+        if (mac.helperId != helperId || mac.otherAddresses != others) save(mac.copy(helperId = helperId, otherAddresses = others))
+    }
+
     /** Marks a Mac as having proved itself (see [SavedMac.provedItself]). */
     suspend fun markProved(id: String) {
         val mac = find(id) ?: return

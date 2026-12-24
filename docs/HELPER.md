@@ -133,6 +133,46 @@ Since version 0.2.0, Geppetto also asks the address that the session uses.
 - When the pairing window opens, the phone shows the code field by itself. "Pair with the helper" in
   the Shortcuts sheet looks at once, and says what to check if nothing answers.
 
+## The Mac's other addresses
+
+A Mac that was added at home opens over a VPN with the same tap. The helper tells the phone the Mac's
+addresses, and Geppetto tries them when the usual one does not answer. This needs version 0.3.0 of the
+app and of the helper, and one session at home with the helper connected.
+
+How the phone learns them:
+
+- After it connects, Geppetto asks for `addresses.list`. The helper lists the IPv4 addresses of its
+  network ports, and the IPv4 and IPv6 addresses of its VPNs. It leaves out the networks of virtual
+  machines, and addresses that only work on one link.
+- Geppetto saves the list with the Mac only if the address of this session is in it. Two Macs can have
+  the same name, so the name alone is not enough.
+- If the user changes the Mac's address or port, Geppetto forgets the list.
+
+How a session uses them:
+
+1. The usual address gets one second alone. At home, no other address is tried.
+2. Then Geppetto asks the other addresses for the paired helper, all at the same time. The first one that
+   works wins, and the usual address can still win.
+3. If nothing works within 10 seconds, Geppetto tries the usual address in the normal way. That can take
+   30 seconds, because a sleeping Mac needs time to wake.
+
+An address can belong to another computer on another network. Three checks protect the password:
+
+- The helper at the address must have the key that this phone paired with.
+- The helper must say that its Mac has this address now. The key alone also passes through a computer
+  that forwards the connection to the real Mac.
+- Geppetto accepts only the login that proves the Mac knows the password and never reveals it (SRP, with
+  an encrypted session). It also does not read the shortcuts over SSH there.
+
+Limits:
+
+- The Mac must be on, and the user signed in, because the helper runs in the user's session.
+- If another computer answers at the usual address on the network where the phone is, Geppetto tries
+  that one. The other addresses are not used then.
+
+The Mac list says "Over VPN" when the phone uses a VPN and the Mac's helper answers at a VPN address.
+The list asks every 15 seconds while it shows. This is only a hint, and the checks above still run.
+
 ## Connection
 
 - Geppetto connects to the helper when a session starts, and closes the connection when the session
@@ -155,6 +195,7 @@ Requests from Geppetto, and the helper's answers:
 | `shortcuts.get` | The `AppleSymbolicHotKeys` entries, as in `com.apple.symbolichotkeys` | None |
 | `focus.watch` / `focus.unwatch` | Starts or stops `focus` events | Accessibility |
 | `displays.list` | Each display: ID, name, size in points and pixels, whether it is built in, main, or a screen-sharing virtual display | None |
+| `addresses.list` | The addresses that reach this Mac, and which are for a VPN | None |
 | `spaces.list` | The desktops on each display, and which one is showing | None (see risks) |
 | `spaces.switch`, `spaces.add`, `spaces.remove` | Version 1 always answers the error `unsupported` (see [Message details](#message-details)) | None |
 
@@ -265,13 +306,14 @@ Every request is `{"type":"request","id":n,"method":…,"params":{}}`. Every ans
 `{"type":"response","id":n,"result":{…}}` or `{"type":"response","id":n,"error":{"code":…,"message":…}}`.
 Events are `{"type":"event","event":…,"data":{…}}`. The helper's `hello` also carries `computer`,
 `user`, `helperId` and `helperVersion`. Features in version 1: `shortcuts`, `displays`, `spaces`,
-`focus`, `events`, and `update` if this copy can replace itself.
+`focus`, `events`, `addresses` (since 0.3.0), and `update` if this copy can replace itself.
 
 | Method | Result |
 |---|---|
 | `shortcuts.get` | `{"AppleSymbolicHotKeys":{…}}`, the same JSON as `defaults export com.apple.symbolichotkeys - \| plutil -convert json -o - -` |
 | `displays.list` | `{"displays":[{"id","name","uuid","frame":{"x","y","width","height"},"pixelWidth","pixelHeight","scale","builtIn","main","virtual","vendor","model"}]}` |
 | `spaces.list` | `{"displays":[{"display": display UUID or "Main","current": space id,"spaces":[{"id","uuid","type":"desktop"\|"fullscreen"\|"other","index"}]}]}` |
+| `addresses.list` | `{"addresses":[{"address","vpn"}]}`, at most 16, the VPN ones first |
 | `focus.watch` | `{"active":true}`, or `false` while the Accessibility permission is missing. Events start by themselves once it is granted. |
 | `focus.unwatch` | `{}` |
 | `update.begin` | Params `{"size","sha256"}`, at most 64 MiB. `{}`. Drops an update that was under way. |

@@ -19,6 +19,10 @@ notes are the section for that version, followed by the list of commits since th
 - Geppetto keeps a small log of the last eight sessions on the phone, for these reports. It hides the
   names and addresses it knows, and never holds passwords, typed text or the clipboard. On Wi-Fi it
   notes the signal and the link speed, because a weak network is a common cause of a missing picture.
+- A saved Mac also opens when you are away and use a VPN such as Tailscale, with the same tap. Geppetto
+  Helper tells the phone the Mac's other addresses, so connect once at home with version 0.3.0 of both.
+  Before it uses another address, Geppetto checks that it reached the same Mac.
+- The Mac list says "Over VPN" for a Mac that answers there.
 - Geppetto Helper has a settings window, with its version, the paired phones and its permissions.
 
 ### Fixed

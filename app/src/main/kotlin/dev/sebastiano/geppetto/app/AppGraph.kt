@@ -13,6 +13,7 @@ import dev.sebastiano.geppetto.app.report.Scrubber
 import dev.sebastiano.geppetto.app.report.SessionLog
 import dev.sebastiano.geppetto.app.report.addressKind
 import dev.sebastiano.geppetto.app.report.describeNetwork
+import dev.sebastiano.geppetto.app.report.isOnVpn
 import dev.sebastiano.geppetto.app.report.logCrashes
 import dev.sebastiano.geppetto.app.session.ConnectionRequest
 import dev.sebastiano.geppetto.app.session.HighPerformanceRemoteSession
@@ -42,6 +43,7 @@ class AppGraph(private val context: Context) {
 
     /** Phones paired with Geppetto Helper on each Mac, and this phone's own key. */
     val helperStore = dev.sebastiano.geppetto.app.helper.HelperPairingStore(java.io.File(context.noBackupFilesDir, "helper-pairing.json"))
+    val macRoute = dev.sebastiano.geppetto.app.helper.MacRoute(helperStore)
     val helperDiscovery = dev.sebastiano.geppetto.app.helper.HelperDiscovery(context)
 
     /** The helper app that comes with this app, to copy to Macs that lack it or have an older one. */
@@ -62,7 +64,9 @@ class AppGraph(private val context: Context) {
         // Before the first line: a user name just typed may not be saved.
         scrubber.learn(request.host, "address of the Mac")
         scrubber.learn(request.username, "user of the Mac")
-        val number = macStore.macs.value.indexOfFirst { it.host == request.host && it.port == request.port } + 1
+        val number = macStore.macs.value.indexOfFirst { mac ->
+            mac.port == request.port && (mac.host == request.host || mac.otherAddresses.any { it.address == request.host })
+        } + 1
         val entry = sessionLog.open(
             "Geppetto ${BuildConfig.VERSION_NAME}, session with ${if (number > 0) "Mac $number" else "a Mac"} " +
                 "(${addressKind(request.host)}, port ${request.port}), " +
@@ -76,11 +80,14 @@ class AppGraph(private val context: Context) {
         }
     }
 
+    fun isOnVpn(): Boolean = isOnVpn(context)
+
     /** The names of the user's Macs and accounts, and the label each gets in logs and reports. */
     private fun privateNames(): List<PrivateName> = buildList {
         macStore.macs.value.forEachIndexed { index, mac ->
             add(PrivateName(mac.name, "Mac ${index + 1}"))
             add(PrivateName(mac.host, "address of Mac ${index + 1}, ${addressKind(mac.host)}"))
+            for (other in mac.otherAddresses) add(PrivateName(other.address, "other address of Mac ${index + 1}, ${addressKind(other.address)}"))
             add(PrivateName(mac.username, "user of Mac ${index + 1}"))
         }
         helperStore.helpers().forEachIndexed { index, helper ->
