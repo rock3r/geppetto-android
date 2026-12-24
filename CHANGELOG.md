@@ -12,6 +12,10 @@ notes are the section for that version, followed by the list of commits since th
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-24
+
+The first release.
+
 ### Added
 
 - Geppetto shows and controls a Mac from an Android phone or tablet. It uses the Screen Sharing
@@ -54,5 +58,5 @@ notes are the section for that version, followed by the list of commits since th
 
 - Screen recordings have no sound.
 - Showing the Mac on an external screen is built, but nobody has tested it yet.
-- Geppetto was tested only on a Pixel 7 Pro with Android 17 and a MacBook Pro (M1 Max) with
-  macOS 27. High Performance mode needs a Mac with Apple silicon.
+- Geppetto was tested only on a Pixel 7 Pro and a Pixel 11 Pro, both with Android 17, and a MacBook
+  Pro (M1 Max) with macOS 27. High Performance mode needs a Mac with Apple silicon.

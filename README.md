@@ -6,8 +6,14 @@ Geppetto shows and controls a Mac from an Android phone or tablet. It connects t
 Sharing server that every Mac already has, in High Performance mode: the Mac sends its screen as
 an HEVC video stream. The Mac needs no extra software.
 
-Status: getting ready for a first release. Tested on a Pixel 7 Pro with Android 17 and a MacBook
-Pro (M1 Max) with macOS 27. Other phones and Macs have not been tested yet.
+Status: early. Tested on a Pixel 7 Pro and a Pixel 11 Pro, both with Android 17, and a MacBook Pro
+(M1 Max) with macOS 27. Other phones and Macs have not been tested yet.
+
+## Install
+
+Download the APK from the [releases page](https://github.com/rock3r/geppetto-android/releases) and
+open it on the phone. Geppetto needs Android 12 or later, and a phone with a hardware HEVC decoder.
+Then set up the Mac as described below.
 
 ## What works
 
