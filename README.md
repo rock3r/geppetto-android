@@ -6,6 +6,14 @@ Geppetto shows and controls a Mac from an Android phone or tablet. It connects t
 Sharing server that every Mac already has, in High Performance mode: the Mac sends its screen as
 an HEVC video stream. The Mac needs no extra software.
 
+![A Mac's desktop on a phone held sideways, with Geppetto's session controls open at the top](https://static.sebastiano.dev/public/17f96416-35b4-4e86-a612-b7dc04a54728.png)
+
+| Your Macs | A session | The Mac's shortcuts |
+|---|---|---|
+| <img src="https://static.sebastiano.dev/public/b83c1f37-b473-4d51-85be-5daac89cf275.png" alt="The list of Macs, with one on this network and a new one to add" width="260"> | <img src="https://static.sebastiano.dev/public/0d02f39b-f407-4da8-9dcf-914f57e000b4.png" alt="A Mac's desktop in the shape of an upright phone, with the session controls open" width="260"> | <img src="https://static.sebastiano.dev/public/df98f14b-a565-4990-b23c-547e722df0bb.png" alt="A sheet with Mac shortcuts such as Mission Control and Spotlight" width="260"> |
+
+The app in these pictures is real. The Macs and the desktop are made up.
+
 Status: early. Tested on a Pixel 7 Pro and a Pixel 11 Pro, both with Android 17, and a MacBook Pro
 (M1 Max) with macOS 27. Other phones and Macs have not been tested yet.
 

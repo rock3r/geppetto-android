@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 package dev.sebastiano.geppetto.app.debug
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.Rect
 import android.graphics.Shader
 import android.net.nsd.NsdServiceInfo
 import android.os.Bundle
@@ -99,6 +102,15 @@ private fun Scene(scene: String) = when (scene) {
     "someone" -> Session(SessionState.SomeoneElseSignedIn("Maria"))
     "sound" -> ToneTest()
     "session" -> Session(SessionState.Streaming(1920, 1080))
+    // For the pictures in the README: a drawing of a Mac's desktop in the shape of the phone.
+    "demo" -> {
+        val context = LocalContext.current
+        val desktop = remember {
+            val portrait = context.resources.displayMetrics.run { heightPixels > widthPixels }
+            context.assets.open("desktop-${if (portrait) "portrait" else "landscape"}.webp").use(BitmapFactory::decodeStream)
+        }
+        Session(SessionState.Streaming(desktop.width, desktop.height), desktop = desktop)
+    }
     "helper-offer", "helper-copy", "helper-open", "helper-pair", "helper-update", "helper-refused" ->
         Session(SessionState.Streaming(1920, 1080), rememberHelperSetup(scene))
     // From connecting to the picture, to see the curtain go up.
@@ -136,8 +148,8 @@ private fun Settings() {
 }
 
 @Composable
-private fun Session(state: SessionState, setup: HelperSetup? = null) = GeppettoTheme(darkTheme = true) {
-    val session = remember { PaintedSession() }
+private fun Session(state: SessionState, setup: HelperSetup? = null, desktop: Bitmap? = null) = GeppettoTheme(darkTheme = true) {
+    val session = remember { PaintedSession(desktop) }
     var mode by remember { mutableStateOf(PointerMode.Direct) }
     SessionScreen(
         macName = studio.name, session = session, state = state,
@@ -221,8 +233,8 @@ private fun rememberHelperSetup(scene: String): HelperSetup {
     }
 }
 
-/** A session that paints a plain blue picture where the Mac's would be. */
-private class PaintedSession(private val none: RemoteSession = UnavailableSession()) : RemoteSession by none {
+/** A session that paints [desktop], or a plain blue picture, where the Mac's would be. */
+private class PaintedSession(private val desktop: Bitmap?, private val none: RemoteSession = UnavailableSession()) : RemoteSession by none {
     override val state = MutableStateFlow<SessionState>(SessionState.Streaming(1920, 1080))
 
     private val handler = Handler(Looper.getMainLooper())
@@ -255,8 +267,19 @@ private class PaintedSession(private val none: RemoteSession = UnavailableSessio
         val height = canvas.height.toFloat()
         val paint = Paint().apply { shader = LinearGradient(0f, 0f, 0f, height, Color.rgb(90, 150, 220), Color.rgb(20, 40, 90), Shader.TileMode.CLAMP) }
         canvas.drawRect(0f, 0f, canvas.width.toFloat(), height, paint)
-        canvas.drawText(typed, 40f, height / 3, Paint().apply { color = Color.WHITE; textSize = 48f })
+        if (desktop != null) {
+            canvas.drawBitmap(desktop, null, Rect(0, 0, canvas.width, canvas.height), Paint(Paint.FILTER_BITMAP_FLAG))
+            // Under the last line of the note, in the drawing's own size.
+            val x = if (canvas.height > canvas.width) 90f else 200f
+            canvas.drawText(typed, x, NOTE_END, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(34, 34, 34); textSize = 37f })
+        } else {
+            canvas.drawText(typed, 40f, height / 3, Paint().apply { color = Color.WHITE; textSize = 48f })
+        }
         surface.unlockCanvasAndPost(canvas)
         handler.postDelayed({ paint(surface) }, 100)
+    }
+
+    private companion object {
+        const val NOTE_END = 760f
     }
 }
