@@ -14,7 +14,8 @@ import org.junit.Test
 /**
  * Runs the Android client against the real Swift helper, in its headless mode (loopback only, no
  * Bonjour, no login item, no Accessibility prompt). Skipped unless the helper was built on this Mac
- * with `swift build` or `swift build -c release` in mac-helper/.
+ * with `swift build` or `swift build -c release` in mac-helper/, and unless this process can see the
+ * Mac's desktop.
  */
 class LiveHelperTest {
     private fun binary(): File? {
@@ -23,10 +24,20 @@ class LiveHelperTest {
         return listOf(".build/release/GeppettoHelper", ".build/debug/GeppettoHelper").map { File(root, it) }.firstOrNull { it.canExecute() }
     }
 
+    /**
+     * Whether programs started from here can see the Mac's displays. A Gradle daemon loses that when
+     * the app that started it quits, and the helper would then report no displays.
+     */
+    private fun hasDesktop(): Boolean {
+        val process = ProcessBuilder("/bin/launchctl", "managername").redirectErrorStream(true).start()
+        return process.inputStream.bufferedReader().readText().trim() == "Aqua"
+    }
+
     @Test
     fun pairsAndTalksToTheSwiftHelper() = runBlocking {
         val binary = binary()
         assumeTrue("the Swift helper is not built", binary != null)
+        assumeTrue("this process has no link to the Mac's desktop", hasDesktop())
         val dir = Files.createTempDirectory("live-helper").toFile()
         val process = ProcessBuilder(
             binary!!.path, "--headless", "--state-dir", File(dir, "helper").path, "--pair-code", "271828", "--exit-after", "60",
