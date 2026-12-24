@@ -1,0 +1,205 @@
+// SPDX-License-Identifier: Apache-2.0
+package dev.sebastiano.geppetto.app.helper
+
+import dev.sebastiano.geppetto.session.engine.FileTransferFailure
+import dev.sebastiano.geppetto.session.engine.UploadSource
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+
+/** What [HelperSetup] needs from the session's link to the helper. [HelperLink] is the real one. */
+interface HelperConnection {
+    val status: StateFlow<HelperStatus>
+
+    /** Sends [zip] to the connected helper, which installs it and starts again. Throws if it refuses. */
+    suspend fun update(zip: ByteArray, progress: (Float) -> Unit)
+
+    /** Drops the connection and looks for the helper again. */
+    fun retry()
+}
+
+/**
+ * Gets Geppetto Helper onto the session's Mac and keeps it up to date (docs/HELPER.md, "Install and
+ * first run" and "Updates"). Nothing is copied or installed before the user says so.
+ */
+class HelperSetup(
+    private val link: HelperConnection,
+    private val bundle: HelperBundle?,
+    private val scope: CoroutineScope,
+    /** Whether the user, or an earlier pairing, ruled out the offer to install for this Mac. */
+    private val mayOffer: () -> Boolean,
+    private val stopOffering: () -> Unit,
+    /** Copies a file to the Mac's Downloads folder and returns the name it got there. */
+    private val upload: suspend (UploadSource, (Float) -> Unit) -> String,
+    private val io: kotlin.coroutines.CoroutineContext = Dispatchers.IO,
+    private val offerAfter: Duration = OFFER_AFTER,
+) {
+    sealed interface Step {
+        /** The Mac seems to have no helper: offer it. */
+        data object Offer : Step
+
+        /** [progress] is from 0 to 1, or `null` while it is unknown. */
+        data class Working(val message: String, val progress: Float?) : Step
+
+        /** The zip is in the Mac's Downloads folder; only the user can open it. */
+        data class OpenOnMac(val fileName: String) : Step
+
+        /** The helper runs and shows a code. */
+        data class Pair(val helper: HelperStatus.CanPair) : Step
+
+        data class OfferUpdate(val from: String?, val to: String) : Step
+
+        data class Done(val message: String) : Step
+
+        data class Failed(val message: String) : Step
+    }
+
+    private val _step = MutableStateFlow<Step?>(null)
+
+    /** What to show over the session; `null` for nothing. */
+    val step: StateFlow<Step?> = _step.asStateFlow()
+
+    /** The version this app can install, if any. */
+    val bundledVersion: String? get() = bundle?.version
+
+    private var watching: Job? = null
+    private var work: Job? = null
+    private var offered = false
+    private var updateOffered = false
+
+    /** Call once the Mac's screen shows. */
+    fun start() {
+        if (watching != null) return
+        watching = scope.launch {
+            launch {
+                // A helper that is already there answers within a few seconds.
+                delay(offerAfter)
+                if (!offered && bundle != null && _step.value == null && link.status.value == HelperStatus.NotFound && mayOffer()) {
+                    offered = true
+                    _step.value = Step.Offer
+                }
+            }
+            link.status.collect(::onStatus)
+        }
+    }
+
+    private fun onStatus(status: HelperStatus) {
+        val step = _step.value
+        when (status) {
+            is HelperStatus.CanPair -> when (step) {
+                // Without the user's interest in the helper, pairing waits in the Shortcuts sheet.
+                Step.Offer, is Step.OpenOnMac, is Step.Pair -> _step.value = Step.Pair(status)
+                else -> Unit
+            }
+            is HelperStatus.Connected -> {
+                // This Mac has the helper. If it is removed later, that was the user's choice.
+                stopOffering()
+                if (step is Step.Working) return // an update looks after its own end
+                val newer = canUpdate(status)
+                when {
+                    newer && !updateOffered -> {
+                        updateOffered = true
+                        _step.value = Step.OfferUpdate(status.version, bundle!!.version)
+                    }
+                    step is Step.Pair || step is Step.OpenOnMac -> _step.value = Step.Done("Geppetto Helper is connected.")
+                    step == Step.Offer -> _step.value = null
+                }
+            }
+            // An old helper quits when the user replaces it. Look for the new one.
+            is HelperStatus.Failed -> if (step is Step.OpenOnMac) scope.launch {
+                delay(RESTART_PAUSE)
+                if (_step.value is Step.OpenOnMac && link.status.value is HelperStatus.Failed) link.retry()
+            }
+            HelperStatus.NotFound -> Unit
+        }
+    }
+
+    /** Whether this app has a newer helper than the connected one. */
+    fun canUpdate(status: HelperStatus): Boolean =
+        bundle != null && status is HelperStatus.Connected && isNewerVersion(bundle.version, status.version)
+
+    /** Copies the helper to the Mac's Downloads folder. */
+    fun install() = work("The helper could not be copied") { bundle ->
+        _step.value = Step.Working("Copying Geppetto Helper to the Mac…", null)
+        val name = upload(withContext(io) { bundle.asUpload() }) { _step.value = Step.Working("Copying Geppetto Helper to the Mac…", it) }
+        _step.value = Step.OpenOnMac(name)
+        // A helper may have opened for pairing while the file was on its way.
+        (link.status.value as? HelperStatus.CanPair)?.let(::onStatus)
+    }
+
+    /** Has the connected helper replace itself, or copies the new one if it is too old to do that. */
+    fun update() {
+        val status = link.status.value as? HelperStatus.Connected ?: return
+        if (!status.updatesItself) return install()
+        work("The helper was not updated") { bundle ->
+            _step.value = Step.Working("Updating Geppetto Helper…", null)
+            link.update(withContext(io) { bundle.bytes() }) { _step.value = Step.Working("Updating Geppetto Helper…", it) }
+            _step.value = Step.Working("Geppetto Helper is starting again…", null)
+            val back = withTimeoutOrNull(RESTART_TIMEOUT) {
+                while (true) {
+                    delay(RESTART_PAUSE)
+                    link.retry()
+                    val found = withTimeoutOrNull(RESTART_LOOK) {
+                        link.status.first { it is HelperStatus.Connected && it.version == bundle.version }
+                    }
+                    if (found != null) break
+                }
+            }
+            _step.value = if (back != null) {
+                Step.Done("Geppetto Helper is now version ${bundle.version}.")
+            } else {
+                Step.Failed("The new version is installed, but it does not answer. Open Geppetto Helper from the Mac’s Applications folder.")
+            }
+        }
+    }
+
+    private fun work(failure: String, block: suspend (HelperBundle) -> Unit) {
+        val bundle = bundle ?: return
+        if (work?.isActive == true) return
+        work = scope.launch {
+            try {
+                block(bundle)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                val why = when (error) {
+                    // Without the code, which is for logs.
+                    is HelperException.Remote -> error.message?.removePrefix("${error.code}: ")
+                    is FileTransferFailure, is HelperException -> error.message
+                    is UnsupportedOperationException -> "This connection can’t transfer files."
+                    else -> error.message ?: error.javaClass.simpleName
+                }
+                _step.value = Step.Failed("$failure: ${why?.trimEnd('.')}.")
+            }
+        }
+    }
+
+    /** "Not now", or the result was read. The offer comes back with the next session. */
+    fun dismiss() {
+        work?.cancel()
+        _step.value = null
+    }
+
+    fun neverOffer() {
+        stopOffering()
+        dismiss()
+    }
+
+    private companion object {
+        val OFFER_AFTER = 8.seconds
+        val RESTART_PAUSE = 2.seconds
+        val RESTART_LOOK = 8.seconds
+        val RESTART_TIMEOUT = 45.seconds
+    }
+}

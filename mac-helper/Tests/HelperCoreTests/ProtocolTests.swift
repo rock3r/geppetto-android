@@ -78,10 +78,10 @@ final class TestPhone {
         return try Message.decode(receive!.open(output.frames[0]))
     }
 
-    func request(_ server: ServerProtocol, _ method: String) throws -> JSON {
+    func request(_ server: ServerProtocol, _ method: String, _ params: JSON = [:]) throws -> JSON {
         let id = nextID
         nextID += 1
-        let output = server.receive(try send!.seal(Message.encode(Message.request(id: id, method: method))))
+        let output = server.receive(try send!.seal(Message.encode(Message.request(id: id, method: method, params: params))))
         let reply = try Message.decode(receive!.open(output.frames[0]))
         XCTAssertEqual(reply["id"] as? Int, id)
         return reply
@@ -95,7 +95,7 @@ final class ProtocolTests: XCTestCase {
     var state: HelperState!
     var pairing: PairingWindow!
     let services = FakeServices()
-    let info = HelperInfo(computerName: "Coso", userName: "seb")
+    let info = HelperInfo(computerName: "Coso", userName: "seb", version: "1.2.3")
 
     override func setUpWithError() throws {
         directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -126,6 +126,7 @@ final class ProtocolTests: XCTestCase {
         XCTAssertEqual(hello["type"] as? String, "hello")
         XCTAssertEqual(hello["version"] as? Int, 1)
         XCTAssertEqual(hello["computer"] as? String, "Coso")
+        XCTAssertEqual(hello["helperVersion"] as? String, "1.2.3")
         XCTAssertEqual(hello["features"] as? [String], ServerProtocol.features)
         XCTAssertTrue(connection.isSession)
 

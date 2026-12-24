@@ -5,9 +5,10 @@ name: Release
 #
 # Jobs:
 #   version     Reads the version from the tag. versionCode = major * 10000 + minor * 100 + patch.
-#   android     Builds the release APK, signs it with the upload keystore and checks the signature.
 #   mac-helper  Builds Geppetto Helper for Mac (arm64 and x86_64), signs it with Developer ID,
 #               notarizes it and staples the ticket.
+#   android     Builds the release APK with that helper inside, signs it with the upload keystore
+#               and checks both.
 #   release     Writes the release notes and creates the GitHub release with the APK, the
 #               helper zip and a SHA256SUMS file.
 #
@@ -66,7 +67,10 @@ jobs:
   android:
     name: Build and sign the Android APK
     runs-on: ubuntu-latest
-    needs: version
+    # The app carries the notarized helper, to install it on Macs.
+    needs:
+      - version
+      - mac-helper
     timeout-minutes: 45
     env:
       VERSION: ${{ needs.version.outputs.version }}
@@ -121,6 +125,12 @@ jobs:
             exit 1
           fi
 
+      - name: Download the helper zip
+        uses: actions/download-artifact@v8
+        with:
+          name: mac-helper
+          path: ${{ runner.temp }}/helper
+
       - name: Build the signed release APK
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -128,6 +138,7 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           set -euo pipefail
+          export GEPPETTO_HELPER_ZIP="$RUNNER_TEMP/helper/Geppetto-Helper-$VERSION.zip"
           ANDROID_KEYSTORE_FILE="$RUNNER_TEMP/release.jks" ./gradlew :app:assembleRelease \
             -PgeppettoVersionName="$VERSION" \
             -PgeppettoVersionCode="$VERSION_CODE"
@@ -142,6 +153,9 @@ jobs:
             exit 1
           fi
           "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --verbose --print-certs "$apk"
+          # The helper inside must be the notarized one, with the same version.
+          unzip -p "$apk" assets/helper/Geppetto-Helper.zip | cmp - "$RUNNER_TEMP/helper/Geppetto-Helper-$VERSION.zip"
+          [ "$(unzip -p "$apk" assets/helper/version)" = "$VERSION" ]
           mkdir -p "$RUNNER_TEMP/dist"
           cp "$apk" "$RUNNER_TEMP/dist/geppetto-$VERSION.apk"
 

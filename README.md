@@ -49,7 +49,8 @@ High Performance mode needs a Mac with Apple silicon. Geppetto has only been tes
 ## Optional: Geppetto Helper
 
 Geppetto Helper is a small Mac app that gives Geppetto facts that Screen Sharing does not, such
-as the Mac's current keyboard shortcuts. Geppetto works without it. See
+as the Mac's current keyboard shortcuts. Geppetto works without it. During a session, Geppetto offers
+to copy the helper to the Mac and later to update it. See
 [docs/HELPER.md](docs/HELPER.md) and the `mac-helper/` folder.
 
 ## Build

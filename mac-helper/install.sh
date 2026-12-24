@@ -10,6 +10,13 @@
 #
 # APPLE_DEVELOPER_IDENTITY and APPLE_NOTARY_KEYCHAIN_PROFILE replace them when set. Run it in
 # Terminal on the Mac itself: over SSH the login keychain is locked, so signing fails.
+#
+#   ./install.sh             build, sign, notarize and install
+#   ./install.sh --zip-only  the same without installing
+#
+# Both leave build/Geppetto-Helper.zip. Android builds on the same computer put it in the app, which
+# then offers it to Macs (docs/HELPER.md). GEPPETTO_HELPER_VERSION gives the app another version, to
+# test updates.
 set -euo pipefail
 cd "$(dirname "$0")"
 APP="$PWD/build/Geppetto Helper.app"
@@ -46,6 +53,11 @@ xcrun stapler staple "$APP"
 xcrun stapler validate "$APP"
 codesign --verify --deep --strict "$APP"
 spctl --assess --type execute --verbose=2 "$APP"
+
+rm -f build/Geppetto-Helper.zip
+ditto -c -k --keepParent "$APP" build/Geppetto-Helper.zip
+echo "Made $PWD/build/Geppetto-Helper.zip"
+[ "${1:-}" != "--zip-only" ] || exit 0
 
 # Copy the new app next to the old one first, so that a failed copy leaves the old one in place.
 NEW="$DEST.new"

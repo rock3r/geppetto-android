@@ -26,6 +26,7 @@ public final class HelperServer {
     public let info: HelperInfo
     private let services: MacServices
     private let options: Options
+    private let updater: HelperUpdater?
     private var listener: NWListener?
     private var connections = [ObjectIdentifier: Connection]()
     private var expiryTimer: Timer?
@@ -36,11 +37,12 @@ public final class HelperServer {
     public var onListening: ((UInt16) -> Void)?
     public private(set) var port: UInt16?
 
-    public init(state: HelperState, services: MacServices, info: HelperInfo, options: Options) {
+    public init(state: HelperState, services: MacServices, info: HelperInfo, options: Options, updater: HelperUpdater? = nil) {
         self.state = state
         self.services = services
         self.info = info
         self.options = options
+        self.updater = updater
         services.onEvent = { [weak self] name, data in self?.broadcast(name, data) }
         pairing.onChange = { [weak self] in
             self?.update()
@@ -135,7 +137,7 @@ public final class HelperServer {
     }
 
     private func accept(_ nwConnection: NWConnection) {
-        let protocolState = ServerProtocol(state: state, pairing: pairing, services: services, info: info)
+        let protocolState = ServerProtocol(state: state, pairing: pairing, services: services, info: info, updater: updater)
         protocolState.onPaired = { [weak self] _ in
             self?.update()
             self?.onChange?()

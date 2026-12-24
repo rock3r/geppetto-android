@@ -43,6 +43,8 @@ notes are the section for that version, followed by the list of commits since th
   keyboard shortcuts, tells Geppetto when a text field gets focus so that the phone's keyboard
   opens, and lists the Mac's desktops and displays. The phone and the Mac pair with a code.
   Geppetto works without the helper.
+- Geppetto brings the helper with it. During a session it offers to copy the helper to the Mac, where
+  you open it once. When the app has a newer helper than the Mac, it offers to update it.
 - Settings › About lists every open-source library in the app, with its full licence text.
 
 ### Known limits

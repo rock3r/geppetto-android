@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.take
 import dev.sebastiano.geppetto.app.shortcuts.ShortcutSet
 import dev.sebastiano.geppetto.app.helper.HelperLink
+import dev.sebastiano.geppetto.app.helper.HelperSetup
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
@@ -51,6 +52,18 @@ class SessionViewModel(
 
     /** The link to Geppetto Helper on the Mac, started once the session streams. */
     val helper = HelperLink(graph.helperStore, graph.helperDiscovery, viewModelScope, mac.name, mac.host, mac.username.ifBlank { null })
+
+    /** Installs the helper on the Mac, or updates it, when the user agrees. */
+    val helperSetup = HelperSetup(
+        link = helper,
+        bundle = graph.helperBundle,
+        scope = viewModelScope,
+        mayOffer = { graph.settings.mayOfferHelper(mac.id) },
+        stopOffering = { graph.settings.stopOfferingHelper(mac.id) },
+        upload = { file, progress ->
+            _session.value.uploadFile(file, "~/Downloads") { sent -> progress(sent.transferred.toFloat() / file.size) }
+        },
+    )
 
     /**
      * The Mac shortcuts the sheet offers; `null` until they have been read. The helper's reading
@@ -97,6 +110,7 @@ class SessionViewModel(
         _session.flatMapLatest { session -> session.state.filter { it is SessionState.Streaming }.take(1) }
             .onEach {
                 helper.start()
+                helperSetup.start()
                 val password = password ?: return@onEach
                 _shortcuts.value = graph.shortcutReader.read(mac.host, mac.username, password)
             }

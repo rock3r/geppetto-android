@@ -27,7 +27,14 @@ sealed interface HelperStatus {
     data class CanPair(val helper: ResolvedHelper) : HelperStatus
 
     /** Connected; [focusWatched] is false while the Mac's Accessibility permission is missing. */
-    data class Connected(val computerName: String, val focusWatched: Boolean) : HelperStatus
+    data class Connected(
+        val computerName: String,
+        val focusWatched: Boolean,
+        /** The helper app's version, or `null` for one from before it said so. */
+        val version: String? = null,
+        /** Whether it can install a newer version that this phone sends. */
+        val updatesItself: Boolean = false,
+    ) : HelperStatus
 
     /** A paired helper could not be reached or refused this phone. */
     data class Failed(val message: String) : HelperStatus
@@ -45,9 +52,9 @@ class HelperLink(
     private val macName: String,
     private val macHost: String,
     private val userName: String?,
-) {
+) : HelperConnection {
     private val _status = MutableStateFlow<HelperStatus>(HelperStatus.NotFound)
-    val status: StateFlow<HelperStatus> = _status.asStateFlow()
+    override val status: StateFlow<HelperStatus> = _status.asStateFlow()
 
     private val _shortcuts = MutableStateFlow<ShortcutSet?>(null)
 
@@ -146,14 +153,15 @@ class HelperLink(
         }
         client = connected
         // Events are not replayed: listen before asking for focus events.
-        scope.launch(start = CoroutineStart.UNDISPATCHED) { connected.events.collect(::onEvent) }
+        scope.launch(start = CoroutineStart.UNDISPATCHED) { connected.events.collect { onEvent(connected, it) } }
         val watching = runCatching { connected.watchFocus() }.getOrDefault(false)
-        _status.value = HelperStatus.Connected(paired.computerName, watching)
+        _status.value = HelperStatus.Connected(paired.computerName, watching, connected.version, "update" in connected.features)
         refresh(connected, shortcuts = true, displays = true, spaces = true)
     }
 
-    private suspend fun onEvent(event: HelperEvent) {
-        val client = client ?: return
+    private suspend fun onEvent(client: HelperClient, event: HelperEvent) {
+        // The end of a connection that was already replaced says nothing about the new one.
+        if (this.client !== client) return
         when (event) {
             is HelperEvent.Focus -> _focus.value = event.focus
             HelperEvent.ShortcutsChanged -> refresh(client, shortcuts = true)
@@ -175,10 +183,18 @@ class HelperLink(
         if (spaces) runCatching { client.spaces() }.onSuccess { _spaces.value = it }
     }
 
-    /** Looks for the helper again, after it disconnected or could not be reached. */
-    fun retry() {
+    override suspend fun update(zip: ByteArray, progress: (Float) -> Unit) {
+        (client ?: throw HelperException.Closed()).update(zip, progress)
+    }
+
+    /** Looks for the helper again, after it disconnected, could not be reached or was updated. */
+    override fun retry() {
         looking?.cancel()
         looking = null
+        val old = client
+        client = null
+        old?.close()
+        _focus.value = null
         _status.value = HelperStatus.NotFound
         start()
     }

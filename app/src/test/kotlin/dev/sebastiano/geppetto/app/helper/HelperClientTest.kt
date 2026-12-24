@@ -97,6 +97,24 @@ class HelperClientTest {
         }
     }
 
+    @Test
+    fun anUpdateArrivesWholeAndARefusalIsPassedOn() = runBlocking {
+        val client = HelperClient.connect("127.0.0.1", helper.port, HelperPairing.pair("127.0.0.1", helper.port, "246810", "Pixel", store), store)
+        assertEquals("0.1.0", client.version)
+        val zip = ByteArray(700_001) { (it * 31).toByte() }
+        val progress = mutableListOf<Float>()
+        try {
+            client.update(zip) { progress += it }
+            fail("expected a refusal")
+        } catch (expected: HelperException.Remote) {
+            assertTrue(expected.message.orEmpty().contains("not newer"))
+        }
+        assertTrue(zip.contentEquals(helper.update))
+        assertEquals(java.security.MessageDigest.getInstance("SHA-256").digest(zip).joinToString("") { "%02x".format(it) }, helper.updateDigest)
+        assertEquals(3, progress.size)
+        assertEquals(1f, progress.last())
+        client.close()
+    }
 }
 
 /** A minimal helper, one connection at a time, for the client tests. */
@@ -107,6 +125,8 @@ private class FakeHelper(private val code: String) : AutoCloseable {
     private var tries = 3
     private val phones = mutableMapOf<String, ByteArray>()
     @Volatile var phoneName: String? = null
+    @Volatile var update = ByteArray(0)
+    @Volatile var updateDigest = ""
     private val random = SecureRandom()
 
     init {
@@ -179,7 +199,8 @@ private class FakeHelper(private val code: String) : AutoCloseable {
             return // a phone without the paired key: close without an answer
         }
         check(hello.getString("type") == "hello")
-        wire.sendSealed(send, JSONObject().put("type", "hello").put("version", 1).put("features", JSONArray(HelperClient.FEATURES)))
+        wire.sendSealed(send, JSONObject().put("type", "hello").put("version", 1).put("helperVersion", "0.1.0")
+                .put("features", JSONArray(HelperClient.FEATURES + "update")))
         while (true) {
             val request = runCatching { wire.receiveSealed(receive) }.getOrNull() ?: return
             val id = request.getInt("id")
@@ -189,6 +210,18 @@ private class FakeHelper(private val code: String) : AutoCloseable {
                 "displays.list" -> reply.put("result", JSONObject("""{"displays":[{"id":1,"name":"Built-in","frame":{"x":0,"y":0,"width":1512,"height":982}}]}"""))
                 "spaces.list" -> reply.put("result", JSONObject("""{"displays":[{"display":"Main","current":1,"spaces":[{"id":1,"type":"desktop","index":1},{"id":2,"type":"desktop","index":2}]}]}"""))
                 "focus.watch" -> reply.put("result", JSONObject().put("active", true))
+                "update.begin" -> {
+                    update = ByteArray(0)
+                    updateDigest = request.getJSONObject("params").getString("sha256")
+                    reply.put("result", JSONObject())
+                }
+                "update.data" -> {
+                    val params = request.getJSONObject("params")
+                    check(params.getInt("offset") == update.size)
+                    update += params.bytes("data")
+                    reply.put("result", JSONObject())
+                }
+                "update.install" -> reply.put("error", JSONObject().put("code", "update-refused").put("message", "not newer"))
                 else -> reply.put("error", JSONObject().put("code", "unsupported").put("message", "not in version 1"))
             }
             wire.sendSealed(send, reply)

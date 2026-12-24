@@ -44,14 +44,21 @@ fun rememberImeController(): ImeController = remember { ImeController() }
  * a hardware keyboard's keys reach [onHardwareKey] whether the phone's keyboard is open or not.
  */
 @Composable
-fun ImeBridge(controller: ImeController, keyboard: KeyboardInput, onHardwareKey: (KeyEvent) -> Boolean, modifier: Modifier = Modifier) {
+fun ImeBridge(
+    controller: ImeController,
+    keyboard: KeyboardInput,
+    onHardwareKey: (KeyEvent) -> Boolean,
+    modifier: Modifier = Modifier,
+    /** False while the session screen has a text field of its own, which needs the focus instead. */
+    holdFocus: Boolean = true,
+) {
     AndroidView(
         factory = { context -> RemoteImeView(context).also { controller.view = it } },
         update = { view ->
             view.keyboard = keyboard
             view.onHardwareKey = onHardwareKey
             controller.view = view
-            if (!view.hasFocus()) view.requestFocus()
+            if (holdFocus && !view.hasFocus()) view.requestFocus()
         },
         onRelease = { if (controller.view === it) controller.view = null },
         modifier = modifier,

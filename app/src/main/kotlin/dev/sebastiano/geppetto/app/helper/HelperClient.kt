@@ -42,6 +42,8 @@ class HelperClient private constructor(
     val helper: PairedHelper,
     /** What the helper offers (`shortcuts`, `displays`, `spaces`, `focus`, `events`). */
     val features: Set<String>,
+    /** The helper app's version, or `null` for one from before it said so. */
+    val version: String?,
 ) : Closeable {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val pending = ConcurrentHashMap<Int, CompletableDeferred<JSONObject>>()
@@ -96,6 +98,22 @@ class HelperClient private constructor(
     /** Not supported by helper version 1: throws [HelperException.Unsupported]. */
     suspend fun removeSpace(id: Long) {
         request("spaces.remove", JSONObject().put("id", id))
+    }
+
+    /**
+     * Sends a newer, zipped helper app. The helper checks its signature and version, puts it in place
+     * of itself and starts again, which ends this connection. Throws [HelperException.Remote] if it
+     * refuses.
+     */
+    suspend fun update(zip: ByteArray, progress: (Float) -> Unit) {
+        val digest = java.security.MessageDigest.getInstance("SHA-256").digest(zip).joinToString("") { "%02x".format(it) }
+        request("update.begin", JSONObject().put("size", zip.size).put("sha256", digest))
+        for (offset in zip.indices step UPDATE_PIECE) {
+            val piece = zip.copyOfRange(offset, minOf(offset + UPDATE_PIECE, zip.size))
+            request("update.data", JSONObject().put("offset", offset).put("data", piece.base64()))
+            progress((offset + piece.size).toFloat() / zip.size)
+        }
+        request("update.install", timeoutMs = INSTALL_TIMEOUT_MS)
     }
 
     /** Sends a request and waits for its result. */
@@ -161,6 +179,10 @@ class HelperClient private constructor(
         /** A session never waits longer than this for the helper. */
         const val CONNECT_TIMEOUT_MS = 2_000
         const val REQUEST_TIMEOUT_MS = 5_000L
+        private const val INSTALL_TIMEOUT_MS = 60_000L
+
+        /** A frame holds 1 MiB, and Base64 makes the bytes a third larger. */
+        private const val UPDATE_PIECE = 256 * 1024
         val FEATURES = listOf("shortcuts", "displays", "spaces", "focus", "events")
 
         /**
@@ -210,7 +232,7 @@ class HelperClient private constructor(
                 if (hello.optString("type") != "hello") throw HelperException.Protocol("expected hello")
                 val features = hello.optJSONArray("features")?.let { array -> (0 until array.length()).map { array.optString(it) }.toSet() }.orEmpty()
                 socket.soTimeout = 0
-                HelperClient(socket, output, send, receive, wire, helper, features)
+                HelperClient(socket, output, send, receive, wire, helper, features, hello.optString("helperVersion").ifBlank { null })
             } catch (error: Throwable) {
                 runCatching { socket.close() }
                 throw error

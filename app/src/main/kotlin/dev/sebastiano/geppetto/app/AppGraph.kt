@@ -31,6 +31,9 @@ class AppGraph(context: Context) {
     val helperStore = dev.sebastiano.geppetto.app.helper.HelperPairingStore(java.io.File(context.noBackupFilesDir, "helper-pairing.json"))
     val helperDiscovery = dev.sebastiano.geppetto.app.helper.HelperDiscovery(context)
 
+    /** The helper app that comes with this app, to copy to Macs that lack it or have an older one. */
+    val helperBundle = dev.sebastiano.geppetto.app.helper.HelperBundle.from(context)
+
     /** The user's own changes to each Mac's shortcuts. */
     val shortcutEdits = dev.sebastiano.geppetto.app.shortcuts.ShortcutEditsStore(context)
     val shortcutReader = ShortcutReader(java.io.File(context.noBackupFilesDir, "ssh_known_hosts"))

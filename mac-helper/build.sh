@@ -22,6 +22,9 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/GeppettoHelper"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
+# The release workflow stamps the version from the tag. For tests, GEPPETTO_HELPER_VERSION does.
+[ -z "${GEPPETTO_HELPER_VERSION:-}" ] ||
+    plutil -replace CFBundleShortVersionString -string "$GEPPETTO_HELPER_VERSION" "$APP/Contents/Info.plist"
 printf 'APPL????' > "$APP/Contents/PkgInfo"
 cp Resources/MenuBarIcon.svg "$APP/Contents/Resources/MenuBarIcon.svg"
 

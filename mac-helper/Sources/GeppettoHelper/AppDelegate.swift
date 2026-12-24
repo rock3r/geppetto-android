@@ -12,6 +12,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var codeLabel: NSTextField?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // Before anything else: a copy that is about to be replaced must not listen or add a login item.
+        if Mover.moveToApplicationsIfWanted() { return }
         let state: HelperState
         do {
             state = try HelperState(directory: HelperState.defaultDirectory)
@@ -24,8 +26,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return
         }
         services = MacServices(mayPrompt: true)
+        let updater = AppUpdater(app: Bundle.main.bundleURL) { [weak self] app in
+            // Later, so that the answer still reaches the phone.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+                self?.server.stop()
+                Mover.start(app, arguments: [])
+            }
+        }
         let computer = Host.current().localizedName ?? "Mac"
-        server = HelperServer(state: state, services: services, info: HelperInfo(computerName: computer, userName: NSUserName()), options: .init())
+        server = HelperServer(state: state, services: services, info: HelperInfo(computerName: computer, userName: NSUserName(), version: HelperInfo.bundleVersion), options: .init(), updater: updater)
         server.onChange = { [weak self] in self?.refresh() }
         services.onAccessibilityChange = { [weak self] in self?.refresh() }
 
@@ -36,9 +45,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.delegate = self
         statusItem.menu = menu
 
-        registerLoginItemOnFirstRun()
+        let firstRun = registerLoginItemOnFirstRun()
         server.update()
         refresh()
+        // A new helper is of no use until a phone is paired, so show the code at once.
+        if state.phones.isEmpty, firstRun || CommandLine.arguments.contains(Mover.movedArgument) { startPairing() }
     }
 
     /// The pointer on its strings. macOS tints a template image to suit the menu bar. The symbol is
@@ -69,6 +80,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// Opening the app again while it runs (Finder, Spotlight, `open`) starts pairing. A menu bar
     /// manager can hide the icon, so pairing must not depend on reaching the menu.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        guard server != nil else { return false } // still asking about the Applications folder
         startPairing()
         return false
     }
@@ -203,14 +215,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// Adds the login item once, on the first run from an app bundle. The user can turn it off in
     /// the menu, and macOS shows it in System Settings › General › Login Items.
-    private func registerLoginItemOnFirstRun() {
+    /// Returns whether this was the first run.
+    private func registerLoginItemOnFirstRun() -> Bool {
         let key = "loginItemOffered"
-        guard Bundle.main.bundleURL.pathExtension == "app", !UserDefaults.standard.bool(forKey: key) else { return }
+        guard Bundle.main.bundleURL.pathExtension == "app", !UserDefaults.standard.bool(forKey: key) else { return false }
         UserDefaults.standard.set(true, forKey: key)
         do {
             try SMAppService.mainApp.register()
         } catch {
             NSLog("Geppetto Helper: cannot add the login item: \(error)")
         }
+        return true
     }
 }

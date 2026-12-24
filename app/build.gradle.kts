@@ -1,3 +1,5 @@
+import java.util.zip.ZipFile
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -79,6 +81,7 @@ dependencies {
     implementation(libs.jsch)
     debugImplementation(libs.androidx.compose.ui.tooling)
     testImplementation(libs.junit)
+    testImplementation(libs.kotlinx.coroutines.test)
     // Android's org.json is a stub in local unit tests.
     testImplementation(libs.org.json)
 }
@@ -102,6 +105,42 @@ val copyLegalFiles = tasks.register<CopyLegalFiles>("copyLegalFiles") {
     files.from(rootProject.file("NOTICE"), rootProject.file("LICENSE"))
 }
 
+/**
+ * Puts Geppetto Helper for Mac in the app, which copies it to Macs that lack it or have an older one.
+ * Without a zip the app is built as usual and offers no helper.
+ */
+abstract class BundleHelper : DefaultTask() {
+    @get:InputFiles abstract val zip: ConfigurableFileCollection
+
+    @get:OutputDirectory abstract val outputDir: DirectoryProperty
+
+    @TaskAction
+    fun bundle() {
+        val dir = outputDir.get().asFile.resolve("helper")
+        dir.deleteRecursively()
+        val file = zip.files.singleOrNull { it.isFile } ?: return
+        val plist = ZipFile(file).use { archive ->
+            val entry = checkNotNull(archive.getEntry("Geppetto Helper.app/Contents/Info.plist")) { "$file has no Geppetto Helper.app" }
+            archive.getInputStream(entry).use { it.readBytes().decodeToString() }
+        }
+        val version = checkNotNull(Regex("<key>CFBundleShortVersionString</key>\\s*<string>([0-9.]+)</string>").find(plist)) {
+            "$file does not say its version"
+        }.groupValues[1]
+        dir.mkdirs()
+        file.copyTo(dir.resolve("Geppetto-Helper.zip"))
+        dir.resolve("version").writeText(version)
+        logger.lifecycle("Bundled Geppetto Helper $version from $file")
+    }
+}
+
+// The release workflow names the notarized zip. Locally, mac-helper/install.sh leaves one here.
+val bundleHelper = tasks.register<BundleHelper>("bundleHelper") {
+    val named = providers.environmentVariable("GEPPETTO_HELPER_ZIP").orNull?.takeIf { it.isNotBlank() }
+    if (named != null) check(file(named).isFile) { "GEPPETTO_HELPER_ZIP names $named, which is not a file" }
+    zip.from(named ?: rootProject.file("mac-helper/build/Geppetto-Helper.zip"))
+}
+
 androidComponents {
+    onVariants { variant -> variant.sources.assets?.addGeneratedSourceDirectory(bundleHelper, BundleHelper::outputDir) }
     onVariants { variant -> variant.sources.assets?.addGeneratedSourceDirectory(copyLegalFiles, CopyLegalFiles::outputDir) }
 }

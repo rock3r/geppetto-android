@@ -18,10 +18,17 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import dev.sebastiano.geppetto.app.data.FoundMac
 import dev.sebastiano.geppetto.app.data.PointerMode
 import dev.sebastiano.geppetto.app.data.SavedMac
+import dev.sebastiano.geppetto.app.helper.HelperBundle
+import dev.sebastiano.geppetto.app.helper.HelperConnection
+import dev.sebastiano.geppetto.app.helper.HelperException
+import dev.sebastiano.geppetto.app.helper.HelperSetup
+import dev.sebastiano.geppetto.app.helper.HelperStatus
+import dev.sebastiano.geppetto.app.helper.ResolvedHelper
 import dev.sebastiano.geppetto.app.session.RemoteSession
 import dev.sebastiano.geppetto.app.session.SessionState
 import dev.sebastiano.geppetto.app.session.UnavailableSession
@@ -37,8 +44,11 @@ import dev.sebastiano.geppetto.app.ui.session.DisplaySize
 import dev.sebastiano.geppetto.app.ui.session.SessionScreen
 import dev.sebastiano.geppetto.app.ui.settings.SettingsScreen
 import dev.sebastiano.geppetto.app.ui.theme.GeppettoTheme
+import kotlin.time.Duration.Companion.milliseconds
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 
 /**
  * Debug builds only: shows one screen with made-up Macs, so its look can be checked without a Mac.
@@ -80,6 +90,8 @@ private fun Scene(scene: String) = when (scene) {
     "ended" -> Session(SessionState.Ended("The connection to the Mac was lost.", canRetry = true))
     "someone" -> Session(SessionState.SomeoneElseSignedIn("Maria"))
     "session" -> Session(SessionState.Streaming(1920, 1080))
+    "helper-offer", "helper-copy", "helper-open", "helper-pair", "helper-update", "helper-refused" ->
+        Session(SessionState.Streaming(1920, 1080), rememberHelperSetup(scene))
     // From connecting to the picture, to see the curtain go up.
     "curtain" -> {
         var state by remember { mutableStateOf<SessionState>(SessionState.StartingVideo) }
@@ -111,7 +123,7 @@ private fun Settings() {
 }
 
 @Composable
-private fun Session(state: SessionState) = GeppettoTheme(darkTheme = true) {
+private fun Session(state: SessionState, setup: HelperSetup? = null) = GeppettoTheme(darkTheme = true) {
     val session = remember { PaintedSession() }
     var mode by remember { mutableStateOf(PointerMode.Direct) }
     SessionScreen(
@@ -120,8 +132,44 @@ private fun Session(state: SessionState) = GeppettoTheme(darkTheme = true) {
         helper = null, pointerMode = mode, onPointerMode = { mode = it }, shareClipboard = false,
         sharedFiles = emptyList(), onSharedFilesHandled = {},
         externalScreen = null, showOnExternal = false, onShowOnExternal = {},
-        onLeave = {}, onRetry = {}, onSignInAgain = {},
+        onLeave = {}, onRetry = {}, onSignInAgain = {}, helperSetup = setup,
     )
+}
+
+/** The real install steps, against a helper that is not there. */
+@Composable
+private fun rememberHelperSetup(scene: String): HelperSetup {
+    val scope = rememberCoroutineScope()
+    return remember {
+        val status = when (scene) {
+            "helper-update", "helper-refused" -> HelperStatus.Connected(studio.name, true, "0.1.0", updatesItself = true)
+            else -> HelperStatus.NotFound
+        }
+        val link = object : HelperConnection {
+            override val status = MutableStateFlow<HelperStatus>(status)
+            override suspend fun update(zip: ByteArray, progress: (Float) -> Unit) =
+                throw HelperException.Remote("update-refused", "the new helper is not signed by the same developer")
+            override fun retry() = Unit
+        }
+        HelperSetup(
+            link, HelperBundle("0.2.0") { ByteArray(8) }, scope, mayOffer = { true }, stopOffering = {},
+            upload = { file, progress ->
+                progress(0.4f)
+                if (scene == "helper-copy") awaitCancellation()
+                file.name
+            },
+            offerAfter = 100.milliseconds,
+        ).also {
+            it.start()
+            scope.launch {
+                delay(500)
+                if (scene in setOf("helper-copy", "helper-open", "helper-pair")) it.install()
+                if (scene == "helper-refused") it.update()
+                delay(500)
+                if (scene == "helper-pair") link.status.value = HelperStatus.CanPair(ResolvedHelper("192.0.2.1", 1, studio.name, "maria", "id"))
+            }
+        }
+    }
 }
 
 /** A session that paints a plain blue picture where the Mac's would be. */

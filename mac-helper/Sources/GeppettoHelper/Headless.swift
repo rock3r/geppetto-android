@@ -36,7 +36,7 @@ enum Headless {
         let server = HelperServer(
             state: state,
             services: services,
-            info: HelperInfo(computerName: Host.current().localizedName ?? "Mac", userName: NSUserName()),
+            info: HelperInfo(computerName: Host.current().localizedName ?? "Mac", userName: NSUserName(), version: HelperInfo.bundleVersion),
             options: .init(port: UInt16(value("--port") ?? "0") ?? 0, loopbackOnly: true, advertise: false)
         )
         server.onListening = { port in

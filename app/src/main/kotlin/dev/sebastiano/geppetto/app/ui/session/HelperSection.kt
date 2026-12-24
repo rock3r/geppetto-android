@@ -45,6 +45,10 @@ class HelperSheetState(
     /** Pairs with the code from the helper's menu; returns a message for the user on failure. */
     val onPair: suspend (String) -> String?,
     val onRetry: () -> Unit,
+    /** Copies the helper to the Mac; `null` if this app came without one. */
+    val onInstall: (() -> Unit)? = null,
+    /** Updates the connected helper; `null` if it is up to date. */
+    val onUpdate: (() -> Unit)? = null,
 )
 
 /** The desktop actions, in order: "Switch to Desktop 1" to 9. */
@@ -110,18 +114,24 @@ fun HelperPanel(state: HelperSheetState) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Geppetto Helper", style = MaterialTheme.typography.titleSmall)
         when (val status = state.status) {
-            HelperStatus.NotFound -> Note(
-                "Geppetto Helper on the Mac reads its shortcuts and desktops, and opens this keyboard when you click a text field. " +
-                    "To pair it, choose Pair a Phone in its menu on the Mac, or open the Geppetto Helper app again. It shows up here then.",
-            )
+            HelperStatus.NotFound -> {
+                Note(
+                    "Geppetto Helper on the Mac reads its shortcuts and desktops, and opens this keyboard when you click a text field. " +
+                        "To pair it, choose Pair a Phone in its menu on the Mac, or open the Geppetto Helper app again. It shows up here then.",
+                )
+                state.onInstall?.let { TextButton(onClick = it) { Text("Add the helper to this Mac") } }
+            }
             is HelperStatus.CanPair -> PairForm(status, state.onPair)
-            is HelperStatus.Connected -> Note(
-                if (status.focusWatched) {
-                    "Connected on ${status.computerName}. The keyboard opens when you click a text field."
-                } else {
-                    "Connected on ${status.computerName}. To open the keyboard by itself, allow Geppetto Helper in the Mac's Privacy & Security settings, under Accessibility."
-                },
-            )
+            is HelperStatus.Connected -> {
+                Note(
+                    if (status.focusWatched) {
+                        "Connected on ${status.computerName}. The keyboard opens when you click a text field."
+                    } else {
+                        "Connected on ${status.computerName}. To open the keyboard by itself, allow Geppetto Helper in the Mac's Privacy & Security settings, under Accessibility."
+                    },
+                )
+                state.onUpdate?.let { TextButton(onClick = it) { Text("Update the helper") } }
+            }
             is HelperStatus.Failed -> Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(status.message, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                 TextButton(onClick = state.onRetry) { Text("Try again") }
@@ -131,7 +141,7 @@ fun HelperPanel(state: HelperSheetState) {
 }
 
 @Composable
-private fun PairForm(status: HelperStatus.CanPair, onPair: suspend (String) -> String?) {
+internal fun PairForm(status: HelperStatus.CanPair, onPair: suspend (String) -> String?) {
     var code by remember { mutableStateOf("") }
     var problem by remember { mutableStateOf<String?>(null) }
     var pairing by remember { mutableStateOf(false) }

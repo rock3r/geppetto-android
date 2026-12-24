@@ -96,6 +96,7 @@ import dev.sebastiano.geppetto.app.data.PointerMode
 import dev.sebastiano.geppetto.app.helper.HelperDisplay
 import dev.sebastiano.geppetto.app.helper.HelperLink
 import dev.sebastiano.geppetto.app.helper.HelperRect
+import dev.sebastiano.geppetto.app.helper.HelperSetup
 import dev.sebastiano.geppetto.app.helper.HelperStatus
 import dev.sebastiano.geppetto.app.session.RemoteSession
 import dev.sebastiano.geppetto.app.session.SessionState
@@ -133,6 +134,7 @@ fun SessionScreen(
     onLeave: () -> Unit,
     onRetry: () -> Unit,
     onSignInAgain: () -> Unit,
+    helperSetup: HelperSetup? = null,
 ) {
     val streaming = state is SessionState.Streaming
     ImmersiveWhileStreaming(streaming)
@@ -176,6 +178,8 @@ fun SessionScreen(
     val ime = rememberImeController()
     val imeOpen = WindowInsets.isImeVisible
     val helperStatus = helper?.status?.collectAsStateWithLifecycle()?.value ?: HelperStatus.NotFound
+    val setupStep = helperSetup?.step?.collectAsStateWithLifecycle()?.value
+    val typingCode = setupStep is HelperSetup.Step.Pair
     val helperFocus = helper?.focus?.collectAsStateWithLifecycle()?.value
     val helperDisplays = helper?.displays?.collectAsStateWithLifecycle()?.value.orEmpty()
     val helperSpaces = helper?.spaces?.collectAsStateWithLifecycle()?.value.orEmpty()
@@ -222,6 +226,7 @@ fun SessionScreen(
             keyboard = keyboard,
             onHardwareKey = { event -> streaming && HardwareKeys.send(currentSession, KeyEvent(event)) },
             modifier = Modifier.size(1.dp),
+            holdFocus = !typingCode,
         )
         Box(Modifier.fillMaxSize()) {
             // One surface for the whole visit, ready while connecting, so the first picture has
@@ -248,7 +253,7 @@ fun SessionScreen(
                 Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                     .onSizeChanged { viewport.obscuredBottom = it.height.toFloat() },
             ) {
-                if (streaming && imeOpen) ExtraKeysRow(keyboard)
+                if (streaming && imeOpen && !typingCode) ExtraKeysRow(keyboard)
                 Spacer(Modifier.windowInsetsPadding(WindowInsets.ime.only(WindowInsetsSides.Bottom)))
             }
         }
@@ -359,6 +364,20 @@ fun SessionScreen(
                 }
             }
         }
+        if (streaming && setupStep != null && !shortcutsOpen && !filesOpen) {
+            HelperSetupCard(
+                macName,
+                setupStep,
+                HelperSetupActions(
+                    onInstall = helperSetup::install,
+                    onUpdate = helperSetup::update,
+                    onPair = { code -> helper?.pair(code) ?: "The helper is not available." },
+                    onDismiss = helperSetup::dismiss,
+                    onNeverOffer = helperSetup::neverOffer,
+                ),
+                Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing).padding(12.dp),
+            )
+        }
         if (streaming && filesOpen) {
             FilesSheet(
                 session,
@@ -380,6 +399,18 @@ fun SessionScreen(
                     spaces = helperSpaces,
                     onPair = { code -> helper?.pair(code) ?: "The helper is not available." },
                     onRetry = { helper?.retry() },
+                    onInstall = helperSetup?.takeIf { it.bundledVersion != null && session.canTransferFiles }?.let {
+                        {
+                            shortcutsOpen = false
+                            it.install()
+                        }
+                    },
+                    onUpdate = helperSetup?.takeIf { it.canUpdate(helperStatus) }?.let {
+                        {
+                            shortcutsOpen = false
+                            it.update()
+                        }
+                    },
                 ),
                 onPick = { it.send(currentSession) }, onDismiss = { shortcutsOpen = false })
         }

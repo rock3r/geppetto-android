@@ -18,10 +18,18 @@ public protocol HelperServices: AnyObject {
 public struct HelperInfo {
     public let computerName: String
     public let userName: String
+    /// The helper's own version, such as "0.1.0". The phone offers an update when its copy is newer.
+    public let version: String
 
-    public init(computerName: String, userName: String) {
+    public init(computerName: String, userName: String, version: String) {
         self.computerName = computerName
         self.userName = userName
+        self.version = version
+    }
+
+    /// The running app's version, or "0" for a bare binary.
+    public static var bundleVersion: String {
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
     }
 }
 
@@ -47,6 +55,8 @@ public final class ServerProtocol {
     private let services: HelperServices
     private let info: HelperInfo
     private let random: RandomSource
+    private let updater: HelperUpdater?
+    private var update: UpdateReceiver?
     private var phase = Phase.start
     // The ciphers live outside `phase` so that an event sealed while a request is handled (the focus
     // watcher reports at once) moves the same counter as the response. A copy would reuse a nonce.
@@ -58,11 +68,12 @@ public final class ServerProtocol {
     /// Called after a phone was added, so the app can update its menu.
     public var onPaired: ((PairedPhone) -> Void)?
 
-    public init(state: HelperState, pairing: PairingWindow, services: HelperServices, info: HelperInfo, random: RandomSource = SystemRandom()) {
+    public init(state: HelperState, pairing: PairingWindow, services: HelperServices, info: HelperInfo, updater: HelperUpdater? = nil, random: RandomSource = SystemRandom()) {
         self.state = state
         self.pairing = pairing
         self.services = services
         self.info = info
+        self.updater = updater
         self.random = random
     }
 
@@ -86,8 +97,9 @@ public final class ServerProtocol {
                 guard message["type"] as? String == "hello", let version = message["version"] as? Int, version >= 1 else {
                     return fail(HelperError("malformed", "expected hello"))
                 }
-                let hello = Message.hello(features: ServerProtocol.features, extra: [
+                let hello = Message.hello(features: ServerProtocol.features + (updater == nil ? [] : ["update"]), extra: [
                     "computer": info.computerName, "user": info.userName, "helperId": state.helperID,
+                    "helperVersion": info.version,
                 ])
                 let frame = try seal(hello)
                 phase = .session
@@ -127,6 +139,7 @@ public final class ServerProtocol {
             pairing.busy = false
             holdsPairing = false
         }
+        update = nil
         phase = .closed
         sendCipher = nil
         receiveCipher = nil
@@ -240,6 +253,8 @@ public final class ServerProtocol {
                 throw HelperError.unsupported(
                     "macOS has no public way to change desktops, and the private ones need System Integrity Protection turned off. Use the Mac's desktop shortcuts instead."
                 )
+            case "update.begin", "update.data", "update.install":
+                return Message.response(id: id, result: try handleUpdate(method, message["params"] as? JSON ?? [:]))
             default:
                 throw HelperError("unknown-method", "unknown method \(method)")
             }
@@ -247,6 +262,30 @@ public final class ServerProtocol {
             return Message.response(id: id, error: error)
         } catch {
             return Message.response(id: id, error: HelperError("failed", String(describing: error)))
+        }
+    }
+
+    /// An update arrives in pieces, because a frame holds at most 1 MiB. Any error drops what has arrived.
+    private func handleUpdate(_ method: String, _ params: JSON) throws -> JSON {
+        guard let updater else { throw HelperError.unsupported("this copy of the helper cannot update itself") }
+        do {
+            switch method {
+            case "update.begin":
+                update = nil
+                update = try UpdateReceiver(size: params["size"] as? Int ?? 0, sha256: params["sha256"] as? String ?? "")
+            case "update.data":
+                guard let update else { throw HelperError("update-refused", "no update has begun") }
+                try update.append(Message.bytes(params, "data"), at: params["offset"] as? Int ?? -1)
+            default:
+                guard let update else { throw HelperError("update-refused", "no update has begun") }
+                try update.finish()
+                try updater.install(zip: update.zip)
+                self.update = nil
+            }
+            return [:]
+        } catch {
+            update = nil
+            throw error
         }
     }
 

@@ -1,9 +1,8 @@
 # Geppetto Helper for Mac: design
 
-Status: first version built, 2026-12-14. The Mac app is in `mac-helper/` and the Android client in
-`app/src/main/kotlin/dev/sebastiano/geppetto/app/helper/`. Both pass their tests, and the Android
-client passed a test against the real helper on this Mac. Nobody has used it from a phone yet, and
-the UI does not call it yet (see [Wiring](#wiring)).
+Status: built and used from a phone with one Mac. The Mac app is in `mac-helper/` and the Android
+client in `app/src/main/kotlin/dev/sebastiano/geppetto/app/helper/`. Installing and updating the
+helper from the phone was added on 2026-12-24.
 
 The Geppetto Helper is an optional, small Mac app. It gives Geppetto the facts and actions that
 the screen-sharing protocol does not offer: the Mac's keyboard shortcuts, which text field has
@@ -32,7 +31,8 @@ The helper answers a fixed list of requests (see [Messages](#messages)). Nothing
 
 It never:
 
-- runs a command or a script that Geppetto sends,
+- runs a command or a script that Geppetto sends. The one program it accepts is a newer version of
+  itself, from a paired phone, with the same developer's signature (see [Updates](#updates)),
 - reads or sends files, except through a file request that the user starts on the phone,
 - sends keys or clicks to the Mac (Geppetto does that over the screen-sharing session),
 - accepts a connection from a device that is not paired.
@@ -43,24 +43,47 @@ Getting the helper onto the Mac can use the session. Starting it cannot: the pro
 to run a program, and Geppetto will not type commands into Terminal, because those keys go to
 whatever window has focus at that moment.
 
-1. During a session, Geppetto offers the helper once, with one sentence about what it adds. The
-   user can say "Not now" or "Don't ask again for this Mac".
+The Android app carries the helper: a zipped, signed and notarized copy with the same version. A
+local build of the app has one only if `mac-helper/install.sh` made `mac-helper/build/Geppetto-Helper.zip`
+first. Without one, Geppetto offers nothing.
+
+1. If no helper answers in the first seconds of a session, Geppetto offers it once, in a card over
+   the Mac's picture. The user can say "Not now" (until the next session) or "Don't ask again" (for
+   this Mac). Geppetto also stops offering it once this phone has connected to a helper on that Mac.
+   The Shortcuts sheet always has a button for it.
 2. If the user accepts, Geppetto copies `Geppetto Helper.app` (zipped) to the Mac's Downloads
-   folder with the protocol's file transfer. This depends on porting file transfer (see
-   [INTERACTION.md, later work](INTERACTION.md#later-work)). Until then, the user downloads the
-   helper from the project's releases page.
+   folder with the protocol's file transfer.
 3. The user opens the app on the Mac, through the session. The helper is signed with Developer
    ID and notarized, so Gatekeeper shows only the normal "downloaded from the internet" question.
 4. The helper asks to move itself to the Applications folder, and adds itself as a login item
-   (`SMAppService`), so it starts with the user's session. Version 1 adds the login item on its
-   first start from an app bundle, and the menu has an "Open at Login" switch. It does not offer the
-   move to Applications yet.
+   (`SMAppService`), so it starts with the user's session. If an older helper is installed, it asks
+   to replace that one. It never replaces a newer one. The menu has an "Open at Login" switch.
 5. The helper asks for the Accessibility permission, and explains it in one sentence. The user
    grants it in System Settings, through the session. Only focus reporting needs it. The other
    features work without it. Version 1 shows the system's prompt the first time a phone asks for
    focus events (`focus.watch`), not at first start. The menu shows whether the permission is
    granted, with a shortcut to the right page of System Settings.
-6. Pairing starts (next section).
+6. Pairing starts by itself if no phone is paired yet (next section). Geppetto's card then asks for
+   the code.
+
+## Updates
+
+The helper's `hello` says its version. If the copy inside the Android app is newer, Geppetto offers
+the update once per session. After the user accepts, a paired helper replaces itself:
+
+1. Geppetto sends the zipped app over the encrypted helper connection, in pieces (`update.begin`,
+   `update.data`), with its size and SHA-256.
+2. On `update.install` the helper unpacks it and checks three things: the code signature is intact,
+   it is a Developer ID signature of the same app from the same team as the running helper, and the
+   version is higher. If a check fails, nothing changes and Geppetto shows why.
+3. The helper replaces its own app and starts the new version. Pairings and permissions stay,
+   because the signature is from the same developer.
+
+A helper that is signed ad hoc, or that the user may not replace, does not offer the feature
+`update`. Neither does a helper from before this feature. Geppetto then copies the new version to
+Downloads, and the user opens it there.
+
+There is no other update path. The helper never contacts the internet, so it needs no update feed.
 
 ## Discovery and pairing
 
@@ -214,7 +237,8 @@ values were also checked with a short Python script using plain integers.
 Every request is `{"type":"request","id":n,"method":…,"params":{}}`. Every answer is
 `{"type":"response","id":n,"result":{…}}` or `{"type":"response","id":n,"error":{"code":…,"message":…}}`.
 Events are `{"type":"event","event":…,"data":{…}}`. The helper's `hello` also carries `computer`,
-`user` and `helperId`. Features in version 1: `shortcuts`, `displays`, `spaces`, `focus`, `events`.
+`user`, `helperId` and `helperVersion`. Features in version 1: `shortcuts`, `displays`, `spaces`,
+`focus`, `events`, and `update` if this copy can replace itself.
 
 | Method | Result |
 |---|---|
@@ -223,6 +247,9 @@ Events are `{"type":"event","event":…,"data":{…}}`. The helper's `hello` als
 | `spaces.list` | `{"displays":[{"display": display UUID or "Main","current": space id,"spaces":[{"id","uuid","type":"desktop"\|"fullscreen"\|"other","index"}]}]}` |
 | `focus.watch` | `{"active":true}`, or `false` while the Accessibility permission is missing. Events start by themselves once it is granted. |
 | `focus.unwatch` | `{}` |
+| `update.begin` | Params `{"size","sha256"}`, at most 64 MiB. `{}`. Drops an update that was under way. |
+| `update.data` | Params `{"offset","data"}`, in order. `{}` |
+| `update.install` | `{}`, then the helper starts again and the connection ends |
 | `spaces.switch`, `spaces.add`, `spaces.remove` | Always the error `unsupported` in version 1 |
 
 The `focus` event: `{"focused": takes text,"secure": password field,"role","subrole","frame":{…},"app": bundle ID}`.
@@ -230,7 +257,7 @@ The frame and the display frames are in points, in the Mac's global coordinates,
 the top left of the main display. The helper never reads the element's value.
 
 Error codes: `pairing-closed`, `busy`, `wrong-code`, `unknown-phone`, `malformed`, `version`
-(plain text, before encryption); `unsupported`, `unknown-method`, `failed` (in a response).
+(plain text, before encryption); `unsupported`, `unknown-method`, `update-refused`, `failed` (in a response).
 
 How each fact is read, and what is known about it:
 

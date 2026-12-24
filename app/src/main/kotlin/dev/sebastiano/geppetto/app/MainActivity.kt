@@ -251,6 +251,7 @@ private fun App() {
                         shortcutEdits = remember(mac.id) { graph.shortcutEdits.edits(mac.id) }.collectAsStateWithLifecycle().value,
                         onShortcutEditsChange = { graph.shortcutEdits.save(mac.id, it) },
                         helper = model.helper,
+                        helperSetup = model.helperSetup,
                         pointerMode = graph.settings.pointerMode.collectAsStateWithLifecycle().value,
                         onPointerMode = graph.settings::setPointerMode,
                         shareClipboard = graph.settings.shareClipboard.collectAsStateWithLifecycle().value,

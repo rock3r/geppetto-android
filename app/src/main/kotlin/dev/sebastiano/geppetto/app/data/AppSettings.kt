@@ -53,6 +53,15 @@ class AppSettings(private val context: Context) {
         _displaySize.value = size
     }
 
+    /** Whether to offer Geppetto Helper by itself in a session with this Mac. */
+    fun mayOfferHelper(macId: String): Boolean = macId !in preferences.getStringSet(NO_HELPER_OFFER, null).orEmpty()
+
+    /** The user said no for good, or this Mac has the helper already. */
+    fun stopOfferingHelper(macId: String) {
+        if (!mayOfferHelper(macId)) return
+        preferences.edit().putStringSet(NO_HELPER_OFFER, preferences.getStringSet(NO_HELPER_OFFER, null).orEmpty() + macId).apply()
+    }
+
     /** Whether this phone has a fingerprint, face or screen lock to confirm with. */
     fun canConfirm(): Boolean = context.getSystemService(BiometricManager::class.java)
         ?.canAuthenticate(USER_CHECKS) == BiometricManager.BIOMETRIC_SUCCESS
@@ -63,6 +72,7 @@ class AppSettings(private val context: Context) {
         private const val CONFIRM_PASSWORDS = "confirm-passwords"
         private const val POINTER_MODE = "pointer-mode"
         private const val SHARE_CLIPBOARD = "share-clipboard"
+        private const val NO_HELPER_OFFER = "no-helper-offer"
         private const val DISPLAY_SIZE = "display-size"
     }
 }

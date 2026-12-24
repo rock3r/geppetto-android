@@ -157,7 +157,7 @@ step and names the missing secret.
 | Job | Runner | Steps |
 |---|---|---|
 | `version` | Linux | Checks that the tag has the form `vMAJOR.MINOR.PATCH` and computes `versionCode` |
-| `android` | Linux | Installs Android SDK platform 37 and build tools 37.0.0, builds `:app:assembleRelease` with the version from the tag, checks the signature with `apksigner`, and renames the APK |
+| `android` | Linux | Installs Android SDK platform 37 and build tools 37.0.0, downloads the helper zip that `mac-helper` made, builds `:app:assembleRelease` with that zip inside and the version from the tag, checks the zip in the APK, checks the signature with `apksigner`, and renames the APK |
 | `mac-helper` | macOS | Imports the certificate into a temporary keychain, builds the helper for arm64 and x86_64 with `mac-helper/build.sh --universal`, writes the version into `Info.plist` with `plutil`, signs with `mac-helper/sign.sh`, notarizes with `notarytool`, staples the ticket, and zips the app. It always deletes the keychain and the key files at the end |
 | `release` | Linux | Writes the release notes and `SHA256SUMS`, and creates the release with `gh release create` |
 
