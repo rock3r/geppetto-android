@@ -76,6 +76,14 @@ class SessionViewModel(
         _session.flatMapLatest { session -> session.state.filter { it is SessionState.Streaming && session.macProvedItself } }
             .onEach { graph.macStore.markProved(mac.id) }
             .launchIn(viewModelScope)
+        // Before the service starts, so its first notification has the right words.
+        @OptIn(ExperimentalCoroutinesApi::class)
+        _session.flatMapLatest { it.state }
+            .filter { it !is SessionState.Ended }
+            .map { it is SessionState.Streaming }
+            .distinctUntilChanged()
+            .onEach { graph.sessionKeepAlive.setConnected(mac.name, connected = it) }
+            .launchIn(viewModelScope)
         // A live connection survives the app going to the background only while the session service runs.
         @OptIn(ExperimentalCoroutinesApi::class)
         _session.flatMapLatest { it.state }

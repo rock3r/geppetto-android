@@ -40,7 +40,8 @@ class SessionService : Service() {
         }
         val macName = intent?.getStringExtra(EXTRA_MAC_NAME) ?: getString(R.string.app_name)
         try {
-            ServiceCompat.startForeground(this, NOTIFICATION_ID, notification(macName), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
+            val notification = notification(this, macName, graph.sessionKeepAlive.isConnected)
+            ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
             graph.sessionKeepAlive.isRunning = true
         } catch (error: Exception) {
             // Refused (the app was not in front when it asked): the session goes on until Android cuts it.
@@ -56,39 +57,39 @@ class SessionService : Service() {
         super.onDestroy()
     }
 
-    private fun notification(macName: String): Notification {
-        val manager = getSystemService(NotificationManager::class.java)
-        manager.createNotificationChannel(
-            NotificationChannel(CHANNEL_ID, "Open sessions", NotificationManager.IMPORTANCE_LOW).apply {
-                description = "Shown while Geppetto keeps a connection to a Mac open."
-                setShowBadge(false)
-            },
-        )
-        // The launcher's intent brings the running task back, with the session screen on top.
-        val open = Intent(this, MainActivity::class.java)
-            .setAction(Intent.ACTION_MAIN)
-            .addCategory(Intent.CATEGORY_LAUNCHER)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
-        val disconnect = Intent(this, SessionService::class.java).setAction(ACTION_DISCONNECT)
-        return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_session)
-            .setContentTitle("Connected to $macName")
-            .setContentText("The session stays open for 3 minutes while you use other apps.")
-            .setOngoing(true)
-            .setSilent(true)
-            .setCategory(NotificationCompat.CATEGORY_SERVICE)
-            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
-            .setContentIntent(PendingIntent.getActivity(this, 0, open, PendingIntent.FLAG_IMMUTABLE))
-            .addAction(0, "Disconnect", PendingIntent.getService(this, 1, disconnect, PendingIntent.FLAG_IMMUTABLE))
-            .build()
-    }
-
     private companion object {
         const val TAG = "SessionService"
         const val CHANNEL_ID = "session"
         const val NOTIFICATION_ID = 1
         const val ACTION_DISCONNECT = "dev.sebastiano.geppetto.action.DISCONNECT"
         const val EXTRA_MAC_NAME = "macName"
+
+        fun notification(context: Context, macName: String, connected: Boolean): Notification {
+            val manager = context.getSystemService(NotificationManager::class.java)
+            manager.createNotificationChannel(
+                NotificationChannel(CHANNEL_ID, "Open sessions", NotificationManager.IMPORTANCE_LOW).apply {
+                    description = "Shown while Geppetto keeps a connection to a Mac open."
+                    setShowBadge(false)
+                },
+            )
+            // The launcher's intent brings the running task back, with the session screen on top.
+            val open = Intent(context, MainActivity::class.java)
+                .setAction(Intent.ACTION_MAIN)
+                .addCategory(Intent.CATEGORY_LAUNCHER)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+            val disconnect = Intent(context, SessionService::class.java).setAction(ACTION_DISCONNECT)
+            return NotificationCompat.Builder(context, CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_session)
+                .setContentTitle(if (connected) "Connected to $macName" else "Connecting to $macName")
+                .setContentText(if (connected) "The session stays open for 3 minutes while you use other apps." else "Waiting for the Mac's screen.")
+                .setOngoing(true)
+                .setSilent(true)
+                .setCategory(NotificationCompat.CATEGORY_SERVICE)
+                .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+                .setContentIntent(PendingIntent.getActivity(context, 0, open, PendingIntent.FLAG_IMMUTABLE))
+                .addAction(0, "Disconnect", PendingIntent.getService(context, 1, disconnect, PendingIntent.FLAG_IMMUTABLE))
+                .build()
+        }
     }
 
     /** Starts and stops [SessionService], and passes on the notification's Disconnect. */
@@ -99,6 +100,10 @@ class SessionService : Service() {
         @Volatile
         var isRunning = false
             internal set
+
+        /** Whether the Mac's picture has arrived. Until then the notification says "Connecting". */
+        internal var isConnected = false
+            private set
 
         /** The user tapped Disconnect on the notification. */
         val disconnects: SharedFlow<Unit> = _disconnects.asSharedFlow()
@@ -111,6 +116,15 @@ class SessionService : Service() {
             } catch (error: Exception) {
                 Log.w(TAG, "could not start the session service", error)
             }
+        }
+
+        /** Changes the words of a notification that is showing; one that starts later reads [isConnected]. */
+        fun setConnected(macName: String, connected: Boolean) {
+            isConnected = connected
+            if (!isRunning) return
+            // Not a second start: Android may refuse that while the app is in the background.
+            context.getSystemService(NotificationManager::class.java)
+                .notify(NOTIFICATION_ID, notification(context, macName, connected))
         }
 
         fun stop() {
