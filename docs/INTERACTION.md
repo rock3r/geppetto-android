@@ -66,8 +66,16 @@ Precise mode is for small targets: window edges, menu items, text selection.
 - A loupe shows the area around the pointer, magnified, above the finger so the finger does not
   cover it. The loupe moves to the other side near a screen edge.
 - Lifting the finger leaves the pointer where it is. Nothing is clicked.
-- While the finger is down, a tap with a second finger clicks. Holding the second finger down
-  presses the button, so moving the first finger drags.
+- While the finger is down, other fingers click:
+
+  | Other fingers | Action |
+  |---|---|
+  | One taps | Click. Quick taps make a double or triple click. |
+  | Two tap together | Right-click |
+  | One stays down | Holds the button. Moving the first finger drags. |
+
+- The pointer stays still during these taps. A finger is never quite still, and without this a
+  double click would become two single clicks. It follows again when the first finger moves on.
 - A short vibration marks the start of precise mode.
 
 ## Touch, trackpad mode

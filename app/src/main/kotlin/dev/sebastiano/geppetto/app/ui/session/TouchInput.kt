@@ -59,7 +59,8 @@ class PointerState(mode: PointerMode) {
  *   windows, left or right for the next desktop, as on a Mac trackpad ([onSwipe]). One swipe
  *   sends one action; the fingers must lift before the next.
  * - one finger held still: precise mode. The pointer moves at half the finger's speed and the
- *   loupe shows. A second finger presses the button while it is down (tap to click, hold to drag).
+ *   loupe shows. More fingers click without moving the pointer: one taps to click and holds to
+ *   drag, two tap for a secondary click ([PreciseTaps]).
  *   Lifting the first finger leaves the pointer where it is, without a click.
  *
  * Nothing here waits for an animation; every event goes out at once, except the trackpad tap.
@@ -148,6 +149,8 @@ suspend fun PointerInputScope.touchInput(
         // Precise mode.
         var preciseFingerStart = Offset.Zero
         var precisePointerStart = Offset.Zero
+        val preciseTaps = PreciseTaps(slop, longPress, doubleTap, ::press, ::release)
+        var preciseOthers = 0
         // Two fingers.
         var twoStartCentroid = Offset.Zero
         var twoStartSpan = 0f
@@ -161,6 +164,7 @@ suspend fun PointerInputScope.touchInput(
             phase = Phase.Precise
             preciseFingerStart = at
             precisePointerStart = pointer.position ?: clamp(viewport.toContent(at))
+            pointer.position = precisePointerStart
             pointer.finger = at
             pointer.precise = true
             onPreciseStart()
@@ -168,11 +172,23 @@ suspend fun PointerInputScope.touchInput(
 
         try {
             while (true) {
-                val event: PointerEvent? = if (phase == Phase.Undecided && onPicture) {
+                val holdsAt = preciseTaps.holdsAt.takeIf { phase == Phase.Precise }
+                val event: PointerEvent? = if (holdsAt != null) {
+                    val remaining = holdsAt - lastTime
+                    if (remaining <= 0) null else withTimeoutOrNull(remaining) { awaitPointerEvent() }
+                } else if (phase == Phase.Undecided && onPicture) {
                     val remaining = longPress - (lastTime - down.uptimeMillis)
                     if (remaining <= 0) null else withTimeoutOrNull(remaining) { awaitPointerEvent() }
                 } else {
                     awaitPointerEvent()
+                }
+                if (event == null && holdsAt != null) {
+                    lastTime = holdsAt
+                    if (preciseTaps.update(preciseOthers, pointer.finger, holdsAt) == PreciseTaps.Pointer.StartsAgain) {
+                        preciseFingerStart = pointer.finger
+                        precisePointerStart = pointer.position!!
+                    }
+                    continue
                 }
                 if (event == null) {
                     // Held still for the long-press time.
@@ -192,21 +208,18 @@ suspend fun PointerInputScope.touchInput(
                     val first = pressed.firstOrNull { it.id == down.id }
                     if (first == null) {
                         // The first finger lifted while another stays: precise mode is over.
-                        if (buttonDown) release(PointerButton.Primary)
-                        buttonDown = false
+                        preciseTaps.end()
                         pointer.precise = false
                         phase = Phase.Finished
                     } else {
-                        val second = pressed.size > 1
-                        if (second && !buttonDown) {
-                            press(PointerButton.Primary)
-                            buttonDown = true
-                        } else if (!second && buttonDown) {
-                            release(PointerButton.Primary)
-                            buttonDown = false
-                        }
-                        if (first.position != pointer.finger) {
-                            pointer.finger = first.position
+                        preciseOthers = pressed.size - 1
+                        val movement = preciseTaps.update(preciseOthers, first.position, lastTime)
+                        val fingerMoved = first.position != pointer.finger
+                        pointer.finger = first.position
+                        if (movement == PreciseTaps.Pointer.StartsAgain) {
+                            preciseFingerStart = first.position
+                            precisePointerStart = pointer.position!!
+                        } else if (movement == PreciseTaps.Pointer.Follows && fingerMoved) {
                             val moved = (first.position - preciseFingerStart) * (PRECISE_SPEED * viewport.contentPerScreenPixel)
                             moveTo(precisePointerStart + moved)
                             viewport.reveal(pointer.position!!, REVEAL_MARGIN)
@@ -318,6 +331,7 @@ suspend fun PointerInputScope.touchInput(
             // However the gesture ends (lifted, called off, or this input handler stopped), the
             // Mac's button must not stay down.
             if (buttonDown) release(PointerButton.Primary)
+            preciseTaps.end()
             pointer.precise = false
         }
         if (cancelled) return@awaitEachGesture

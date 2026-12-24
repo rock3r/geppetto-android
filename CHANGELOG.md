@@ -17,6 +17,7 @@ notes are the section for that version, followed by the list of commits since th
 - Geppetto Helper works over a VPN such as Tailscale. Before, the phone found the helper only on the
   same local network. This needs version 0.2.0 of the app and of the helper. The VPN and the Mac's
   firewall must let TCP ports 43788 to 43791 through.
+- In precise mode, tap with two more fingers for a right-click.
 - When the helper shows a pairing code on the Mac, the phone asks for it by itself. The Shortcuts
   sheet has a new button, "Pair with the helper", which says what to check if no helper answers.
 
@@ -24,6 +25,7 @@ notes are the section for that version, followed by the list of commits since th
 
 - A double tap in direct mode is now a double click. Before, the second tap moved the pointer, so
   the Mac often saw two single clicks.
+- In precise mode, the pointer stays still while another finger taps, so double and triple clicks work.
 
 ### Changed
 
