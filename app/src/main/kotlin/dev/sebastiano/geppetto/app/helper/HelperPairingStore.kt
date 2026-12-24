@@ -75,7 +75,7 @@ class HelperPairingStore(private val file: File) {
         save()
     }
 
-    /** Forgets a helper on this side. The Mac keeps the phone until it is removed in the helper's menu. */
+    /** Forgets a helper on this side. The Mac keeps the phone until it is removed in the helper's settings. */
     @Synchronized
     fun remove(id: String) {
         load()

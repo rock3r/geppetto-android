@@ -57,15 +57,17 @@ first. Without one, Geppetto offers nothing.
    ID and notarized, so Gatekeeper shows only the normal "downloaded from the internet" question.
 4. The helper asks to move itself to the Applications folder, and adds itself as a login item
    (`SMAppService`), so it starts with the user's session. If an older helper is installed, it asks
-   to replace that one. It never replaces a newer one. The menu has an "Open at Login" switch.
+   to replace that one. It never replaces a newer one. The settings window has an "Open at
+   login" switch. If the user switched the item off in System Settings, only the user can switch it on
+   again there, so the window says that and has a button that opens the page.
 5. The helper asks for the Accessibility permission the first time a phone asks for focus events
    (`focus.watch`), not at first start. Only focus reporting needs it. The other features work
    without it. The helper shows its own small window, which says why and lists the steps. macOS
    cannot be relied on to ask: since macOS 27.3 its own message may not appear at all (seen on macOS
    27.3 in the clean run on 2026-12-24). The window's button makes the request, so that macOS lists the
    helper under "Recently Requested", and opens the right page of System Settings. The window
-   closes when the permission is there. "Not Now" stops the helper from asking again; the menu
-   always has "Allow Accessibility…".
+   closes when the permission is there. "Not Now" stops the helper from asking again. While
+   the permission is missing, the menu has "Allow Accessibility…" and the settings window "Allow…".
 
    Since macOS 27.3 the user can allow all apps or only some. The helper asks for all apps, with
    `kAXTrustedCheckTargetAllApplications`. If the user allows only some, focus reporting should work
@@ -109,7 +111,8 @@ There is no other update path. The helper never contacts the internet, so it nee
   "Pair a Phone…" again. Only one phone can pair at a time.
 - After pairing, every connection runs an authenticated key exchange with both stored keys, and
   then encrypts every frame (see [Encryption](#encryption)). No certificate authority is involved.
-- The menu bar menu lists paired phones and can remove any of them. Geppetto's Mac settings can
+- The settings window (menu › Settings…) lists the paired phones and can remove any of them. It also
+  shows the helper's version. Geppetto's Mac settings can
   remove the pairing from the phone's side.
 
 ## Other networks
@@ -405,4 +408,4 @@ The calls, for reference. All are in `dev.sebastiano.geppetto.app.helper`.
    `HelperException.Unsupported` in version 1.
 9. `HelperEvent.Disconnected` ends the stream; the session goes on without the helper.
 10. Settings: list `store.helpers()` and offer "Forget" with `store.remove(id)`. The Mac keeps the
-    phone until it is removed in the helper's menu.
+    phone until it is removed in the helper's settings window.

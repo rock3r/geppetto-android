@@ -61,6 +61,11 @@ public final class HelperServer {
         connections.values.compactMap { $0.protocolState.isSession ? $0.protocolState.phone?.name : nil }
     }
 
+    /// By ID, because two phones of the same model have the same name.
+    public var connectedPhoneIDs: Set<String> {
+        Set(connections.values.compactMap { $0.protocolState.isSession ? $0.protocolState.phone?.id : nil })
+    }
+
     /// Listens only while a phone is paired or the pairing window is open.
     public func update() {
         let shouldListen = !state.phones.isEmpty || pairing.isOpen

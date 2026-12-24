@@ -2,7 +2,6 @@
 import AppKit
 import ApplicationServices
 import HelperCore
-import ServiceManagement
 
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var statusItem: NSStatusItem!
@@ -11,6 +10,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var codePanel: NSPanel?
     private var codeLabel: NSTextField?
     private let accessibilityWindow = AccessibilityWindow()
+    private var settingsWindow: SettingsWindow!
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Before anything else: a copy that is about to be replaced must not listen or add a login item.
@@ -37,12 +37,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let computer = Host.current().localizedName ?? "Mac"
         server = HelperServer(state: state, services: services, info: HelperInfo(computerName: computer, userName: NSUserName(), fullUserName: NSFullUserName(), version: HelperInfo.bundleVersion), options: .init(), updater: updater)
         server.onChange = { [weak self] in self?.refresh() }
+        settingsWindow = SettingsWindow(
+            server: server,
+            pair: { [weak self] in self?.startPairing() },
+            allowAccessibility: { [weak self] in self?.accessibilityWindow.show() }
+        )
         services.onAccessibilityChange = { [weak self] in self?.refresh() }
         services.onAccessibilityNeeded = { [weak self] in
             // Pairing has just finished, so let its own window go first.
             DispatchQueue.main.async { self?.accessibilityWindow.offer() }
         }
 
+        NSApp.mainMenu = keyboardMenu()
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         statusItem.button?.image = menuBarIcon()
         statusItem.button?.imagePosition = .imageLeading
@@ -73,6 +79,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     // MARK: Menu
 
     private func refresh() {
+        settingsWindow?.refresh()
         // The code also shows next to the icon, so the user can read it without opening the menu.
         statusItem?.button?.title = server.pairing.isOpen ? " " + formatted(server.pairing.code ?? "") : ""
         if server.pairing.isOpen, let code = server.pairing.code {
@@ -138,31 +145,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         menu.addItem(.separator())
 
-        let phones = server.state.phones
-        if phones.isEmpty {
-            menu.addItem(disabled("No paired phones"))
-        } else {
-            menu.addItem(disabled("Paired phones"))
-            let connected = Set(server.connectedPhones)
-            for phone in phones {
-                let entry = NSMenuItem(title: phone.name + (connected.contains(phone.name) ? " (connected)" : ""), action: nil, keyEquivalent: "")
-                let submenu = NSMenu()
-                let remove = item("Remove", #selector(removePhone(_:)))
-                remove.representedObject = phone.id
-                submenu.addItem(remove)
-                entry.submenu = submenu
-                menu.addItem(entry)
-            }
-        }
-        menu.addItem(.separator())
-        let trusted = AXIsProcessTrusted()
-        menu.addItem(disabled(trusted ? "Text field focus: allowed" : "Text field focus: needs Accessibility permission"))
-        if !trusted { menu.addItem(item("Allow Accessibility…", #selector(openAccessibility))) }
-        let login = item("Open at Login", #selector(toggleLoginItem))
-        login.state = SMAppService.mainApp.status == .enabled ? .on : .off
-        menu.addItem(login)
+        let connected = Set(server.connectedPhones).sorted()
+        if !connected.isEmpty { menu.addItem(disabled("Connected: \(connected.joined(separator: ", "))")) }
+        if !AXIsProcessTrusted() { menu.addItem(item("Allow Accessibility…", #selector(openAccessibility))) }
+        let settings = item("Settings…", #selector(openSettings))
+        settings.keyEquivalent = ","
+        menu.addItem(settings)
         menu.addItem(.separator())
         menu.addItem(item("Quit Geppetto Helper", #selector(quit)))
+    }
+
+    /// Never seen, because the app has no menu bar of its own, but Command-W and Command-C in its windows need it.
+    private func keyboardMenu() -> NSMenu {
+        let menu = NSMenu()
+        for (title, action, key) in [("Close", #selector(NSWindow.performClose(_:)), "w"), ("Copy", #selector(NSText.copy(_:)), "c")] {
+            menu.addItem(withTitle: title, action: action, keyEquivalent: key)
+        }
+        let holder = NSMenuItem()
+        holder.submenu = menu
+        let main = NSMenu()
+        main.addItem(holder)
+        return main
     }
 
     private func item(_ title: String, _ action: Selector) -> NSMenuItem {
@@ -189,24 +192,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     @objc private func stopPairing() { server.pairing.close() }
 
-    @objc private func removePhone(_ sender: NSMenuItem) {
-        guard let id = sender.representedObject as? String else { return }
-        server.removePhone(id: id)
-    }
-
     @objc private func openAccessibility() { accessibilityWindow.show() }
 
-    @objc private func toggleLoginItem() {
-        do {
-            if SMAppService.mainApp.status == .enabled {
-                try SMAppService.mainApp.unregister()
-            } else {
-                try SMAppService.mainApp.register()
-            }
-        } catch {
-            NSLog("Geppetto Helper: login item change failed: \(error)")
-        }
-    }
+    @objc private func openSettings() { settingsWindow.show() }
 
     @objc private func quit() {
         server.stop()
@@ -216,17 +204,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     // MARK: Login item
 
     /// Adds the login item once, on the first run from an app bundle. The user can turn it off in
-    /// the menu, and macOS shows it in System Settings › General › Login Items.
+    /// the settings window, and macOS shows it in System Settings › General › Login Items.
     /// Returns whether this was the first run.
     private func registerLoginItemOnFirstRun() -> Bool {
         let key = "loginItemOffered"
         guard Bundle.main.bundleURL.pathExtension == "app", !UserDefaults.standard.bool(forKey: key) else { return false }
         UserDefaults.standard.set(true, forKey: key)
-        do {
-            try SMAppService.mainApp.register()
-        } catch {
-            NSLog("Geppetto Helper: cannot add the login item: \(error)")
-        }
+        _ = LoginItem.set(true)
         return true
     }
 }

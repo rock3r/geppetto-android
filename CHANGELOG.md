@@ -19,6 +19,12 @@ notes are the section for that version, followed by the list of commits since th
 - Geppetto keeps a small log of the last eight sessions on the phone, for these reports. It hides the
   names and addresses it knows, and never holds passwords, typed text or the clipboard. On Wi-Fi it
   notes the signal and the link speed, because a weak network is a common cause of a missing picture.
+- Geppetto Helper has a settings window, with its version, the paired phones and its permissions.
+
+### Fixed
+
+- "Open at Login" in Geppetto Helper could do nothing and not say why. The switch is now in the settings
+  window, which says when macOS has the login item switched off, and opens the right page.
 
 ## [0.2.0] - 2026-12-24
 
