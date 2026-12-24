@@ -44,6 +44,9 @@ never for a sentence.
   under it.
 - The app icon is the Mac's pointer on two strings in front of the spotlight. It is one shape, so the
   themed icon is the same drawing. The notification icon is the pointer and strings alone.
+- Geppetto Helper uses the same two drawings. Its app icon is an Icon Composer file,
+  `mac-helper/Resources/AppIcon.icon`, with the spotlight, the strings and the puppet as separate
+  layers. Its menu bar icon is `MenuBarIcon.svg`, which macOS tints.
 
 ## Layout
 

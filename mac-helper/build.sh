@@ -23,6 +23,23 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/GeppettoHelper"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 printf 'APPL????' > "$APP/Contents/PkgInfo"
+cp Resources/MenuBarIcon.svg "$APP/Contents/Resources/MenuBarIcon.svg"
+
+# actool turns the Icon Composer file into Assets.car (macOS 26 and later) and AppIcon.icns (older
+# versions). It comes with Xcode 26 and later, not with the command line tools alone. Give it full
+# paths: its background process can remember another directory and write the files there.
+if xcrun --find actool >/dev/null 2>&1; then
+    PARTIAL="$(mktemp -t geppetto-icon)"
+    xcrun actool "$PWD/Resources/AppIcon.icon" --compile "$PWD/$APP/Contents/Resources" \
+        --platform macosx --minimum-deployment-target 13.0 \
+        --app-icon AppIcon --output-partial-info-plist "$PARTIAL" --warnings --errors
+    rm -f "$PARTIAL"
+    for f in Assets.car AppIcon.icns; do
+        [ -f "$APP/Contents/Resources/$f" ] || { echo "actool did not make $f" >&2; exit 1; }
+    done
+else
+    echo "warning: no actool, so the app gets the generic icon. Install Xcode 26 or later." >&2
+fi
 
 # macOS ties the Accessibility permission and firewall rules to the signature. An ad hoc
 # signature changes with every build, so each rebuild needs them granted again. Set

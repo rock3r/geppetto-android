@@ -76,3 +76,8 @@ jobs:
       - name: Run Swift tests
         working-directory: mac-helper
         run: swift test
+
+      # Also compiles the app icon, which the tests do not touch.
+      - name: Build the app
+        working-directory: mac-helper
+        run: ./build.sh

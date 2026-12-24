@@ -30,7 +30,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         services.onAccessibilityChange = { [weak self] in self?.refresh() }
 
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        statusItem.button?.image = NSImage(systemSymbolName: "iphone.radiowaves.left.and.right", accessibilityDescription: "Geppetto Helper")
+        statusItem.button?.image = menuBarIcon()
         statusItem.button?.imagePosition = .imageLeading
         let menu = NSMenu()
         menu.delegate = self
@@ -39,6 +39,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         registerLoginItemOnFirstRun()
         server.update()
         refresh()
+    }
+
+    /// The pointer on its strings. macOS tints a template image to suit the menu bar. The symbol is
+    /// for running the bare binary, which has no app bundle to load the drawing from.
+    private func menuBarIcon() -> NSImage? {
+        guard let url = Bundle.main.url(forResource: "MenuBarIcon", withExtension: "svg"),
+              let image = NSImage(contentsOf: url)
+        else {
+            return NSImage(systemSymbolName: "iphone.radiowaves.left.and.right", accessibilityDescription: "Geppetto Helper")
+        }
+        image.isTemplate = true
+        image.accessibilityDescription = "Geppetto Helper"
+        return image
     }
 
     // MARK: Menu

@@ -1,0 +1,56 @@
+{
+  "fill": {
+    "linear-gradient": [
+      "extended-gray:0.16000,1.00000",
+      "extended-gray:0.03000,1.00000"
+    ]
+  },
+  "groups": [
+    {
+      "layers": [
+        {
+          "glass": true,
+          "image-name": "puppet.svg",
+          "name": "puppet"
+        }
+      ],
+      "name": "Puppet",
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.5
+      },
+      "translucency": {
+        "enabled": false,
+        "value": 0.5
+      }
+    },
+    {
+      "layers": [
+        {
+          "glass": false,
+          "image-name": "strings.svg",
+          "name": "strings"
+        },
+        {
+          "glass": true,
+          "image-name": "spotlight.svg",
+          "name": "spotlight"
+        }
+      ],
+      "name": "Light",
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.5
+      },
+      "translucency": {
+        "enabled": false,
+        "value": 0.5
+      }
+    }
+  ],
+  "supported-platforms": {
+    "squares": [
+      "macOS"
+    ]
+  }
+}
