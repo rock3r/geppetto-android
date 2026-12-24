@@ -45,6 +45,18 @@ git tag -d v1.2.3
 Do this only if the workflow did not create the release. If it did, make a new patch version
 instead, because people may already have the files.
 
+### Make a test build
+
+To try a build on a phone and a Mac before a release, start the workflow by hand:
+
+```bash
+gh workflow run release.yml -R rock3r/geppetto-android -f version=0.1.1
+```
+
+It signs and notarizes the same files as a release does, and keeps them as artifacts of the run for
+7 days. It creates no tag and no release. The app has versionCode 1, so every release installs over
+it. Anyone with a GitHub account can download the artifacts, because the repository is public.
+
 ### Version numbers in local builds
 
 Local builds use `versionName` 0.1.0 and `versionCode` 1. To build with other values, pass Gradle

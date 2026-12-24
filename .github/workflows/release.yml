@@ -3,6 +3,9 @@ name: Release
 # Pushing a tag such as v1.2.3 builds and publishes a release. docs/RELEASING.md explains the
 # steps and the secrets.
 #
+# Started by hand (workflow_dispatch) it makes a test build: the same signed and notarized files, as
+# artifacts of the run, with no release. A test build has versionCode 1, so every release installs over it.
+#
 # Jobs:
 #   version     Reads the version from the tag. versionCode = major * 10000 + minor * 100 + patch.
 #   mac-helper  Builds Geppetto Helper for Mac (arm64 and x86_64), signs it with Developer ID,
@@ -21,6 +24,11 @@ on:
   push:
     tags:
       - "v*.*.*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version of the test build, for example 0.1.1"
+        required: true
 
 permissions:
   contents: read
@@ -40,7 +48,8 @@ jobs:
       - name: Check the tag and compute the version code
         id: version
         env:
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ github.event_name == 'push' && github.ref_name || format('v{0}', inputs.version) }}
+          IS_TEST: ${{ github.event_name != 'push' }}
         run: |
           set -euo pipefail
           if [[ ! "$TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
@@ -60,6 +69,7 @@ jobs:
             echo "::error::Version 0.0.0 gives versionCode 0. Android needs a versionCode of 1 or more."
             exit 1
           fi
+          if [ "$IS_TEST" = true ]; then version_code=1; fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "version_code=$version_code" >> "$GITHUB_OUTPUT"
           echo "Version $version, versionCode $version_code"
@@ -323,6 +333,8 @@ jobs:
 
   release:
     name: Create the GitHub release
+    # Never for a test build.
+    if: github.event_name == 'push' && github.ref_type == 'tag'
     runs-on: ubuntu-latest
     needs:
       - version
