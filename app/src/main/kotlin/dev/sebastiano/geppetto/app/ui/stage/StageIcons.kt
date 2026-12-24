@@ -24,6 +24,18 @@ object StageIcons {
     val Phone = line("Phone", "M8,2.5h8a2,2 0,0 1,2 2v15a2,2 0,0 1,-2 2h-8a2,2 0,0 1,-2 -2v-15a2,2 0,0 1,2 -2zM11,18.5h2")
     val Close = line("Close", "M6,6l12,12M18,6l-12,12")
 
+    // Keys of a Mac keyboard.
+    val Control = line("Control", "M6,14l6,-6l6,6")
+    val Option = line("Option", "M3,6h5.5l7,12h5.5M14,6h7")
+    val Shift = line("Shift", "M12,4l8.5,8.5h-4.5v7h-8v-7h-4.5z")
+    val DeleteForward = line("DeleteForward", "M4,6h10.5l6,6l-6,6h-10.5a1,1 0,0 1,-1 -1v-10a1,1 0,0 1,1 -1zM8,9.8l4.4,4.4M12.4,9.8l-4.4,4.4")
+    val Left = line("Left", "M20,12h-16M10,6l-6,6l6,6")
+    val Right = line("Right", "M4,12h16M14,6l6,6l-6,6")
+    val Up = line("Up", "M12,20v-16M6,10l6,-6l6,6")
+    val Down = line("Down", "M12,4v16M6,14l6,6l6,-6")
+    val PageUp = line("PageUp", "M12,21v-18M6.5,8.5l5.5,-5.5l5.5,5.5M8,13h8M8,17h8")
+    val PageDown = line("PageDown", "M12,3v18M6.5,15.5l5.5,5.5l5.5,-5.5M8,7h8M8,11h8")
+
     private fun line(name: String, path: String): ImageVector =
         ImageVector.Builder(name = "Stage.$name", defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f)
             .addPath(

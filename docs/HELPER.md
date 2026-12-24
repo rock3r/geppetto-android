@@ -58,11 +58,18 @@ first. Without one, Geppetto offers nothing.
 4. The helper asks to move itself to the Applications folder, and adds itself as a login item
    (`SMAppService`), so it starts with the user's session. If an older helper is installed, it asks
    to replace that one. It never replaces a newer one. The menu has an "Open at Login" switch.
-5. The helper asks for the Accessibility permission, and explains it in one sentence. The user
-   grants it in System Settings, through the session. Only focus reporting needs it. The other
-   features work without it. Version 1 shows the system's prompt the first time a phone asks for
-   focus events (`focus.watch`), not at first start. The menu shows whether the permission is
-   granted, with a shortcut to the right page of System Settings.
+5. The helper asks for the Accessibility permission the first time a phone asks for focus events
+   (`focus.watch`), not at first start. Only focus reporting needs it. The other features work
+   without it. The helper shows its own small window, which says why and lists the steps. macOS
+   cannot be relied on to ask: since macOS 27.3 its own message may not appear at all (seen on macOS
+   27.3 in the clean run on 2026-12-24). The window's button makes the request, so that macOS lists the
+   helper under "Recently Requested", and opens the right page of System Settings. The window
+   closes when the permission is there. "Not Now" stops the helper from asking again; the menu
+   always has "Allow Accessibility…".
+
+   Since macOS 27.3 the user can allow all apps or only some. The helper asks for all apps, with
+   `kAXTrustedCheckTargetAllApplications`. If the user allows only some, focus reporting should work
+   in those apps only. That case has not been tested.
 6. Pairing starts by itself if no phone is paired yet (next section). Geppetto's card then asks for
    the code.
 

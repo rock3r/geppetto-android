@@ -60,6 +60,8 @@ fun SettingsScreen(
     onConfirmPasswordsChange: (Boolean) -> Unit,
     shareClipboard: Boolean,
     onShareClipboardChange: (Boolean) -> Unit,
+    autocorrect: Boolean,
+    onAutocorrectChange: (Boolean) -> Unit,
     displaySize: DisplaySize,
     onDisplaySizeChange: (DisplaySize) -> Unit,
     /** Macs whose Geppetto Helper this phone is paired with: (helper ID, description). */
@@ -91,6 +93,18 @@ fun SettingsScreen(
                 verticalArrangement = Arrangement.spacedBy(28.dp),
             ) {
                 SettingsGroup("Mac display", { DisplaySizeSection(displaySize, onDisplaySizeChange) })
+                SettingsGroup(
+                    "Keyboard",
+                    {
+                        SwitchRow(
+                            title = "Autocorrect and suggestions",
+                            detail = "Your phone's keyboard corrects words as you type on the Mac. With Geppetto Helper, " +
+                                "password fields and terminals get plain keys. Without it, turn this off before you type there.",
+                            checked = autocorrect,
+                            onChange = onAutocorrectChange,
+                        )
+                    },
+                )
                 SettingsGroup(
                     "Sharing and passwords",
                     {

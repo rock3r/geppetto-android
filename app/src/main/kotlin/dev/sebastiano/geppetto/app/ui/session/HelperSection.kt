@@ -127,7 +127,7 @@ fun HelperPanel(state: HelperSheetState) {
                     if (status.focusWatched) {
                         "Connected on ${status.computerName}. The keyboard opens when you click a text field."
                     } else {
-                        "Connected on ${status.computerName}. To open the keyboard by itself, allow Geppetto Helper in the Mac's Privacy & Security settings, under Accessibility."
+                        "Connected on ${status.computerName}. To open the keyboard by itself, choose Allow Accessibility… in Geppetto Helper's menu on the Mac."
                     },
                 )
                 state.onUpdate?.let { TextButton(onClick = it) { Text("Update the helper") } }

@@ -9,6 +9,7 @@ import android.net.nsd.NsdServiceInfo
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import android.view.Surface
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -41,7 +42,9 @@ import dev.sebastiano.geppetto.app.ui.maclist.MacListState
 import dev.sebastiano.geppetto.app.ui.maclist.SharedFilesHint
 import dev.sebastiano.geppetto.app.ui.maclist.SignInSheet
 import dev.sebastiano.geppetto.app.ui.session.DisplaySize
+import dev.sebastiano.geppetto.app.ui.session.KeyboardInput
 import dev.sebastiano.geppetto.app.ui.session.SessionScreen
+import dev.sebastiano.geppetto.app.ui.session.TypedText
 import dev.sebastiano.geppetto.app.ui.settings.SettingsScreen
 import dev.sebastiano.geppetto.app.ui.theme.GeppettoTheme
 import kotlin.time.Duration.Companion.milliseconds
@@ -112,10 +115,12 @@ private fun MacList(state: MacListState, shared: SharedFilesHint? = null) =
 private fun Settings() {
     var size by remember { mutableStateOf<DisplaySize>(DisplaySize.MatchPhone) }
     var clipboard by remember { mutableStateOf(true) }
+    var autocorrect by remember { mutableStateOf(true) }
     var confirm by remember { mutableStateOf(false) }
     SettingsScreen(
         confirmPasswords = confirm, canConfirm = true, onConfirmPasswordsChange = { confirm = it },
         shareClipboard = clipboard, onShareClipboardChange = { clipboard = it },
+        autocorrect = autocorrect, onAutocorrectChange = { autocorrect = it },
         displaySize = size, onDisplaySizeChange = { size = it },
         pairedHelpers = listOf("a" to "Mac Studio (maria)", "b" to "Kitchen MacBook Air (maria)"), onForgetHelper = {},
         onOpenLicences = {}, onBack = {},
@@ -178,6 +183,20 @@ private class PaintedSession(private val none: RemoteSession = UnavailableSessio
 
     private val handler = Handler(Looper.getMainLooper())
 
+    /** Stands for the Mac's text field, so that typing can be tried without a Mac. */
+    private var typed = ""
+
+    override fun type(text: String) {
+        Log.d("PaintedSession", "type '$text'")
+        typed += text
+    }
+
+    override fun key(keysym: Int, down: Boolean) {
+        if (!down) return
+        Log.d("PaintedSession", "key ${keysym.toString(16)}")
+        if (keysym == KeyboardInput.BACKSPACE && typed.isNotEmpty()) typed = typed.substring(0, TypedText.previousCharacter(typed, typed.length))
+    }
+
     // Paints again and again, as a real stream does: the surface gets its final size only after the first picture.
     override fun setSurface(surface: Surface?) {
         handler.removeCallbacksAndMessages(null)
@@ -192,6 +211,7 @@ private class PaintedSession(private val none: RemoteSession = UnavailableSessio
         val height = canvas.height.toFloat()
         val paint = Paint().apply { shader = LinearGradient(0f, 0f, 0f, height, Color.rgb(90, 150, 220), Color.rgb(20, 40, 90), Shader.TileMode.CLAMP) }
         canvas.drawRect(0f, 0f, canvas.width.toFloat(), height, paint)
+        canvas.drawText(typed, 40f, height / 3, Paint().apply { color = Color.WHITE; textSize = 48f })
         surface.unlockCanvasAndPost(canvas)
         handler.postDelayed({ paint(surface) }, 100)
     }

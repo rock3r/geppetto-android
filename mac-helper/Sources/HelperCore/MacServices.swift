@@ -11,6 +11,8 @@ public final class MacServices: HelperServices {
     public var onEvent: ((String, JSON) -> Void)?
     /// Called when the Accessibility permission state may have changed, for the menu.
     public var onAccessibilityChange: (() -> Void)?
+    /// A phone wants focus events, and the user has not given the permission yet.
+    public var onAccessibilityNeeded: (() -> Void)?
 
     /// Whether `focus.watch` may show the system's Accessibility prompt. Off in headless mode.
     private let mayPrompt: Bool
@@ -181,10 +183,9 @@ public final class MacServices: HelperServices {
     public func addFocusWatcher(_ watcher: ObjectIdentifier) -> JSON {
         focusWatchers.insert(watcher)
         if !AXIsProcessTrusted() && mayPrompt && !prompted {
-            // The system prompt, shown only when a phone first asks for focus events.
+            // Only when a phone first asks for focus events, and once each time the helper runs.
             prompted = true
-            let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
-            _ = AXIsProcessTrustedWithOptions(options)
+            onAccessibilityNeeded?()
         }
         focus.start()
         onAccessibilityChange?()

@@ -135,6 +135,8 @@ fun SessionScreen(
     onRetry: () -> Unit,
     onSignInAgain: () -> Unit,
     helperSetup: HelperSetup? = null,
+    /** The phone's keyboard corrects and suggests words. */
+    autocorrect: Boolean = true,
 ) {
     val streaming = state is SessionState.Streaming
     ImmersiveWhileStreaming(streaming)
@@ -224,9 +226,12 @@ fun SessionScreen(
         ImeBridge(
             controller = ime,
             keyboard = keyboard,
-            onHardwareKey = { event -> streaming && HardwareKeys.send(currentSession, KeyEvent(event)) },
+            onHardwareKey = { event ->
+                (streaming && HardwareKeys.send(currentSession, KeyEvent(event))).also { if (it) keyboard.cursorMoved() }
+            },
             modifier = Modifier.size(1.dp),
             holdFocus = !typingCode,
+            plainKeys = needsPlainKeys(autocorrect, helperFocus),
         )
         Box(Modifier.fillMaxSize()) {
             // One surface for the whole visit, ready while connecting, so the first picture has
@@ -240,7 +245,10 @@ fun SessionScreen(
                     pointer,
                     surface,
                     showPicture = !showOnExternal,
-                    onTouch = { controlsOpen = false },
+                    onTouch = {
+                        controlsOpen = false
+                        keyboard.cursorMoved()
+                    },
                     onSwipe = { action ->
                         // Hidden actions still work by gesture: hiding only tidies the sheet.
                         shortcutEdits.comboFor(action, shortcuts ?: ShortcutSet.defaults())?.send(session)
@@ -412,7 +420,10 @@ fun SessionScreen(
                         }
                     },
                 ),
-                onPick = { it.send(currentSession) }, onDismiss = { shortcutsOpen = false })
+                onPick = {
+                    it.send(currentSession)
+                    keyboard.cursorMoved()
+                }, onDismiss = { shortcutsOpen = false })
         }
     }
     // A key or button held when the app leaves the screen would never be let go: its release

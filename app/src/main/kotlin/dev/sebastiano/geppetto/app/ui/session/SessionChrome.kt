@@ -220,37 +220,51 @@ fun ExtraKeysRow(keyboard: KeyboardInput, modifier: Modifier = Modifier) {
                 KeyButton("esc", "Escape") { keyboard.tap(KeyboardInput.ESCAPE) }
                 KeyButton("tab", "Tab") { keyboard.tap(KeyboardInput.TAB) }
                 for (modifierKey in KeyboardInput.Modifier.entries) ModifierButton(keyboard, modifierKey)
-                KeyButton("←", "Left arrow") { keyboard.tap(KeyboardInput.LEFT) }
-                KeyButton("↑", "Up arrow") { keyboard.tap(KeyboardInput.UP) }
-                KeyButton("↓", "Down arrow") { keyboard.tap(KeyboardInput.DOWN) }
-                KeyButton("→", "Right arrow") { keyboard.tap(KeyboardInput.RIGHT) }
+                KeyButton(StageIcons.Left, "Left arrow") { keyboard.tap(KeyboardInput.LEFT) }
+                KeyButton(StageIcons.Up, "Up arrow") { keyboard.tap(KeyboardInput.UP) }
+                KeyButton(StageIcons.Down, "Down arrow") { keyboard.tap(KeyboardInput.DOWN) }
+                KeyButton(StageIcons.Right, "Right arrow") { keyboard.tap(KeyboardInput.RIGHT) }
             } else {
                 for (number in 1..12) KeyButton("F$number", "F$number") { keyboard.tap(KeyboardInput.F1 + number - 1) }
-                KeyButton("⌦", "Delete forward") { keyboard.tap(KeyboardInput.DELETE) }
+                KeyButton(StageIcons.DeleteForward, "Delete forward") { keyboard.tap(KeyboardInput.DELETE) }
                 KeyButton("home", "Home") { keyboard.tap(KeyboardInput.HOME) }
                 KeyButton("end", "End") { keyboard.tap(KeyboardInput.END) }
-                KeyButton("pg↑", "Page up") { keyboard.tap(KeyboardInput.PAGE_UP) }
-                KeyButton("pg↓", "Page down") { keyboard.tap(KeyboardInput.PAGE_DOWN) }
+                KeyButton(StageIcons.PageUp, "Page up") { keyboard.tap(KeyboardInput.PAGE_UP) }
+                KeyButton(StageIcons.PageDown, "Page down") { keyboard.tap(KeyboardInput.PAGE_DOWN) }
                 for (modifierKey in KeyboardInput.Modifier.entries) ModifierButton(keyboard, modifierKey)
             }
-            KeyButton(if (more) "abc" else "fn…", if (more) "Show the main keys" else "Show F-keys and navigation keys") { more = !more }
+            KeyButton(if (more) "abc" else "fn", if (more) "Show the main keys" else "Show F-keys and navigation keys") { more = !more }
         }
     }
 }
 
 @Composable
-private fun KeyButton(label: String, description: String, onClick: () -> Unit) {
+private fun KeyButton(label: String, description: String, onClick: () -> Unit) =
+    KeyButton(description, onClick) { Text(label, style = MaterialTheme.typography.titleMedium) }
+
+@Composable
+private fun KeyButton(icon: ImageVector, description: String, onClick: () -> Unit) =
+    KeyButton(description, onClick) { Icon(icon, contentDescription = null, Modifier.size(22.dp)) }
+
+@Composable
+private fun KeyButton(description: String, onClick: () -> Unit, face: @Composable () -> Unit) {
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(12.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHighest,
         modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).semantics { contentDescription = description },
     ) {
-        Box(Modifier.height(48.dp).padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
-            Text(label, style = MaterialTheme.typography.titleMedium)
-        }
+        Box(Modifier.height(48.dp).padding(horizontal = 10.dp), contentAlignment = Alignment.Center) { face() }
     }
 }
+
+private val KeyboardInput.Modifier.icon: ImageVector
+    get() = when (this) {
+        KeyboardInput.Modifier.Control -> StageIcons.Control
+        KeyboardInput.Modifier.Option -> StageIcons.Option
+        KeyboardInput.Modifier.Command -> StageIcons.Command
+        KeyboardInput.Modifier.Shift -> StageIcons.Shift
+    }
 
 @Composable
 private fun ModifierButton(keyboard: KeyboardInput, key: KeyboardInput.Modifier) {
@@ -280,7 +294,7 @@ private fun ModifierButton(keyboard: KeyboardInput, key: KeyboardInput.Modifier)
         },
     ) {
         Box(Modifier.height(48.dp).padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
-            Text(key.label, style = MaterialTheme.typography.titleMedium)
+            Icon(key.icon, contentDescription = null, Modifier.size(22.dp))
         }
     }
 }

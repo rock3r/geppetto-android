@@ -10,6 +10,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var services: MacServices!
     private var codePanel: NSPanel?
     private var codeLabel: NSTextField?
+    private let accessibilityWindow = AccessibilityWindow()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Before anything else: a copy that is about to be replaced must not listen or add a login item.
@@ -37,6 +38,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         server = HelperServer(state: state, services: services, info: HelperInfo(computerName: computer, userName: NSUserName(), version: HelperInfo.bundleVersion), options: .init(), updater: updater)
         server.onChange = { [weak self] in self?.refresh() }
         services.onAccessibilityChange = { [weak self] in self?.refresh() }
+        services.onAccessibilityNeeded = { [weak self] in
+            // Pairing has just finished, so let its own window go first.
+            DispatchQueue.main.async { self?.accessibilityWindow.offer() }
+        }
 
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         statusItem.button?.image = menuBarIcon()
@@ -152,7 +157,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(.separator())
         let trusted = AXIsProcessTrusted()
         menu.addItem(disabled(trusted ? "Text field focus: allowed" : "Text field focus: needs Accessibility permission"))
-        if !trusted { menu.addItem(item("Open Accessibility Settings…", #selector(openAccessibility))) }
+        if !trusted { menu.addItem(item("Allow Accessibility…", #selector(openAccessibility))) }
         let login = item("Open at Login", #selector(toggleLoginItem))
         login.state = SMAppService.mainApp.status == .enabled ? .on : .off
         menu.addItem(login)
@@ -189,10 +194,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         server.removePhone(id: id)
     }
 
-    @objc private func openAccessibility() {
-        let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!
-        NSWorkspace.shared.open(url)
-    }
+    @objc private func openAccessibility() { accessibilityWindow.show() }
 
     @objc private func toggleLoginItem() {
         do {

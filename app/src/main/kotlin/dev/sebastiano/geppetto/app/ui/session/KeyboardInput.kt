@@ -14,12 +14,12 @@ import dev.sebastiano.geppetto.app.session.RemoteSession
  */
 @Stable
 class KeyboardInput(private val session: () -> RemoteSession) {
-    enum class Modifier(val keysym: Int, val label: String, val description: String) {
-        Control(0xffe3, "⌃", "Control"),
+    enum class Modifier(val keysym: Int, val description: String) {
+        Control(0xffe3, "Control"),
         // A Mac's server reads Meta as Option and Super as Command (X11Keysym.ModifierStyle.mac).
-        Option(0xffe7, "⌥", "Option"),
-        Command(0xffeb, "⌘", "Command"),
-        Shift(0xffe1, "⇧", "Shift"),
+        Option(0xffe7, "Option"),
+        Command(0xffeb, "Command"),
+        Shift(0xffe1, "Shift"),
     }
 
     enum class Latch { Off, Once, Locked }
@@ -30,6 +30,8 @@ class KeyboardInput(private val session: () -> RemoteSession) {
 
     /** Off, then once, then locked, then off again. */
     fun toggle(modifier: Modifier) {
+        // The next letter is a shortcut, not part of the word before it.
+        cursorMoved()
         latches[modifier] = when (latch(modifier)) {
             Latch.Off -> Latch.Once
             Latch.Once -> Latch.Locked
@@ -37,10 +39,23 @@ class KeyboardInput(private val session: () -> RemoteSession) {
         }
     }
 
+    /** Called when the text before the Mac's cursor may no longer be what the phone's keyboard typed. */
+    var onCursorMoved: (() -> Unit)? = null
+
+    /** A click, a shortcut or another key went to the Mac: autocorrect must not reach back past it. */
+    fun cursorMoved() {
+        onCursorMoved?.invoke()
+    }
+
     private val anyLatched: Boolean get() = latches.values.any { it != Latch.Off }
 
     /** Presses and releases one keysym, with the latched modifiers. */
     fun tap(keysym: Int) {
+        press(keysym)
+        cursorMoved()
+    }
+
+    private fun press(keysym: Int) {
         val target = session()
         val held = Modifier.entries.filter { latch(it) != Latch.Off }
         for (modifier in held) target.key(modifier.keysym, true)
@@ -64,9 +79,16 @@ class KeyboardInput(private val session: () -> RemoteSession) {
         }
     }
 
-    fun backspace(count: Int = 1) = repeat(count) { tap(BACKSPACE) }
+    /** Deletes before the cursor. With a modifier latched it can delete a word or a line instead of a character. */
+    fun backspace(count: Int = 1) = edit(BACKSPACE, count)
 
-    fun forwardDelete(count: Int = 1) = repeat(count) { tap(DELETE) }
+    fun forwardDelete(count: Int = 1) = edit(DELETE, count)
+
+    /** Moves the cursor by [characters], to the left if negative. */
+    fun moveCursor(characters: Int) = edit(if (characters < 0) LEFT else RIGHT, kotlin.math.abs(characters))
+
+    /** Keys that change the text in a way the caller keeps track of. */
+    private fun edit(keysym: Int, count: Int) = repeat(count) { if (anyLatched) tap(keysym) else press(keysym) }
 
     companion object {
         const val BACKSPACE = 0xff08

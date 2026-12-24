@@ -27,6 +27,8 @@ notes are the section for that version, followed by the list of commits since th
   helps with small targets.
 - A row above the on-screen keyboard adds the keys that a phone keyboard does not have: Esc, Tab,
   Command, Option, Control, Shift, the arrow keys and the F-keys.
+- The on-screen keyboard can correct and suggest words while you type on the Mac. With the helper,
+  password fields and terminals get plain keys. A switch in Settings turns this off.
 - A hardware keyboard and mouse work. On Android 17, Command shortcuts such as Command-S go to the
   Mac and not to Android.
 - A sheet lists the Mac's own keyboard shortcuts, for example for Mission Control, so you can use
