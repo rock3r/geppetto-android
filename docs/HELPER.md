@@ -269,8 +269,11 @@ which `shortcuts.get` now tells it.
   Developer ID signing with the hardened runtime, `notarytool submit --wait`, then
   `stapler staple`. A GitHub Actions workflow does this for tagged releases. On your own Mac,
   `mac-helper/install.sh` does it with the same two settings as Spectre in
-  `~/.gradle/gradle.properties`, then replaces the copy in `~/Applications` and starts it. Run it in
+  `~/.gradle/gradle.properties`, then installs it in `/Applications` and starts it. Run it in
   Terminal on that Mac, because the keychain is locked over SSH. `build.sh` alone signs ad hoc.
+- Install the helper in `/Applications`, not in `~/Applications`. With Vanilla 3 on macOS 27, the icon
+  disappeared from `~/Applications` and stayed after a move to `/Applications` (tested on Coso,
+  2026-12-24). We do not know if Vanilla or macOS causes this.
 - The bundle ID stays `dev.sebastiano.geppetto.helper` and the Developer ID identity stays the
   same across releases. macOS ties the Accessibility permission to the bundle ID and the
   signature (as Spectre documents for Screen Recording), so changing either makes the user grant

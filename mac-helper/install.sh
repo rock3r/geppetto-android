@@ -1,7 +1,8 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 # Builds Geppetto Helper, signs it with Developer ID, has Apple notarize it, and installs it in
-# ~/Applications in place of the running copy. It uses the same two settings as Spectre, from
+# /Applications in place of the running copy. It must be that folder: Vanilla 3 on macOS 27 hides the
+# menu bar icons of apps that run from anywhere else, ~/Applications included. It uses the same two settings as Spectre, from
 # ~/.gradle/gradle.properties:
 #
 #   compose.desktop.mac.signing.identity=Developer ID Application: Example Developer (TEAMID)
@@ -12,7 +13,8 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 APP="$PWD/build/Geppetto Helper.app"
-DEST="$HOME/Applications/Geppetto Helper.app"
+DEST="${GEPPETTO_HELPER_FOLDER:-/Applications}/Geppetto Helper.app"
+OLD="$HOME/Applications/Geppetto Helper.app"   # where earlier versions of this script put it
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
@@ -46,11 +48,10 @@ codesign --verify --deep --strict "$APP"
 spctl --assess --type execute --verbose=2 "$APP"
 
 # Copy the new app next to the old one first, so that a failed copy leaves the old one in place.
-mkdir -p "$HOME/Applications"
 NEW="$DEST.new"
 rm -rf "$NEW"
 ditto "$APP" "$NEW"
-running() { pgrep -U "$(id -u)" -f "^$DEST/Contents/MacOS/GeppettoHelper" || true; }
+running() { pgrep -U "$(id -u)" -f "^($DEST|$OLD)/Contents/MacOS/GeppettoHelper" || true; }
 for pid in $(running); do kill "$pid"; done
 for _ in 1 2 3 4 5 6 7 8 9 10; do [ -n "$(running)" ] || break; sleep 0.5; done
 if [ -n "$(running)" ]; then
@@ -58,7 +59,7 @@ if [ -n "$(running)" ]; then
     echo "The old helper did not quit. Quit it from its menu, then run this again." >&2
     exit 1
 fi
-rm -rf "$DEST"
+rm -rf "$DEST" "$OLD"
 mv "$NEW" "$DEST"
 open "$DEST"
 echo "Installed and started $DEST"
