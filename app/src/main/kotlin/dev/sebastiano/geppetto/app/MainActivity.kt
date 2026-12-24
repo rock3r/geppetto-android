@@ -64,6 +64,10 @@ import dev.sebastiano.geppetto.app.ui.session.SessionScreen
 import dev.sebastiano.geppetto.app.ui.session.SessionViewModel
 import dev.sebastiano.geppetto.app.ui.theme.GeppettoTheme
 import dev.sebastiano.geppetto.app.ui.about.LicencesScreen
+import dev.sebastiano.geppetto.app.ui.report.ReportScreen
+import dev.sebastiano.geppetto.app.report.ProblemReport
+import dev.sebastiano.geppetto.app.report.ReportCollector
+import androidx.compose.runtime.produceState
 
 /** The Mac list. */
 data object MacListKey
@@ -73,6 +77,9 @@ data object SettingsKey
 
 /** The open-source licences. */
 data object LicencesKey
+
+/** What a problem report holds, and ways to send it. */
+data object ReportKey
 
 /** One session. [attempt] makes a fresh back-stack entry, and so a fresh session, per connection. */
 data class SessionKey(val macId: String, val attempt: Long)
@@ -223,8 +230,13 @@ private fun App() {
                         pairedHelpers = describeHelpers(graph)
                     },
                     onOpenLicences = { open(LicencesKey) },
+                    onReport = { open(ReportKey) },
                     onBack = { backStack.remove(SettingsKey) },
                 )
+            }
+            entry<ReportKey> {
+                val report by produceState<ProblemReport?>(null) { value = ReportCollector(activity.applicationContext, graph).collect() }
+                ReportScreen(report, onBack = { backStack.remove(ReportKey) })
             }
             entry<LicencesKey> { LicencesScreen(onBack = { backStack.remove(LicencesKey) }) }
             entry<SessionKey> { key ->
@@ -266,6 +278,7 @@ private fun App() {
                         showOnExternal = showOnExternal,
                         onShowOnExternal = { onExternal = it },
                         onLeave = { backStack.remove(key) },
+                        onReport = { open(ReportKey) },
                         onRetry = model::retry,
                         onSignInAgain = {
                             backStack.remove(key)

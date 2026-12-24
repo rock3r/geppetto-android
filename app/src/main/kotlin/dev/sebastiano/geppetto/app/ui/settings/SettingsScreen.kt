@@ -70,6 +70,7 @@ fun SettingsScreen(
     pairedHelpers: List<Pair<String, String>>,
     onForgetHelper: (String) -> Unit,
     onOpenLicences: () -> Unit,
+    onReport: () -> Unit,
     onBack: () -> Unit,
 ) {
     val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
@@ -151,6 +152,7 @@ fun SettingsScreen(
                         *pairedHelpers.map { (id, description) -> @Composable { HelperRow(description) { onForgetHelper(id) } } }.toTypedArray(),
                     )
                 }
+                SettingsGroup("Help", { LinkRow("Report a problem", onReport) })
                 SettingsGroup(
                     "About",
                     {
@@ -169,7 +171,7 @@ fun SettingsScreen(
 
 /** A title and its settings, joined into one block: round outside, nearly square where they meet. */
 @Composable
-private fun SettingsGroup(title: String, vararg items: @Composable () -> Unit) {
+internal fun SettingsGroup(title: String, vararg items: @Composable () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(
             title,

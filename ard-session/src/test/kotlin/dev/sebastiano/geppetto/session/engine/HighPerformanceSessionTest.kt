@@ -128,6 +128,19 @@ class HighPerformanceSessionTest {
     @AfterTest
     fun tearDown() {
         for (harness in harnesses) runCatching { harness.shutDown() }
+        // Whatever a test did, the log that a user may send names nobody and holds no password.
+        for (note in harnesses.flatMap { it.notes }) {
+            for (secret in listOf("s3cret", "tester", "Ada")) check(secret !in note) { "the log says $secret: $note" }
+        }
+    }
+
+    @Test
+    fun theLogDoesNotNameThePersonAtTheMac() {
+        val harness = Harness(macOptions = ScriptedMac.Options(consoleUser = "Ada")).start()
+        until("the choice of session") { harness.session.state.value is State.SomeoneElseSignedIn }
+        assertEquals(State.SomeoneElseSignedIn("Ada"), harness.session.state.value)
+        assertTrue(harness.notes.any { "someone else is at the console" in it })
+        // tearDown() checks that no note names them.
     }
 
     /** "c" for each display configuration and "o" for each offer, in the order the Mac got them. */

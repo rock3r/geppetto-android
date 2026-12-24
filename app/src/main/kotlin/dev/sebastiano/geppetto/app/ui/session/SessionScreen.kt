@@ -137,6 +137,7 @@ fun SessionScreen(
     helperSetup: HelperSetup? = null,
     /** The phone's keyboard corrects and suggests words. */
     autocorrect: Boolean = true,
+    onReport: () -> Unit = {},
 ) {
     val streaming = state is SessionState.Streaming
     ImmersiveWhileStreaming(streaming)
@@ -332,7 +333,7 @@ fun SessionScreen(
             else -> Unit
         }
         // Over the controls: they appear as the curtain goes up, not on top of it.
-        SessionStage(macName, stageSceneFor(state), onLeave, onRetry, onSignInAgain)
+        SessionStage(macName, stageSceneFor(state), onLeave, onRetry, onSignInAgain, onReport)
         // While recording, a red button in the corner says so and stops it.
         if (recording.isRecording) {
             Surface(
@@ -579,7 +580,7 @@ internal fun stageSceneFor(state: SessionState): StageScene? = when (state) {
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun SessionStage(macName: String, scene: StageScene?, onLeave: () -> Unit, onRetry: () -> Unit, onSignInAgain: () -> Unit) {
+internal fun SessionStage(macName: String, scene: StageScene?, onLeave: () -> Unit, onRetry: () -> Unit, onSignInAgain: () -> Unit, onReport: () -> Unit) {
     val motion = MaterialTheme.motionScheme
     AnimatedContent(
         scene,
@@ -617,6 +618,7 @@ internal fun SessionStage(macName: String, scene: StageScene?, onLeave: () -> Un
                             ended.canRetry -> Button(onClick = onRetry, shapes = ButtonDefaults.shapes(), modifier = tall) { Text("Try again") }
                         }
                         OutlinedButton(onClick = onLeave, shapes = ButtonDefaults.shapes(), modifier = tall) { Text("Back to Macs") }
+                        if (!ended.credentialsRejected) TextButton(onClick = onReport, shapes = ButtonDefaults.shapes(), modifier = tall) { Text("Report a problem") }
                     }
                 }
             }

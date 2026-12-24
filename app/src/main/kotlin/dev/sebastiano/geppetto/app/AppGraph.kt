@@ -8,6 +8,12 @@ import dev.sebastiano.geppetto.app.data.CredentialVault
 import dev.sebastiano.geppetto.app.data.MacDiscovery
 import dev.sebastiano.geppetto.app.data.MacStore
 import dev.sebastiano.geppetto.app.data.SavedMac
+import dev.sebastiano.geppetto.app.report.PrivateName
+import dev.sebastiano.geppetto.app.report.Scrubber
+import dev.sebastiano.geppetto.app.report.SessionLog
+import dev.sebastiano.geppetto.app.report.addressKind
+import dev.sebastiano.geppetto.app.report.logCrashes
+import dev.sebastiano.geppetto.app.session.ConnectionRequest
 import dev.sebastiano.geppetto.app.session.HighPerformanceRemoteSession
 import dev.sebastiano.geppetto.app.session.RemoteSessionFactory
 import dev.sebastiano.geppetto.app.session.SessionService
@@ -19,6 +25,12 @@ class AppGraph(context: Context) {
     val vault = CredentialVault(context)
     val settings = AppSettings(context)
     val discovery = MacDiscovery(context)
+
+    /** Hides the names and addresses in logs and reports. */
+    val scrubber = Scrubber(::privateNames)
+
+    /** What happened in the last sessions, for the reports that the user can send. */
+    val sessionLog = SessionLog(java.io.File(context.noBackupFilesDir, "session-log"), scrubber::scrub)
     val sessionKeepAlive = SessionService.KeepAlive(context.applicationContext)
     /** Reads each Mac's keyboard shortcuts over SSH; host keys it trusted are kept here. */
     /**
@@ -39,7 +51,35 @@ class AppGraph(context: Context) {
     val shortcutReader = ShortcutReader(java.io.File(context.noBackupFilesDir, "ssh_known_hosts"))
     /** Opens real sessions. Previews and tests put a factory of `UnavailableSession`s here. */
     var sessionFactory: RemoteSessionFactory = RemoteSessionFactory {
-        HighPerformanceRemoteSession(it, keepsNetworkInBackground = { sessionKeepAlive.isRunning }, playSound = settings.playSound)
+        HighPerformanceRemoteSession(
+            it, keepsNetworkInBackground = { sessionKeepAlive.isRunning }, playSound = settings.playSound,
+            log = openLog(it)::note, hide = scrubber::learn,
+        )
+    }
+
+    private fun openLog(request: ConnectionRequest): SessionLog.Entry {
+        // Before the first line: a user name just typed may not be saved.
+        scrubber.learn(request.host, "address of the Mac")
+        scrubber.learn(request.username, "user of the Mac")
+        val number = macStore.macs.value.indexOfFirst { it.host == request.host && it.port == request.port } + 1
+        return sessionLog.open(
+            "Geppetto ${BuildConfig.VERSION_NAME}, session with ${if (number > 0) "Mac $number" else "a Mac"} " +
+                "(${addressKind(request.host)}, port ${request.port}), " +
+                "display ${request.widthPoints} × ${request.heightPoints} at ${request.scale}x",
+        )
+    }
+
+    /** The names of the user's Macs and accounts, and the label each gets in logs and reports. */
+    private fun privateNames(): List<PrivateName> = buildList {
+        macStore.macs.value.forEachIndexed { index, mac ->
+            add(PrivateName(mac.name, "Mac ${index + 1}"))
+            add(PrivateName(mac.host, "address of Mac ${index + 1}, ${addressKind(mac.host)}"))
+            add(PrivateName(mac.username, "user of Mac ${index + 1}"))
+        }
+        helperStore.helpers().forEachIndexed { index, helper ->
+            add(PrivateName(helper.computerName, "Mac with helper ${index + 1}"))
+            add(PrivateName(helper.userName, "user of helper ${index + 1}"))
+        }
     }
 
     /** Turns the check before a saved password is used on or off. Saved passwords were sealed for the old choice, so they are forgotten. */
@@ -74,6 +114,7 @@ class GeppettoApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         graph = AppGraph(this)
+        logCrashes(graph.sessionLog)
     }
 }
 

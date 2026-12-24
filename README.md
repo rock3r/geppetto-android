@@ -68,6 +68,23 @@ as the Mac's current keyboard shortcuts. Geppetto works without it. During a ses
 to copy the helper to the Mac and later to update it. See
 [docs/HELPER.md](docs/HELPER.md) and the `mac-helper/` folder.
 
+## Report a problem
+
+In Geppetto, open Settings › Report a problem. The same button is on the screen that shows when a
+session fails. Geppetto makes a zip file with:
+
+- a log of what it did in the last eight sessions
+- Android's log of Geppetto, and why Android last closed it
+- the phone's model, Android version, network type and decoders
+- Geppetto's settings
+
+You can read every part before you send it. "Send by email" opens your email app with the file
+attached. Nothing leaves the phone until you send it.
+
+Geppetto replaces the names and addresses of your Macs with labels such as "Mac 1". It never logs
+passwords, typed text, the clipboard or the names of files you send. The app log also has lines that
+Android writes, so look through it before you share the file in public.
+
 ## Build
 
 Geppetto needs Android 12 (API 31) or later, and a phone with a hardware HEVC decoder.

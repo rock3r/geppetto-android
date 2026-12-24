@@ -59,6 +59,11 @@ import dev.sebastiano.geppetto.app.ui.session.KeyboardInput
 import dev.sebastiano.geppetto.app.ui.session.SessionScreen
 import dev.sebastiano.geppetto.app.ui.session.TypedText
 import dev.sebastiano.geppetto.app.ui.settings.SettingsScreen
+import dev.sebastiano.geppetto.app.ui.report.ReportScreen
+import dev.sebastiano.geppetto.app.report.ProblemReport
+import dev.sebastiano.geppetto.app.report.ReportCollector
+import dev.sebastiano.geppetto.app.graph
+import androidx.compose.runtime.produceState
 import dev.sebastiano.geppetto.app.ui.theme.GeppettoTheme
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.awaitCancellation
@@ -102,6 +107,12 @@ private fun Scene(scene: String) = when (scene) {
         MacEditorSheet(MacDraft(), {}, {}, {})
     }
     "settings" -> Settings()
+    // The real report of this phone.
+    "report" -> {
+        val context = LocalContext.current.applicationContext
+        val report by produceState<ProblemReport?>(null) { value = ReportCollector(context, context.graph).collect() }
+        ReportScreen(report, onBack = {})
+    }
     "connecting" -> Session(SessionState.SigningIn)
     "ended" -> Session(SessionState.Ended("The connection to the Mac was lost.", canRetry = true))
     "someone" -> Session(SessionState.SomeoneElseSignedIn("Maria"))
@@ -167,7 +178,7 @@ private fun Settings() {
         autocorrect = autocorrect, onAutocorrectChange = { autocorrect = it },
         displaySize = size, onDisplaySizeChange = { size = it },
         pairedHelpers = listOf("a" to "Mac Studio (maria)", "b" to "Kitchen MacBook Air (maria)"), onForgetHelper = {},
-        onOpenLicences = {}, onBack = {},
+        onOpenLicences = {}, onReport = {}, onBack = {},
     )
 }
 

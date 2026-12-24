@@ -103,6 +103,8 @@ class FileTransfers(
     private val send: (ByteArray) -> Unit,
     private val waitForSendRoom: suspend (limit: Int) -> Unit,
     private val diagnostics: ((String) -> Unit)? = null,
+    /** Notes that name files. For debug builds only. */
+    private val details: ((String) -> Unit)? = null,
     private val answerTimeout: Duration = 30.seconds,
 ) {
     private val nextID = AtomicInteger(1)
@@ -259,7 +261,8 @@ class FileTransfers(
                 }
             }
             if (received.status.toInt() != 0) throw FileTransferFailure.Refused(directory, received.status.toInt())
-            diagnostics?.invoke("sent ${source.name} to $directory as ${received.name}")
+            diagnostics?.invoke("file transfer $id: the Mac has the file")
+            details?.invoke("sent ${source.name} to $directory as ${received.name}")
             return received.name
         } finally {
             uploads.remove(id)
@@ -339,7 +342,7 @@ class FileTransfers(
                                     ?: (step as FileTransferReceiver.Step.RefusedLink).item
                                 received += item.dataSize.toLong()
                                 progress(TransferProgress(received, total))
-                                diagnostics?.invoke("left out the link ${item.name}")
+                                details?.invoke("left out the link ${item.name}")
                             }
                             else -> Unit
                         }

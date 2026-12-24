@@ -13,6 +13,7 @@ import android.util.Log
 import android.view.Surface
 import dev.sebastiano.geppetto.app.BuildConfig
 import dev.sebastiano.geppetto.app.audio.SoundPlayer
+import dev.sebastiano.geppetto.app.report.ReportCollector
 import dev.sebastiano.geppetto.app.video.HevcRenderer
 import dev.sebastiano.geppetto.session.engine.DecodeStallDetector
 import dev.sebastiano.geppetto.session.engine.HighPerformanceSession
@@ -41,8 +42,8 @@ import kotlinx.coroutines.launch
  * is asked for whenever the decoder cannot go on: before its first keyframe, after it failed, and
  * when it stalled. The engine sends both off the caller's thread, so the main thread may ask.
  *
- * The engine's diagnostics name the person at the Mac and carry the Mac's notices, so they reach
- * the log only in debug builds.
+ * What the engine notes goes to [log], which the user may send in a report. Its details can name the
+ * person at the Mac and files, so they reach only logcat, and only in debug builds.
  */
 class HighPerformanceRemoteSession(
     private val request: ConnectionRequest,
@@ -50,6 +51,9 @@ class HighPerformanceRemoteSession(
     private val keepsNetworkInBackground: () -> Boolean = { false },
     /** Whether the phone plays the Mac's sound. */
     private val playSound: StateFlow<Boolean> = MutableStateFlow(true),
+    private val log: (String) -> Unit = {},
+    /** Hides a name in the log from now on: the name, and what to call it. */
+    private val hide: (String, String) -> Unit = { _, _ -> },
 ) : RemoteSession {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val _state = MutableStateFlow<SessionState>(SessionState.Connecting)
@@ -85,12 +89,14 @@ class HighPerformanceRemoteSession(
         },
         onFailure = { error ->
             Log.w(TAG, "decoder failed; asking for a keyframe", error)
+            log("the decoder failed; asking for a keyframe: $error")
             // The renderer let go of the failed decoder, and the pictures in it.
             forgetInFlight()
             engine.requestKeyframe()
         },
         onGaveUp = { error ->
             Log.w(TAG, "the decoder keeps failing; ending the session", error)
+            log("the decoder keeps failing; ending the session: $error")
             failed = SessionState.Ended(
                 "This phone could not decode the Mac's picture. Try again; if it keeps happening, restart the phone.",
                 canRetry = true,
@@ -121,7 +127,11 @@ class HighPerformanceRemoteSession(
             requiresProof = request.requireProof,
         ),
         dispatcher = Dispatchers.IO,
-        diagnostics = if (BuildConfig.DEBUG) { text -> Log.d(TAG, text) } else null,
+        diagnostics = { text ->
+            log(text)
+            if (BuildConfig.DEBUG) Log.d(TAG, text)
+        },
+        details = if (BuildConfig.DEBUG) { text -> Log.d(ReportCollector.DETAILS_TAG, text) } else null,
         onSound = sound::play,
     ) { picture -> show(picture) }
 
@@ -136,7 +146,10 @@ class HighPerformanceRemoteSession(
     private fun map(state: HighPerformanceSession.State): SessionState = when (state) {
         HighPerformanceSession.State.Connecting -> SessionState.Connecting
         HighPerformanceSession.State.SigningIn -> SessionState.SigningIn
-        is HighPerformanceSession.State.SomeoneElseSignedIn -> SessionState.SomeoneElseSignedIn(state.consoleUser)
+        is HighPerformanceSession.State.SomeoneElseSignedIn -> {
+            hide(state.consoleUser, "person at the Mac")
+            SessionState.SomeoneElseSignedIn(state.consoleUser)
+        }
         HighPerformanceSession.State.StartingVideo -> SessionState.StartingVideo
         is HighPerformanceSession.State.Streaming -> SessionState.Streaming(state.width, state.height)
         is HighPerformanceSession.State.Ended -> {
@@ -179,7 +192,7 @@ class HighPerformanceRemoteSession(
                 inFlight.remove(timestamp)
                 stall.noteRefused()
             }
-            if (BuildConfig.DEBUG) Log.d(TAG, "keyframe wanted: the decoder is waiting for one (picture ${picture.width} × ${picture.height}, keyframe=${picture.isKeyframe})")
+            log("the decoder is waiting for a keyframe (picture ${picture.width} × ${picture.height}, keyframe: ${picture.isKeyframe})")
             engine.requestKeyframe()
             return
         }
@@ -188,6 +201,7 @@ class HighPerformanceRemoteSession(
         }
         if (stalled) {
             Log.w(TAG, "the decoder took pictures for a second and gave nothing back; restarting it")
+            log("the decoder took pictures for a second and gave nothing back; restarting it")
             renderer.resetChain()
             engine.requestKeyframe()
         }
@@ -221,7 +235,7 @@ class HighPerformanceRemoteSession(
         renderer.setSurface(surface)
         forgetInFlight()
         if (surface != null) {
-            if (BuildConfig.DEBUG) Log.d(TAG, "keyframe wanted: a new surface")
+            log("a new surface; asking for a keyframe")
             engine.requestKeyframe()
         }
     }
@@ -229,6 +243,7 @@ class HighPerformanceRemoteSession(
     private fun endInBackground() {
         if (isClosed) return
         Log.i(TAG, "ending the session after ${BACKGROUND_LIMIT} in the background")
+        log("ending the session after $BACKGROUND_LIMIT in the background")
         failed = SessionState.Ended(BACKGROUND_LIMIT_REASON, canRetry = true)
         _state.value = failed!!
         close()

@@ -51,7 +51,7 @@ class SessionViewModel(
     private val _shortcuts = MutableStateFlow<ShortcutSet?>(null)
 
     /** The link to Geppetto Helper on the Mac, started once the session streams. */
-    val helper = HelperLink(graph.helperStore, graph.helperDiscovery, viewModelScope, mac.name, mac.host, mac.username.ifBlank { null })
+    val helper = HelperLink(graph.helperStore, graph.helperDiscovery, viewModelScope, mac.name, mac.host, mac.username.ifBlank { null }, graph.sessionLog::note)
 
     /** Installs the helper on the Mac, or updates it, when the user agrees. */
     val helperSetup = HelperSetup(
@@ -114,6 +114,9 @@ class SessionViewModel(
                 val password = password ?: return@onEach
                 _shortcuts.value = graph.shortcutReader.read(mac.host, mac.username, password)
             }
+            .launchIn(viewModelScope)
+        helperSetup.step
+            .onEach { step -> if (step is HelperSetup.Step.Failed) graph.sessionLog.note("helper: ${step.message}") }
             .launchIn(viewModelScope)
         graph.sessionKeepAlive.disconnects
             .onEach { disconnect() }

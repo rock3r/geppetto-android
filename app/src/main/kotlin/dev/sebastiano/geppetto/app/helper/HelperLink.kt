@@ -58,6 +58,8 @@ class HelperLink(
     private val macName: String,
     private val macHost: String,
     private val userName: String?,
+    /** Steps for the session's log. Never the pairing code or a key. */
+    private val log: (String) -> Unit = {},
 ) : HelperConnection {
     private val _status = MutableStateFlow<HelperStatus>(HelperStatus.NotFound)
     override val status: StateFlow<HelperStatus> = _status.asStateFlow()
@@ -85,8 +87,12 @@ class HelperLink(
     private var looking: Job? = null
     private var macAddresses: Set<String>? = null
 
+    /** Whether the Mac's address answered the last time; `null` before the first. */
+    private var answers: Boolean? = null
+
     fun start() {
         if (looking != null) return
+        log("helper: looking for one")
         looking = scope.launch {
             launch { probe() }
             val resolved = LinkedHashMap<String, ResolvedHelper>()
@@ -96,6 +102,7 @@ class HelperLink(
                     discovery.resolve(helper)?.let { resolved[helper.serviceName] = it }
                 }
                 resolved.keys.retainAll(found.map { it.serviceName }.toSet())
+                log("helper: Bonjour found ${found.size}, ${resolved.size} with an address")
                 val match = matchHelper(resolved.values.toList(), macName, addresses(), userName) ?: return@collect
                 onFound(match)
             }
@@ -116,6 +123,8 @@ class HelperLink(
     private suspend fun askNow(): Boolean {
         val answer = HelperProbe.find(macHost, userName)
         val known = _status.value as? HelperStatus.CanPair
+        if (answers != (answer != null)) log("helper: the Mac's address ${if (answer == null) "does not answer" else "answers on port ${answer.port}"}")
+        answers = answer != null
         if (answer == null) {
             // The code may be gone from the Mac's screen, but Bonjour may still see the helper.
             if (known?.showsCode == true) _status.compareAndSet(known, known.copy(showsCode = false))
@@ -158,24 +167,27 @@ class HelperLink(
     suspend fun pair(code: String): String? {
         val helper = (_status.value as? HelperStatus.CanPair)?.helper ?: return "The helper is not open for pairing."
         val paired = try {
+            log("helper: pairing on port ${helper.port}")
             HelperPairing.pair(helper.host, helper.port, code, Build.MODEL, store)
         } catch (error: CancellationException) {
             throw error
-        } catch (error: HelperException.WrongCode) {
-            return if (error.triesLeft > 0) "That code is wrong. ${error.triesLeft} tries left." else "That code is wrong. Choose Pair a Phone on the Mac again."
-        } catch (_: HelperException.PairingClosed) {
-            return "Pairing has closed on the Mac. Choose Pair a Phone again."
-        } catch (_: HelperException.Busy) {
-            return "Another phone is pairing with this Mac. Try again in a moment."
-        } catch (_: HelperException.NotAuthenticated) {
-            return "The helper could not prove itself. Check that you typed the code from the right Mac."
-        } catch (error: IllegalArgumentException) {
-            return "The code has six digits."
         } catch (error: Exception) {
-            return "Could not reach the helper: ${error.message}"
+            log("helper: pairing failed: ${error.javaClass.simpleName}")
+            return whyNotPaired(error)
         }
+        log("helper: paired")
         connect(helper, paired)
         return null
+    }
+
+    private fun whyNotPaired(error: Exception): String = when (error) {
+        is HelperException.WrongCode ->
+            if (error.triesLeft > 0) "That code is wrong. ${error.triesLeft} tries left." else "That code is wrong. Choose Pair a Phone on the Mac again."
+        is HelperException.PairingClosed -> "Pairing has closed on the Mac. Choose Pair a Phone again."
+        is HelperException.Busy -> "Another phone is pairing with this Mac. Try again in a moment."
+        is HelperException.NotAuthenticated -> "The helper could not prove itself. Check that you typed the code from the right Mac."
+        is IllegalArgumentException -> "The code has six digits."
+        else -> "Could not reach the helper: ${error.message}"
     }
 
     private suspend fun connect(helper: ResolvedHelper, paired: PairedHelper) = connecting.withLock {
@@ -185,10 +197,12 @@ class HelperLink(
         } catch (error: CancellationException) {
             throw error
         } catch (_: HelperException.NotPaired) {
+            log("helper: it no longer knows this phone")
             store.remove(paired.id)
             _status.value = HelperStatus.Failed("The helper on ${paired.computerName} no longer knows this phone. Pair again from its menu.")
             return@withLock
         } catch (error: Exception) {
+            log("helper: could not connect: $error")
             _status.value = HelperStatus.Failed("Could not connect to the helper on ${paired.computerName}.")
             return@withLock
         }
@@ -197,6 +211,7 @@ class HelperLink(
         scope.launch(start = CoroutineStart.UNDISPATCHED) { connected.events.collect { onEvent(connected, it) } }
         val watching = runCatching { connected.watchFocus() }.getOrDefault(false)
         _status.value = HelperStatus.Connected(paired.computerName, watching, connected.version, "update" in connected.features)
+        log("helper: connected, version ${connected.version ?: "unknown"}, sees focus: $watching")
         refresh(connected, shortcuts = true, displays = true, spaces = true)
     }
 
@@ -211,6 +226,7 @@ class HelperLink(
             HelperEvent.Disconnected -> {
                 this.client = null
                 _focus.value = null
+                log("helper: disconnected")
                 _status.value = HelperStatus.Failed("The helper disconnected.")
             }
             is HelperEvent.Other -> Unit

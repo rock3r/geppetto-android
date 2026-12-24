@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Pictures copied on the Mac, offered to other apps through the clipboard. -->
+<!-- Pictures copied on the Mac, offered to other apps through the clipboard, and reports the user sends. -->
 <paths>
     <cache-path name="clipboard" path="clipboard/" />
+    <cache-path name="reports" path="reports/" />
 </paths>

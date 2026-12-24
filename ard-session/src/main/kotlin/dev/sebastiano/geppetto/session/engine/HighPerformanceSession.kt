@@ -102,7 +102,10 @@ import kotlinx.coroutines.withTimeout
  *   return quickly: decode elsewhere, then [acknowledge] what decoded.
  * @param onSound Called with each packet of the Mac's sound (AAC-ELD, 48 kHz stereo, 480 samples) and its
  *   RTP timestamp, in order, on the sound leg's own thread. It must return quickly.
- * @param diagnostics Notes on what the session is doing, for logs. Never carries secrets.
+ * @param diagnostics Notes on what the session is doing, for a log that the user may send to the
+ *   developers. They never carry secrets, typed text, file names or who is at the Mac. The reason a
+ *   session ended may name the Mac's address, which the log's owner hides.
+ * @param details Notes that may name people and files. For debug builds only; never keep them.
  */
 class HighPerformanceSession(
     private val endpoint: Endpoint,
@@ -112,6 +115,7 @@ class HighPerformanceSession(
     private val connector: Connector = Connector.direct,
     dispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val diagnostics: ((String) -> Unit)? = null,
+    private val details: ((String) -> Unit)? = null,
     private val onSound: ((ByteArray, UInt) -> Unit)? = null,
     private val onPicture: (Picture) -> Unit,
 ) {
@@ -269,6 +273,7 @@ class HighPerformanceSession(
         send = { message -> if (!isFinished.get()) connection?.send(message) },
         waitForSendRoom = { limit -> (connection ?: throw IllegalStateException("not connected")).waitForSendRoom(limit) },
         diagnostics = { note(it) },
+        details = { detail(it) },
     )
 
     private val pasteboardWaiters = ConcurrentHashMap<UInt, CompletableDeferred<List<ClipboardItem>>>()
@@ -297,6 +302,11 @@ class HighPerformanceSession(
 
     fun note(text: String) {
         diagnostics?.invoke(text)
+    }
+
+    /** A note that may name a person or a file. */
+    private fun detail(text: String) {
+        details?.invoke(text)
     }
 
     // Start
@@ -342,9 +352,10 @@ class HighPerformanceSession(
             var pictureTimeout = options.timing.firstPictureTimeout
             val offer = loggedIn.sessionSelect
             if (offer != null) {
-                note("the Mac offers a choice of session (commands 0x${offer.commands.rawValue.toString(16)}), ${offer.consoleUser} at the console")
+                note("the Mac offers a choice of session (commands 0x${offer.commands.rawValue.toString(16)}): someone else is at the console")
+                detail("${offer.consoleUser} is at the console")
                 if (SessionSelectCommand.logInAsSelf !in offer.commands || loggedIn.usedSecurityType == SecurityType.vncPassword) {
-                    finish(State.Ended("${offer.consoleUser} is using this Mac, and it offers no session of this account's own.", canRetry = false))
+                    finish(State.Ended("${offer.consoleUser} is using this Mac, and it offers no session of this account's own.", canRetry = false), logged = "someone else uses the Mac, and it offers no session of this account's own")
                     return
                 }
                 setState(State.SomeoneElseSignedIn(offer.consoleUser))
@@ -363,9 +374,10 @@ class HighPerformanceSession(
             val established = timed { connection.open() }
             macProvedItself = established.usedSecurityType == SecurityType.srp && established.isEncrypted
             if (!established.serverInit.supportsHighPerformance) {
-                finish(State.Ended("${established.serverInit.name} does not offer High Performance mode.", canRetry = false))
+                finish(State.Ended("${established.serverInit.name} does not offer High Performance mode.", canRetry = false), logged = "the Mac does not offer High Performance mode")
                 return
             }
+            note("signed in with ${established.usedSecurityType.description}, ${if (established.isEncrypted) "encrypted" else "not encrypted"}")
             inputCipher = established.inputKey?.let { runCatching { InputCipher(it) }.getOrNull() }
             synchronized(inputLock) {
                 inputHeldUntil = clock.markNow() + options.timing.inputSettlingTime
@@ -565,11 +577,15 @@ class HighPerformanceSession(
         when (event) {
             is ServerEvent.Status -> handle(event.status)
             is ServerEvent.Rectangle -> handle(event.rectangle)
-            is ServerEvent.Notice -> note("${event.notice}")
+            is ServerEvent.Notice -> {
+                // What a notice holds is not known well enough to keep it.
+                note("a notice from the Mac: ${event.notice.javaClass.simpleName}")
+                detail("${event.notice}")
+            }
             is ServerEvent.Pasteboard -> deliverPasteboard(event.data)
             is ServerEvent.FileTransfer -> fileTransfers.receive(event.message)
-            is ServerEvent.Drag -> note("drag from the Mac: ${event.drag}")
-            is ServerEvent.DropDestination -> note("drop destination: ${event.destination}")
+            is ServerEvent.Drag -> detail("drag from the Mac: ${event.drag}")
+            is ServerEvent.DropDestination -> detail("drop destination: ${event.destination}")
             else -> {}
         }
     }
@@ -1038,6 +1054,7 @@ class HighPerformanceSession(
         var checkedAt = clock.markNow()
         // The picture leg's counts when the stream was last started again, to measure loss since.
         var countsAtRestart = 0L to 0L
+        var checksSinceTraffic = 0
         while (scope.isActive && !isFinished.get()) {
             delay(options.timing.healthCheckInterval)
             val now = clock.markNow()
@@ -1071,11 +1088,16 @@ class HighPerformanceSession(
                     }
                 }
                 if (now >= firstPictureDeadline) {
+                    note("no picture in time; ${describeStart()}")
                     val lost = statistics?.lostShareSince() ?: 0.0
                     finish(State.Ended(heavyLossReason(lost) ?: "No picture arrived from the Mac. If another remote desktop app is connected to it, close that app and try again.", canRetry = true))
                     return
                 }
                 continue
+            }
+            if (++checksSinceTraffic >= CHECKS_PER_TRAFFIC_NOTE) {
+                checksSinceTraffic = 0
+                noteTraffic()
             }
             if (statistics == null) continue
             val cause = when (statistics.health(now, epoch, options.timing.mediaSilenceLimit, options.timing.mediaRepairLimit)) {
@@ -1097,6 +1119,29 @@ class HighPerformanceSession(
                 return
             }
         }
+    }
+
+    /** How far the start got, for a session that never showed a picture. On [engine]. */
+    private fun describeStart(): String {
+        val state = negotiation ?: return "nothing was negotiated"
+        val layout = layout
+        val own = layout != null && DisplayLayout.Flags.onVirtualDisplay in layout.flags
+        return "layout ${if (layout == null) "never came" else if (own) "is of this session's display" else "is not of this session's display"}, " +
+            "new layout since the request: ${state.layoutSinceChange}, ports known: ${state.ports != null}, " +
+            "ports waiting for an offer: ${state.portsAnnounced}, offer unanswered: ${state.offerOutstanding}, " +
+            "an offer was accepted: ${state.hasStreamed}, display request open: ${state.changeOutstanding}"
+    }
+
+    /** Counts of what came and went, never what it was. */
+    private fun noteTraffic() {
+        val picture = receiver?.videoStatistics(0)
+        val (presses, held) = synchronized(inputLock) { buttonPresses to heldInput.size }
+        if (picture == null && presses == 0) return
+        note(
+            "traffic: ${picture?.packets ?: 0} of ${picture?.expectedPackets ?: 0} picture packets, ${picture?.pictures ?: 0} pictures, " +
+                "${picture?.keyframes ?: 0} keyframes, ${picture?.losses ?: 0} losses, ${picture?.rejected ?: 0} rejected, " +
+                "${picture?.bandwidthEstimate ?: 0} kbit/s; $presses clicks sent, $held input messages held back",
+        )
     }
 
     /**
@@ -1143,6 +1188,9 @@ class HighPerformanceSession(
     private var keyRepeat: Job? = null
     private var scrollRemainder = 0.0 to 0.0
 
+    /** How many times a button went down, for the log. Under [inputLock]. */
+    private var buttonPresses = 0
+
     private val inputOpensAt: TimeSource.Monotonic.ValueTimeMark
         get() = displayChangeHoldUntil?.let { maxOf(it, inputHeldUntil) } ?: inputHeldUntil
 
@@ -1160,6 +1208,7 @@ class HighPerformanceSession(
             val position = wirePosition(x, y) ?: lastPointer
             val buttons = buttonsAfter?.invoke(buttonsDown) ?: buttonsDown
             val isMove = buttons == buttonsDown
+            if (buttons and buttonsDown.inv() != 0) buttonPresses += 1
             val moved = position != lastPointer
             lastPointer = position
             buttonsDown = buttons
@@ -1485,9 +1534,11 @@ class HighPerformanceSession(
         _state.update { if (it is State.Ended) it else new }
     }
 
-    private fun finish(reason: State.Ended) {
+    /** Ends the session. [logged] replaces the reason in the log when the reason names a person. */
+    private fun finish(reason: State.Ended, logged: String = reason.reason) {
         if (!isFinished.compareAndSet(false, true)) return
-        note("session ended: ${reason.reason}")
+        noteTraffic()
+        note("session ended: $logged")
         _displayChanging.value = false
         val releases = synchronized(inputLock) {
             val releases = releaseEverything()
@@ -1521,6 +1572,9 @@ class HighPerformanceSession(
 
 /** How much later than asked a health check may come before the process counts as having been frozen. */
 private val FROZEN_MARGIN = 3.seconds
+
+/** Health checks between two notes of the traffic: about half a minute. */
+private const val CHECKS_PER_TRAFFIC_NOTE = 30
 
 /**
  * What a viewer is told when [lostShare] of the Mac's picture packets never reach it. It says what
