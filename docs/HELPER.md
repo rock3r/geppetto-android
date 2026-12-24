@@ -267,8 +267,10 @@ which `shortcuts.get` now tells it.
   message.
 - Signing and notarization follow Spectre's setup (`~/src/spectre/docs/NOTARIZATION.md`):
   Developer ID signing with the hardened runtime, `notarytool submit --wait`, then
-  `stapler staple`, from a keychain profile on Coso for local release builds, and from a GitHub
-  Actions workflow for tagged releases. Local development builds are signed ad hoc.
+  `stapler staple`. A GitHub Actions workflow does this for tagged releases. On your own Mac,
+  `mac-helper/install.sh` does it with the same two settings as Spectre in
+  `~/.gradle/gradle.properties`, then replaces the copy in `~/Applications` and starts it. Run it in
+  Terminal on that Mac, because the keychain is locked over SSH. `build.sh` alone signs ad hoc.
 - The bundle ID stays `dev.sebastiano.geppetto.helper` and the Developer ID identity stays the
   same across releases. macOS ties the Accessibility permission to the bundle ID and the
   signature (as Spectre documents for Screen Recording), so changing either makes the user grant
