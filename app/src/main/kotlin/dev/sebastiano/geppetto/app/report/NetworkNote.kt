@@ -4,11 +4,11 @@ package dev.sebastiano.geppetto.app.report
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
-import android.net.wifi.WifiInfo
+import android.net.wifi.WifiManager
 
 /**
  * The phone's network now, in one line: its kind, and how good the Wi-Fi link is. Never the
- * network's name or address. Over a VPN, Android tells only about the VPN and not the Wi-Fi below it.
+ * network's name or address. Over a VPN it is the Wi-Fi below, when the phone is on one.
  */
 fun describeNetwork(context: Context): String = runCatching {
     val connectivity = context.getSystemService(ConnectivityManager::class.java)
@@ -21,8 +21,10 @@ fun describeNetwork(context: Context): String = runCatching {
     buildString {
         append("Network: $kinds; metered: ${!capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)}")
         connectivity.getLinkProperties(active)?.let { append("; largest packet: ${if (it.mtu > 0) it.mtu else "not said"}") }
-        val wifi = capabilities.transportInfo as? WifiInfo
-        if (wifi != null) append(wifiQuality(wifi.rssi, wifi.frequency, wifi.rxLinkSpeedMbps, wifi.txLinkSpeedMbps))
+        // Not from the capabilities: their copy can keep an old signal for minutes, and a VPN's has none.
+        @Suppress("DEPRECATION")
+        val wifi = context.applicationContext.getSystemService(WifiManager::class.java)?.connectionInfo
+        if (wifi != null && wifi.frequency > 0) append(wifiQuality(wifi.rssi, wifi.frequency, wifi.rxLinkSpeedMbps, wifi.txLinkSpeedMbps))
     }
 }.getOrElse { "Network: could not be read: $it" }
 
