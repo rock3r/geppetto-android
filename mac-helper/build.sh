@@ -50,5 +50,5 @@ fi
 #   GEPPETTO_HELPER_IDENTITY="Developer ID Application: Sebastiano Poggi (PVDFPZ5D64)" ./build.sh
 # An app built elsewhere can be signed again on the Mac that holds the identity with
 # ./sign.sh "path/to/Geppetto Helper.app".
-"$(dirname "$0")/sign.sh" "$APP"
+./sign.sh "$APP"
 echo "Built $APP"

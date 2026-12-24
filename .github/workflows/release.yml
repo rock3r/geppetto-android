@@ -251,7 +251,9 @@ jobs:
           # build.sh signs ad hoc. The next step stamps the version and signs again with Developer ID.
           ./mac-helper/build.sh --universal
           lipo -info "$APP/Contents/MacOS/GeppettoHelper"
-          lipo "$APP/Contents/MacOS/GeppettoHelper" -verify_arch arm64 x86_64
+          # One at a time: newer versions of lipo take a second name for a file.
+          lipo "$APP/Contents/MacOS/GeppettoHelper" -verify_arch arm64
+          lipo "$APP/Contents/MacOS/GeppettoHelper" -verify_arch x86_64
 
       - name: Stamp the version and sign with Developer ID
         env:
