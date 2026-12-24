@@ -12,6 +12,10 @@ notes are the section for that version, followed by the list of commits since th
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-24
+
+Pairing over a VPN, and clicks that work better.
+
 ### Added
 
 - Geppetto Helper works over a VPN such as Tailscale. Before, the phone found the helper only on the
@@ -30,6 +34,14 @@ notes are the section for that version, followed by the list of commits since th
 ### Changed
 
 - When no picture arrives from the Mac, the message now suggests closing other remote desktop apps.
+
+### Known issues
+
+- Geppetto cannot find Geppetto Helper 0.1.0 over a VPN, so it cannot update it there. Install the new
+  helper from this page, or choose "Add the helper to this Mac" in the Shortcuts sheet and open it
+  on the Mac.
+- While Jump Desktop shows the same Mac with a Fluid connection, Geppetto may show no picture. Close
+  that connection first.
 
 ## [0.1.0] - 2026-12-24
 
