@@ -59,7 +59,7 @@ installs over older releases, and the release installs over it. Anyone with a Gi
 
 ### Version numbers in local builds
 
-Local builds use `versionName` 0.1.0 and `versionCode` 1. To build with other values, pass Gradle
+Local builds use `versionName` "development build" and `versionCode` 1. To build with other values, pass Gradle
 properties:
 
 ```bash

@@ -17,7 +17,8 @@ notes are the section for that version, followed by the list of commits since th
 - Report a problem, from Settings or from the screen that shows when a session fails. Geppetto makes a
   zip file that you can read first, and then send by email or share. Nothing is sent by itself.
 - Geppetto keeps a small log of the last eight sessions on the phone, for these reports. It hides the
-  names and addresses it knows, and never holds passwords, typed text or the clipboard.
+  names and addresses it knows, and never holds passwords, typed text or the clipboard. On Wi-Fi it
+  notes the signal and the link speed, because a weak network is a common cause of a missing picture.
 
 ## [0.2.0] - 2026-12-24
 

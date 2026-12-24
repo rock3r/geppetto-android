@@ -24,6 +24,10 @@ object StageIcons {
     val Phone = line("Phone", "M8,2.5h8a2,2 0,0 1,2 2v15a2,2 0,0 1,-2 2h-8a2,2 0,0 1,-2 -2v-15a2,2 0,0 1,2 -2zM11,18.5h2")
     val Close = line("Close", "M6,6l12,12M18,6l-12,12")
 
+    val Mail = line("Mail", "M4,5h16a1.5,1.5 0,0 1,1.5 1.5v11a1.5,1.5 0,0 1,-1.5 1.5h-16a1.5,1.5 0,0 1,-1.5 -1.5v-11a1.5,1.5 0,0 1,1.5 -1.5zM3,7l9,6.5l9,-6.5")
+    val Share = line("Share", "M12,15v-12M7.5,7l4.5,-4.5l4.5,4.5M5,12v7a1.5,1.5 0,0 0,1.5 1.5h11a1.5,1.5 0,0 0,1.5 -1.5v-7")
+    val Unfold = line("Unfold", "M6,9.5l6,6l6,-6")
+
     // Keys of a Mac keyboard.
     val Control = line("Control", "M6,14l6,-6l6,6")
     val Option = line("Option", "M3,6h5.5l7,12h5.5M14,6h7")

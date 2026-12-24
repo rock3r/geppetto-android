@@ -12,6 +12,7 @@ import dev.sebastiano.geppetto.app.report.PrivateName
 import dev.sebastiano.geppetto.app.report.Scrubber
 import dev.sebastiano.geppetto.app.report.SessionLog
 import dev.sebastiano.geppetto.app.report.addressKind
+import dev.sebastiano.geppetto.app.report.describeNetwork
 import dev.sebastiano.geppetto.app.report.logCrashes
 import dev.sebastiano.geppetto.app.session.ConnectionRequest
 import dev.sebastiano.geppetto.app.session.HighPerformanceRemoteSession
@@ -20,7 +21,7 @@ import dev.sebastiano.geppetto.app.session.SessionService
 import dev.sebastiano.geppetto.app.shortcuts.ShortcutReader
 
 /** The app's long-lived objects. Small enough that a DI framework would cost more than it saves. */
-class AppGraph(context: Context) {
+class AppGraph(private val context: Context) {
     val macStore = MacStore(context)
     val vault = CredentialVault(context)
     val settings = AppSettings(context)
@@ -53,20 +54,26 @@ class AppGraph(context: Context) {
     var sessionFactory: RemoteSessionFactory = RemoteSessionFactory {
         HighPerformanceRemoteSession(
             it, keepsNetworkInBackground = { sessionKeepAlive.isRunning }, playSound = settings.playSound,
-            log = openLog(it)::note, hide = scrubber::learn,
+            log = openLog(it), hide = scrubber::learn,
         )
     }
 
-    private fun openLog(request: ConnectionRequest): SessionLog.Entry {
+    private fun openLog(request: ConnectionRequest): (String) -> Unit {
         // Before the first line: a user name just typed may not be saved.
         scrubber.learn(request.host, "address of the Mac")
         scrubber.learn(request.username, "user of the Mac")
         val number = macStore.macs.value.indexOfFirst { it.host == request.host && it.port == request.port } + 1
-        return sessionLog.open(
+        val entry = sessionLog.open(
             "Geppetto ${BuildConfig.VERSION_NAME}, session with ${if (number > 0) "Mac $number" else "a Mac"} " +
                 "(${addressKind(request.host)}, port ${request.port}), " +
                 "display ${request.widthPoints} × ${request.heightPoints} at ${request.scale}x",
         )
+        entry.note(describeNetwork(context))
+        return { text ->
+            entry.note(text)
+            // Lost packets mean little without the state of the Wi-Fi at that moment.
+            if (text.startsWith("traffic:")) entry.note(describeNetwork(context))
+        }
     }
 
     /** The names of the user's Macs and accounts, and the label each gets in logs and reports. */

@@ -6,8 +6,6 @@ import android.app.ApplicationExitInfo
 import android.content.Context
 import android.media.MediaCodecList
 import android.media.MediaFormat
-import android.net.ConnectivityManager
-import android.net.NetworkCapabilities
 import android.os.Build
 import android.os.PowerManager
 import dev.sebastiano.geppetto.app.AppGraph
@@ -67,7 +65,7 @@ class ReportCollector(private val context: Context, private val graph: AppGraph)
         appendLine("Memory: ${memory.availMem / MEGABYTE} of ${memory.totalMem / MEGABYTE} MB free")
         appendLine("Battery saver: ${context.getSystemService(PowerManager::class.java).isPowerSaveMode}")
         appendLine()
-        appendLine(network())
+        appendLine(describeNetwork(context))
         appendLine("Decoders:")
         for (type in listOf(MediaFormat.MIMETYPE_VIDEO_HEVC, MediaFormat.MIMETYPE_AUDIO_AAC)) {
             for (info in MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos) {
@@ -78,22 +76,6 @@ class ReportCollector(private val context: Context, private val graph: AppGraph)
                 appendLine("  $type: ${info.name}, hardware: ${info.isHardwareAccelerated}$size, profiles $profiles")
             }
         }
-    }
-
-    private fun network() = buildString {
-        val connectivity = context.getSystemService(ConnectivityManager::class.java)
-        val active = connectivity.activeNetwork
-        val capabilities = active?.let(connectivity::getNetworkCapabilities)
-        if (capabilities == null) {
-            append("Network: none")
-            return@buildString
-        }
-        val kinds = listOf(
-            NetworkCapabilities.TRANSPORT_WIFI to "Wi-Fi", NetworkCapabilities.TRANSPORT_CELLULAR to "mobile",
-            NetworkCapabilities.TRANSPORT_ETHERNET to "Ethernet", NetworkCapabilities.TRANSPORT_VPN to "VPN",
-        ).filter { capabilities.hasTransport(it.first) }.joinToString { it.second }
-        append("Network: $kinds; metered: ${!capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)}")
-        connectivity.getLinkProperties(active)?.let { append("; largest packet: ${if (it.mtu > 0) it.mtu else "not said"}") }
     }
 
     private fun settings() = buildString {

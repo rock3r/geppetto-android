@@ -75,7 +75,8 @@ session fails. Geppetto makes a zip file with:
 
 - a log of what it did in the last eight sessions
 - Android's log of Geppetto, and why Android last closed it
-- the phone's model, Android version, network type and decoders
+- the phone's model, Android version and decoders
+- the network type and, on Wi-Fi, the signal and speed, but never the network's name
 - Geppetto's settings
 
 You can read every part before you send it. "Send by email" opens your email app with the file

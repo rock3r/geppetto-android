@@ -16,7 +16,7 @@ android {
         targetSdk = 36
         // The release workflow sets these from the tag. See docs/RELEASING.md.
         versionCode = providers.gradleProperty("geppettoVersionCode").orNull?.toInt() ?: 1
-        versionName = providers.gradleProperty("geppettoVersionName").orNull ?: "0.1.0"
+        versionName = providers.gradleProperty("geppettoVersionName").orNull ?: "development build"
     }
     signingConfigs {
         // Release signing needs all four variables. Without them the release APK is unsigned.

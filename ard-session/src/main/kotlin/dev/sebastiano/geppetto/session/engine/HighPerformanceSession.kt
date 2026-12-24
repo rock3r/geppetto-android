@@ -1139,7 +1139,7 @@ class HighPerformanceSession(
         if (picture == null && presses == 0) return
         note(
             "traffic: ${picture?.packets ?: 0} of ${picture?.expectedPackets ?: 0} picture packets, ${picture?.pictures ?: 0} pictures, " +
-                "${picture?.keyframes ?: 0} keyframes, ${picture?.losses ?: 0} losses, ${picture?.rejected ?: 0} rejected, " +
+                "${picture?.keyframes ?: 0} keyframes, ${picture?.losses ?: 0} restarts after a loss, ${picture?.rejected ?: 0} rejected, " +
                 "${picture?.bandwidthEstimate ?: 0} kbit/s; $presses clicks sent, $held input messages held back",
         )
     }

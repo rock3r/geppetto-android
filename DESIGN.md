@@ -53,6 +53,8 @@ never for a sentence.
 
 - The Mac list is a grid that adds columns when there is room.
 - On the connecting screen the words go under the Mac in a tall window, and beside it in a wide one.
+- Report a problem has one column, with its buttons at the bottom. From 840 dp wide it has two: the
+  buttons stay on the left, and the report's contents open on the right.
 - Content stays clear of system bars and camera cutouts. Only strings and the Mac's picture may go
   under them.
 - Text must work at twice the normal size. Controls wrap to more rows instead of hiding.
@@ -66,5 +68,5 @@ The debug build has a gallery that shows each screen with example data and needs
 adb shell am start -n dev.sebastiano.geppetto.debug/dev.sebastiano.geppetto.app.debug.GalleryActivity --es scene list
 ```
 
-The scenes are `list`, `empty`, `shared`, `found`, `sign-in`, `edit`, `settings`, `connecting`, `ended`,
-`someone`, `session` and `curtain`.
+The scenes are `list`, `empty`, `shared`, `found`, `sign-in`, `edit`, `settings`, `report`, `connecting`,
+`ended`, `someone`, `session` and `curtain`.
