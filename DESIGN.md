@@ -7,7 +7,8 @@ Mac hangs from them. This file says which rules make it look that way, so that n
 
 - **Strings.** A Mac hangs on two thin lines that come from the top edge. The cards in the Mac list
   hang on them, and so does the Mac on the connecting screen. When a connection is lost, the strings
-  are cut and the Mac tilts. Use strings only for Macs, never as decoration.
+  are cut and the Mac tilts. Use strings only for Macs, never as decoration. The app icon and the
+  notification icon are the one exception: there the pointer hangs on the strings.
 - **Spotlight.** Material's "sunny" shape is the light on the stage. It marks the one thing that
   matters on a screen. Use it at most once or twice per screen.
 - **The curtain.** While Geppetto connects, the stage covers the screen. When the picture arrives, the
@@ -41,8 +42,8 @@ never for a sentence.
 - Cards have 28 dp corners. Rows that belong together form one card with thin gaps.
 - Icons are lines on a 24 dp grid, in `ui/stage/StageIcons.kt`. In a session every icon has a name
   under it.
-- The app icon is a Mac on its strings in front of the spotlight. It is one shape, so the themed icon
-  is the same drawing.
+- The app icon is the Mac's pointer on two strings in front of the spotlight. It is one shape, so the
+  themed icon is the same drawing. The notification icon is the pointer and strings alone.
 
 ## Layout
 

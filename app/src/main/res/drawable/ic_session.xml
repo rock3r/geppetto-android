@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- A Mac on its strings: the notification icon for an open session. -->
+<!-- The pointer on its strings: the notification icon for an open session. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
@@ -8,5 +8,5 @@
     <path
         android:fillColor="#FFFFFFFF"
         android:fillType="evenOdd"
-        android:pathData="M2.00,8.00A2,2 0 0,1 4.00,6.00L6.2,6L6.2,0L7.8,0L7.8,6L16.2,6L16.2,0L17.8,0L17.8,6L20.00,6.00A2,2 0 0,1 22.00,8.00L22.00,17.60A2,2 0 0,1 20.00,19.60L13.8,19.6L13.8,21.6L15.86,21.60A0.74,0.74 0 0,1 16.60,22.34L16.60,22.36A0.74,0.74 0 0,1 15.86,23.10L8.14,23.10A0.74,0.74 0 0,1 7.40,22.36L7.40,22.34A0.74,0.74 0 0,1 8.14,21.60L10.2,21.6L10.2,19.6L4.00,19.60A2,2 0 0,1 2.00,17.60ZM4.00,8.60A0.6,0.6 0 0,1 4.60,8.00L19.40,8.00A0.6,0.6 0 0,1 20.00,8.60L20.00,17.00A0.6,0.6 0 0,1 19.40,17.60L4.60,17.60A0.6,0.6 0 0,1 4.00,17.00Z" />
+        android:pathData="M6.80,8.40L6.80,0.00L8.40,0.00L8.40,8.07L13.20,12.87L13.20,0.00L14.80,0.00L14.80,14.47L16.94,16.61A0.8,0.8 0 0,1 16.41,17.97L13.72,18.11L15.26,21.42A0.8,0.8 0 0,1 14.86,22.49L12.82,23.41A0.8,0.8 0 0,1 11.77,23.01L10.19,19.53L8.14,21.43A0.8,0.8 0 0,1 6.80,20.84Z" />
 </vector>
