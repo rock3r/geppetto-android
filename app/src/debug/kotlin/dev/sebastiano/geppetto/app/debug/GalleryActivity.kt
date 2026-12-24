@@ -10,6 +10,11 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import java.io.DataInputStream
+import dev.sebastiano.geppetto.app.audio.SoundPlayer
+import androidx.compose.ui.platform.LocalContext
 import android.view.Surface
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -92,6 +97,7 @@ private fun Scene(scene: String) = when (scene) {
     "connecting" -> Session(SessionState.SigningIn)
     "ended" -> Session(SessionState.Ended("The connection to the Mac was lost.", canRetry = true))
     "someone" -> Session(SessionState.SomeoneElseSignedIn("Maria"))
+    "sound" -> ToneTest()
     "session" -> Session(SessionState.Streaming(1920, 1080))
     "helper-offer", "helper-copy", "helper-open", "helper-pair", "helper-update", "helper-refused" ->
         Session(SessionState.Streaming(1920, 1080), rememberHelperSetup(scene))
@@ -115,11 +121,13 @@ private fun MacList(state: MacListState, shared: SharedFilesHint? = null) =
 private fun Settings() {
     var size by remember { mutableStateOf<DisplaySize>(DisplaySize.MatchPhone) }
     var clipboard by remember { mutableStateOf(true) }
+    var sound by remember { mutableStateOf(true) }
     var autocorrect by remember { mutableStateOf(true) }
     var confirm by remember { mutableStateOf(false) }
     SettingsScreen(
         confirmPasswords = confirm, canConfirm = true, onConfirmPasswordsChange = { confirm = it },
         shareClipboard = clipboard, onShareClipboardChange = { clipboard = it },
+        playSound = sound, onPlaySoundChange = { sound = it },
         autocorrect = autocorrect, onAutocorrectChange = { autocorrect = it },
         displaySize = size, onDisplaySizeChange = { size = it },
         pairedHelpers = listOf("a" to "Mac Studio (maria)", "b" to "Kitchen MacBook Air (maria)"), onForgetHelper = {},
@@ -139,6 +147,42 @@ private fun Session(state: SessionState, setup: HelperSetup? = null) = GeppettoT
         externalScreen = null, showOnExternal = false, onShowOnExternal = {},
         onLeave = {}, onRetry = {}, onSignInAgain = {}, helperSetup = setup,
     )
+}
+
+/**
+ * Plays three seconds of sound that Apple's encoder made in the Mac's format (440 Hz left, 880 Hz
+ * right), with the timing of a stream, and logs the loudness and pitch that the decoder gave back.
+ */
+@Composable
+private fun ToneTest() {
+    val context = LocalContext.current
+    LaunchedEffect(Unit) {
+        val channels = List(2) { mutableListOf<Short>() }
+        val player = SoundPlayer { pcm ->
+            val samples = pcm.asShortBuffer()
+            synchronized(channels) { while (samples.hasRemaining()) for (channel in channels) channel += samples.get() }
+        }
+        val file = DataInputStream(context.assets.open("tone.eld"))
+        withContext(Dispatchers.IO) {
+            var timestamp = 0u
+            while (file.available() > 0) {
+                val packet = ByteArray(file.readUnsignedShort()).also(file::readFully)
+                player.play(packet, timestamp)
+                timestamp += 480u
+                delay(10)
+            }
+            delay(500)
+        }
+        player.close()
+        synchronized(channels) {
+            for ((name, all) in listOf("left", "right").zip(channels)) {
+                // Without the first second, where the encoder and the decoder warm up.
+                val samples = all.drop(48_000)
+                val rises = samples.zipWithNext().count { (a, b) -> a < 0 && b >= 0 }
+                Log.i("ToneTest", "$name: ${all.size} samples, peak ${samples.maxOrNull()}, ${rises * 48_000L / samples.size.coerceAtLeast(1)} Hz")
+            }
+        }
+    }
 }
 
 /** The real install steps, against a helper that is not there. */

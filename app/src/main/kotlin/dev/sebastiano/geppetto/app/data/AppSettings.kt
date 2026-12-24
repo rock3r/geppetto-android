@@ -43,6 +43,16 @@ class AppSettings(private val context: Context) {
         _shareClipboard.value = on
     }
 
+    private val _playSound = MutableStateFlow(preferences.getBoolean(PLAY_SOUND, true))
+
+    /** Whether the phone plays the Mac's sound during a session. On by default. */
+    val playSound: StateFlow<Boolean> = _playSound.asStateFlow()
+
+    fun setPlaySound(on: Boolean) {
+        preferences.edit().putBoolean(PLAY_SOUND, on).apply()
+        _playSound.value = on
+    }
+
     private val _autocorrect = MutableStateFlow(preferences.getBoolean(AUTOCORRECT, true))
 
     /** Whether the phone's keyboard corrects and suggests words during a session. On by default. */
@@ -82,6 +92,7 @@ class AppSettings(private val context: Context) {
         private const val CONFIRM_PASSWORDS = "confirm-passwords"
         private const val POINTER_MODE = "pointer-mode"
         private const val SHARE_CLIPBOARD = "share-clipboard"
+        private const val PLAY_SOUND = "play-sound"
         private const val AUTOCORRECT = "autocorrect"
         private const val NO_HELPER_OFFER = "no-helper-offer"
         private const val DISPLAY_SIZE = "display-size"

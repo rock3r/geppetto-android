@@ -19,6 +19,7 @@ Pro (M1 Max) with macOS 27. Other phones and Macs have not been tested yet.
 - **Touch.** In direct mode, a tap clicks where the finger is. In trackpad mode, the phone works
   like a Mac trackpad, including three-finger swipes. A precise mode with a magnifier helps with
   small targets.
+- **Sound.** The phone plays the Mac's sound. A switch in Settings turns it off.
 - **Keyboards.** Above the on-screen keyboard, a row adds the keys a phone keyboard lacks: Esc,
   Tab, Command, Option, Control, Shift, the arrows and the F-keys. A hardware keyboard and mouse
   work too. On Android 17, Command shortcuts such as Command-S go to the Mac instead of to
@@ -35,7 +36,7 @@ Pro (M1 Max) with macOS 27. Other phones and Macs have not been tested yet.
 - **Background.** The session stays open for a while when Geppetto goes to the background. The
   stream pauses until Geppetto comes back.
 
-Not built yet: sound. Showing the Mac on an external screen is built but has not been tested.
+Showing the Mac on an external screen is built but has not been tested.
 
 The full description of every gesture and button is in [docs/INTERACTION.md](docs/INTERACTION.md).
 

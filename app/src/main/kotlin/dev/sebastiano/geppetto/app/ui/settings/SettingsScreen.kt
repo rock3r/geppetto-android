@@ -60,6 +60,8 @@ fun SettingsScreen(
     onConfirmPasswordsChange: (Boolean) -> Unit,
     shareClipboard: Boolean,
     onShareClipboardChange: (Boolean) -> Unit,
+    playSound: Boolean,
+    onPlaySoundChange: (Boolean) -> Unit,
     autocorrect: Boolean,
     onAutocorrectChange: (Boolean) -> Unit,
     displaySize: DisplaySize,
@@ -93,6 +95,17 @@ fun SettingsScreen(
                 verticalArrangement = Arrangement.spacedBy(28.dp),
             ) {
                 SettingsGroup("Mac display", { DisplaySizeSection(displaySize, onDisplaySizeChange) })
+                SettingsGroup(
+                    "Sound",
+                    {
+                        SwitchRow(
+                            title = "Play the Mac's sound",
+                            detail = "The Mac's sound plays on this phone during a session, together with anything the phone plays already.",
+                            checked = playSound,
+                            onChange = onPlaySoundChange,
+                        )
+                    },
+                )
                 SettingsGroup(
                     "Keyboard",
                     {

@@ -22,6 +22,7 @@ notes are the section for that version, followed by the list of commits since th
 - You sign in with the user name and password of an account on the Mac. Geppetto can remember
   the password. The password stays on the phone, encrypted with a key from the Android Keystore.
   Geppetto can ask for a fingerprint, face or screen lock before it uses the password.
+- The phone plays the Mac's sound. A switch in Settings turns it off.
 - Touch input has two modes. In direct mode, a tap clicks where the finger is. In trackpad mode,
   the phone works like a Mac trackpad, with three-finger swipes. A precise mode with a magnifier
   helps with small targets.
@@ -51,7 +52,7 @@ notes are the section for that version, followed by the list of commits since th
 
 ### Known limits
 
-- There is no sound yet.
+- Screen recordings have no sound.
 - Showing the Mac on an external screen is built, but nobody has tested it yet.
 - Geppetto was tested only on a Pixel 7 Pro with Android 17 and a MacBook Pro (M1 Max) with
   macOS 27. High Performance mode needs a Mac with Apple silicon.

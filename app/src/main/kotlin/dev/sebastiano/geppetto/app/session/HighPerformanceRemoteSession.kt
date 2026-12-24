@@ -12,6 +12,7 @@ import dev.sebastiano.geppetto.ard.core.CursorState
 import android.util.Log
 import android.view.Surface
 import dev.sebastiano.geppetto.app.BuildConfig
+import dev.sebastiano.geppetto.app.audio.SoundPlayer
 import dev.sebastiano.geppetto.app.video.HevcRenderer
 import dev.sebastiano.geppetto.session.engine.DecodeStallDetector
 import dev.sebastiano.geppetto.session.engine.HighPerformanceSession
@@ -47,6 +48,8 @@ class HighPerformanceRemoteSession(
     private val request: ConnectionRequest,
     /** Whether Android lets the app use the network while it is in the background (see `SessionService`). */
     private val keepsNetworkInBackground: () -> Boolean = { false },
+    /** Whether the phone plays the Mac's sound. */
+    private val playSound: StateFlow<Boolean> = MutableStateFlow(true),
 ) : RemoteSession {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val _state = MutableStateFlow<SessionState>(SessionState.Connecting)
@@ -97,6 +100,8 @@ class HighPerformanceRemoteSession(
         },
     )
 
+    private val sound = SoundPlayer()
+
     /** Set when this side ended the session; the engine's own ending does not replace it. */
     @Volatile
     private var failed: SessionState.Ended? = null
@@ -117,12 +122,14 @@ class HighPerformanceRemoteSession(
         ),
         dispatcher = Dispatchers.IO,
         diagnostics = if (BuildConfig.DEBUG) { text -> Log.d(TAG, text) } else null,
+        onSound = sound::play,
     ) { picture -> show(picture) }
 
     init {
         scope.launch {
             engine.state.collect { state -> _state.value = failed ?: map(state) }
         }
+        scope.launch { playSound.collect { sound.setMuted(!it) } }
         engine.start()
     }
 
@@ -196,6 +203,7 @@ class HighPerformanceRemoteSession(
                 pause = scope.launch {
                     delay(PAUSE_AFTER)
                     engine.pauseMedia()
+                    sound.stop()
                     // The Mac keeps its screen for the session, dark, for as long as the session
                     // lasts. A phone left in a pocket must not hold it for hours.
                     delay(BACKGROUND_LIMIT - PAUSE_AFTER)
@@ -330,6 +338,7 @@ class HighPerformanceRemoteSession(
         recorder = null
         engine.close()
         renderer.close()
+        sound.close()
         // The engine's last state (Ended) is kept for the screen; nothing else follows.
         scope.launch {
             engine.awaitClosed()

@@ -100,6 +100,8 @@ import kotlinx.coroutines.withTimeout
  *
  * @param onPicture Called with each reassembled picture, on the picture leg's own thread. It must
  *   return quickly: decode elsewhere, then [acknowledge] what decoded.
+ * @param onSound Called with each packet of the Mac's sound (AAC-ELD, 48 kHz stereo, 480 samples) and its
+ *   RTP timestamp, in order, on the sound leg's own thread. It must return quickly.
  * @param diagnostics Notes on what the session is doing, for logs. Never carries secrets.
  */
 class HighPerformanceSession(
@@ -110,6 +112,7 @@ class HighPerformanceSession(
     private val connector: Connector = Connector.direct,
     dispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val diagnostics: ((String) -> Unit)? = null,
+    private val onSound: ((ByteArray, UInt) -> Unit)? = null,
     private val onPicture: (Picture) -> Unit,
 ) {
     /** What the session is doing. Mirrors the app's `SessionState`. */
@@ -978,7 +981,7 @@ class HighPerformanceSession(
                 note("media stream failed: ${event.error.explanation}")
                 finish(State.Ended(event.error.explanation.ifEmpty { "The picture stream failed." }, canRetry = true))
             }
-            is MediaStreamEvent.Audio -> {}
+            is MediaStreamEvent.Audio -> if (!isFinished.get()) onSound?.invoke(event.payload, event.timestamp)
         }
     }
 

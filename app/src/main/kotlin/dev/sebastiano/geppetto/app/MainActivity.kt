@@ -211,6 +211,8 @@ private fun App() {
                     onConfirmPasswordsChange = graph::setConfirmPasswords,
                     shareClipboard = graph.settings.shareClipboard.collectAsStateWithLifecycle().value,
                     onShareClipboardChange = graph.settings::setShareClipboard,
+                    playSound = graph.settings.playSound.collectAsStateWithLifecycle().value,
+                    onPlaySoundChange = graph.settings::setPlaySound,
                     autocorrect = graph.settings.autocorrect.collectAsStateWithLifecycle().value,
                     onAutocorrectChange = graph.settings::setAutocorrect,
                     displaySize = graph.settings.displaySize.collectAsStateWithLifecycle().value,

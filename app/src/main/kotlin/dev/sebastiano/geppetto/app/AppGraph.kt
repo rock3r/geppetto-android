@@ -39,7 +39,7 @@ class AppGraph(context: Context) {
     val shortcutReader = ShortcutReader(java.io.File(context.noBackupFilesDir, "ssh_known_hosts"))
     /** Opens real sessions. Previews and tests put a factory of `UnavailableSession`s here. */
     var sessionFactory: RemoteSessionFactory = RemoteSessionFactory {
-        HighPerformanceRemoteSession(it, keepsNetworkInBackground = { sessionKeepAlive.isRunning })
+        HighPerformanceRemoteSession(it, keepsNetworkInBackground = { sessionKeepAlive.isRunning }, playSound = settings.playSound)
     }
 
     /** Turns the check before a saved password is used on or off. Saved passwords were sealed for the old choice, so they are forgotten. */
