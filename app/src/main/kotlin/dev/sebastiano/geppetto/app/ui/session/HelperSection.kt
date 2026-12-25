@@ -312,7 +312,8 @@ internal fun PairForm(
                 keyboardActions = KeyboardActions(onDone = { submit() }),
                 modifier = Modifier.weight(1f),
             )
-            Button(onClick = ::submit, enabled = code.length == 6) { PairLabel(working) }
+            // The field keeps 8 dp over its outline for the label. The button lines up with the outline.
+            Button(onClick = ::submit, enabled = code.length == 6, modifier = Modifier.padding(top = 8.dp)) { PairLabel(working) }
         }
     } else if (status.takesRequests) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
