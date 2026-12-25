@@ -66,6 +66,8 @@ class HelperLink(
     private val log: (String) -> Unit = {},
     /** The helper with this ID told the Mac's addresses, one of which the session uses. */
     private val onAddresses: suspend (String, List<MacAddress>) -> Unit = { _, _ -> },
+    /** The helper told the Mac's model. */
+    private val onModel: suspend (String) -> Unit = {},
     private val ports: List<Int> = HelperProbe.PORTS,
     private val phoneName: String = Build.MODEL ?: "Android",
 ) : HelperConnection {
@@ -223,6 +225,7 @@ class HelperLink(
         _status.value = HelperStatus.Connected(paired.computerName, watching, connected.version, "update" in connected.features)
         log("helper: connected, version ${connected.version ?: "unknown"}, sees focus: $watching")
         refresh(connected, shortcuts = true, displays = true, spaces = true)
+        connected.model?.let { onModel(it) }
         if ("addresses" in connected.features) learnAddresses(connected, paired.id)
     }
 

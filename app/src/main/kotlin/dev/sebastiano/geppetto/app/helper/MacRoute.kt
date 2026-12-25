@@ -2,6 +2,7 @@
 package dev.sebastiano.geppetto.app.helper
 
 import dev.sebastiano.geppetto.app.data.SavedMac
+import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Socket
 import kotlin.time.Duration
@@ -49,8 +50,16 @@ class MacRoute(private val store: HelperPairingStore, private val ports: List<In
     }
 
     /** Whether something accepts connections there. It says nothing about what it is. */
-    suspend fun answers(host: String, port: Int): Boolean = withContext(Dispatchers.IO) {
-        runCatching { Socket().use { it.connect(InetSocketAddress(host, port), CONNECT_TIMEOUT_MS) } }.isSuccess
+    suspend fun answers(host: String, port: Int): Boolean = answersFrom(host, port) != null
+
+    /** The phone's own address on the network that reached [host], or `null` if nothing accepts connections there. */
+    suspend fun answersFrom(host: String, port: Int): InetAddress? = withContext(Dispatchers.IO) {
+        runCatching {
+            Socket().use {
+                it.connect(InetSocketAddress(host, port), CONNECT_TIMEOUT_MS)
+                it.localAddress
+            }
+        }.getOrNull()
     }
 
     private companion object {

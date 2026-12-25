@@ -96,7 +96,7 @@ final class ProtocolTests: XCTestCase {
     var state: HelperState!
     var pairing: PairingWindow!
     let services = FakeServices()
-    let info = HelperInfo(computerName: "Coso", userName: "seb", version: "1.2.3")
+    let info = HelperInfo(computerName: "Coso", userName: "seb", version: "1.2.3", model: "Mac13,1")
 
     override func setUpWithError() throws {
         directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -128,6 +128,8 @@ final class ProtocolTests: XCTestCase {
         XCTAssertEqual(hello["version"] as? Int, 1)
         XCTAssertEqual(hello["computer"] as? String, "Coso")
         XCTAssertEqual(hello["helperVersion"] as? String, "1.2.3")
+        XCTAssertEqual(hello["model"] as? String, "Mac13,1")
+        XCTAssertTrue(HelperInfo.macModel.contains(","), HelperInfo.macModel)
         XCTAssertEqual(hello["features"] as? [String], ServerProtocol.features)
         XCTAssertTrue(connection.isSession)
 

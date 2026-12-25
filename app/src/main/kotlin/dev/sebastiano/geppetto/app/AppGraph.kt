@@ -7,13 +7,13 @@ import dev.sebastiano.geppetto.app.data.AppSettings
 import dev.sebastiano.geppetto.app.data.CredentialVault
 import dev.sebastiano.geppetto.app.data.MacDiscovery
 import dev.sebastiano.geppetto.app.data.MacStore
+import dev.sebastiano.geppetto.app.data.PhoneVpn
 import dev.sebastiano.geppetto.app.data.SavedMac
 import dev.sebastiano.geppetto.app.report.PrivateName
 import dev.sebastiano.geppetto.app.report.Scrubber
 import dev.sebastiano.geppetto.app.report.SessionLog
 import dev.sebastiano.geppetto.app.report.addressKind
 import dev.sebastiano.geppetto.app.report.describeNetwork
-import dev.sebastiano.geppetto.app.report.isOnVpn
 import dev.sebastiano.geppetto.app.report.logCrashes
 import dev.sebastiano.geppetto.app.session.ConnectionRequest
 import dev.sebastiano.geppetto.app.session.HighPerformanceRemoteSession
@@ -80,7 +80,7 @@ class AppGraph(private val context: Context) {
         }
     }
 
-    fun isOnVpn(): Boolean = isOnVpn(context)
+    fun vpn(): PhoneVpn? = PhoneVpn.of(context)
 
     /** The names of the user's Macs and accounts, and the label each gets in logs and reports. */
     private fun privateNames(): List<PrivateName> = buildList {

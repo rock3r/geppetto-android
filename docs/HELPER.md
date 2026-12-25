@@ -341,7 +341,7 @@ values were also checked with a short Python script using plain integers.
 Every request is `{"type":"request","id":n,"method":…,"params":{}}`. Every answer is
 `{"type":"response","id":n,"result":{…}}` or `{"type":"response","id":n,"error":{"code":…,"message":…}}`.
 Events are `{"type":"event","event":…,"data":{…}}`. The helper's `hello` also carries `computer`,
-`user`, `helperId` and `helperVersion`. Features in version 1: `shortcuts`, `displays`, `spaces`,
+`user`, `helperId`, `helperVersion` and, since 0.3.0, the Mac's `model`, such as `Mac13,1`. Features in version 1: `shortcuts`, `displays`, `spaces`,
 `focus`, `events`, `addresses` (since 0.3.0), and `update` if this copy can replace itself.
 
 | Method | Result |

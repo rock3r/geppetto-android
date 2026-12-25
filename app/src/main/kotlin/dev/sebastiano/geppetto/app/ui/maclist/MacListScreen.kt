@@ -61,6 +61,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.contentDescription
@@ -69,6 +70,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.sebastiano.geppetto.app.data.FoundMac
+import dev.sebastiano.geppetto.app.data.MacKind
 import dev.sebastiano.geppetto.app.data.SavedMac
 import dev.sebastiano.geppetto.app.ui.stage.HangingMac
 import dev.sebastiano.geppetto.app.ui.stage.Puppet
@@ -81,11 +83,27 @@ data class MacListState(
     val found: List<FoundMac>,
     /** The name of a found Mac whose address is being looked up, if any. */
     val resolving: String? = null,
-    /** The IDs of the saved Macs that announce themselves on this network now. */
-    val nearby: Set<String> = emptySet(),
-    /** The IDs of the saved Macs that answer over a VPN now. */
-    val overVpn: Set<String> = emptySet(),
+    /** How the phone can reach the saved Macs now, by ID. The others may be off or on another network. */
+    val reach: Map<String, Reach> = emptyMap(),
+    /** The models of found Macs, by name, as far as they are known. */
+    val models: Map<String, String> = emptyMap(),
 )
+
+/** How the phone can reach a Mac now. */
+enum class Reach(val words: String, val icon: ImageVector) {
+    ThisNetwork("On this network", StageIcons.LocalNetwork),
+    Tailscale("Over Tailscale", StageIcons.Mesh),
+    Vpn("Over VPN", StageIcons.Shield),
+}
+
+private val MacKind?.icon: ImageVector get() = when (this) {
+    MacKind.Laptop -> StageIcons.Laptop
+    MacKind.IMac -> StageIcons.IMac
+    MacKind.Mini -> StageIcons.Mini
+    MacKind.Studio -> StageIcons.Studio
+    MacKind.Pro -> StageIcons.Pro
+    null -> StageIcons.Screen
+}
 
 /** The space between cards, which the strings they hang on cross. */
 private val STRING = 20.dp
@@ -147,11 +165,7 @@ fun MacListScreen(
             items(state.saved, key = { "saved-" + it.id }) { mac ->
                 SavedMacCard(
                     mac,
-                    reach = when (mac.id) {
-                        in state.nearby -> "On this network"
-                        in state.overVpn -> "Over VPN"
-                        else -> null
-                    },
+                    reach = state.reach[mac.id],
                     onConnect = { onConnect(mac) },
                     onEdit = { onEdit(mac) },
                     onRemove = { onRemove(mac) },
@@ -167,7 +181,7 @@ fun MacListScreen(
                     )
                 }
                 items(state.found, key = { "found-" + it.name }) { mac ->
-                    FoundMacCard(mac.name, resolving = state.resolving == mac.name, onClick = { onPickFound(mac) }, modifier = Modifier.animateItem())
+                    FoundMacCard(mac.name, MacKind.of(state.models[mac.name]), resolving = state.resolving == mac.name, onClick = { onPickFound(mac) }, modifier = Modifier.animateItem())
                 }
             }
         }
@@ -183,8 +197,8 @@ fun MacListScreen(
 @Composable
 internal fun SavedMacCard(
     mac: SavedMac,
-    /** How the phone can reach it now, in words; `null` when that is not known. */
-    reach: String?,
+    /** How the phone can reach it now; `null` when that is not known. */
+    reach: Reach?,
     onConnect: () -> Unit,
     onEdit: () -> Unit,
     onRemove: () -> Unit,
@@ -215,7 +229,12 @@ internal fun SavedMacCard(
     ) {
         Row(Modifier.padding(start = 24.dp, top = 8.dp, end = 8.dp, bottom = 16.dp).height(IntrinsicSize.Min)) {
             Column(Modifier.weight(1f).padding(top = 12.dp, bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                if (reach != null) Text(reach, style = MaterialTheme.typography.labelLarge)
+                if (reach != null) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(reach.icon, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Text(reach.words, style = MaterialTheme.typography.labelLarge)
+                    }
+                }
                 Text(mac.name, style = MaterialTheme.typography.headlineSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 // A Mac saved without a name is shown by its address: don't repeat it.
                 val address = mac.address.takeIf { it != mac.name }
@@ -235,7 +254,7 @@ internal fun SavedMacCard(
                         .background(if (nearby) content else colors.surfaceContainerHighest, if (nearby) MaterialShapes.Sunny.toShape() else CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(StageIcons.Screen, contentDescription = null, tint = if (nearby) container else content, modifier = Modifier.size(22.dp))
+                    Icon(mac.kind.icon, contentDescription = mac.kind?.words, tint = if (nearby) container else content, modifier = Modifier.size(24.dp))
                 }
             }
         }
@@ -258,9 +277,10 @@ private fun MacMenu(mac: SavedMac, onEdit: () -> Unit, onRemove: () -> Unit) {
 
 /** A Mac Geppetto found but does not know yet. It has no strings: nobody has picked it up. */
 @Composable
-internal fun FoundMacCard(name: String, resolving: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+internal fun FoundMacCard(name: String, kind: MacKind?, resolving: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     OutlinedCard(onClick = onClick, enabled = !resolving, shape = RoundedCornerShape(28.dp), modifier = modifier.fillMaxWidth()) {
-        Row(Modifier.padding(start = 24.dp, top = 16.dp, bottom = 16.dp, end = 24.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(start = 24.dp, top = 16.dp, bottom = 16.dp, end = 24.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(kind.icon, contentDescription = kind?.words)
             Column(Modifier.weight(1f)) {
                 Text(name, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(

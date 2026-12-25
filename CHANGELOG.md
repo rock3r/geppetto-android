@@ -24,7 +24,9 @@ notes are the section for that version, followed by the list of commits since th
   Before it uses another address, Geppetto checks that it reached the same Mac.
 - A saved Mac can have a VPN address that you type, for a Mac without the helper. Geppetto uses it when the
   usual address does not answer, so one entry works at home and away.
-- The Mac list says "Over VPN" for a Mac that answers there.
+- The Mac list says "Over Tailscale" or "Over VPN" for a Mac that answers there, with an icon for each.
+- The Mac list shows what each Mac is: a laptop, an iMac, a Mac mini, a Mac Studio or a Mac Pro. Geppetto
+  learns it on the Mac's own network, or from Geppetto Helper, and remembers it.
 - Geppetto puts Geppetto Helper straight into the Mac's Applications folder. There is no zip file to
   unpack any more, unless the account on the Mac may not add apps there.
 - Geppetto Helper has a settings window, with its version, the paired phones and its permissions.

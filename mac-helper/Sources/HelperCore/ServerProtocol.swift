@@ -26,13 +26,24 @@ public struct HelperInfo {
     public let version: String
     /// Whether a phone can have the code shown; see `CodeRequests`.
     public let takesCodeRequests: Bool
+    /// The Mac's model, such as "Mac13,1", for its icon on the phone.
+    public let model: String
 
-    public init(computerName: String, userName: String, fullUserName: String = "", version: String, takesCodeRequests: Bool = false) {
+    public init(computerName: String, userName: String, fullUserName: String = "", version: String, takesCodeRequests: Bool = false, model: String = HelperInfo.macModel) {
         self.computerName = computerName
         self.userName = userName
         self.fullUserName = fullUserName
         self.version = version
         self.takesCodeRequests = takesCodeRequests
+        self.model = model
+    }
+
+    public static var macModel: String {
+        var size = 0
+        guard sysctlbyname("hw.model", nil, &size, nil, 0) == 0, size > 0 else { return "" }
+        var bytes = [UInt8](repeating: 0, count: size)
+        guard sysctlbyname("hw.model", &bytes, &size, nil, 0) == 0 else { return "" }
+        return String(decoding: bytes.prefix { $0 != 0 }, as: UTF8.self)
     }
 
     /// The running app's version, or "0" for a bare binary.
@@ -107,7 +118,7 @@ public final class ServerProtocol {
                 }
                 let hello = Message.hello(features: ServerProtocol.features + (updater == nil ? [] : ["update"]), extra: [
                     "computer": info.computerName, "user": info.userName, "helperId": state.helperID,
-                    "helperVersion": info.version,
+                    "helperVersion": info.version, "model": info.model,
                 ])
                 let frame = try seal(hello)
                 phase = .session

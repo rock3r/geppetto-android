@@ -34,20 +34,25 @@ data class SavedMac(
     val helperId: String? = null,
     /** What the helper told: also where to look when [host] does not answer. */
     val otherAddresses: List<MacAddress> = emptyList(),
+    /** What the Mac says it is, such as "Mac13,1". Kept, because it does not say so over a VPN. */
+    val model: String? = null,
 ) {
     /** Whether [other] is at the same place. What was learned about a Mac belongs to its address. */
     fun isAt(other: SavedMac): Boolean = host.equals(other.host, ignoreCase = true) && port == other.port
 
     /** This Mac as the user edited it, with what Geppetto learned [before] if the address is still the same. */
     fun keepingLearned(before: SavedMac?): SavedMac =
-        if (before == null || !isAt(before)) copy(provedItself = false, helperId = null, otherAddresses = emptyList())
-        else copy(provedItself = before.provedItself, helperId = before.helperId, otherAddresses = before.otherAddresses)
+        if (before == null || !isAt(before)) copy(provedItself = false, helperId = null, otherAddresses = emptyList(), model = null)
+        else copy(provedItself = before.provedItself, helperId = before.helperId, otherAddresses = before.otherAddresses, model = before.model)
 
     /** Every address but the usual one. */
     val otherHosts: List<String> get() = (listOfNotNull(vpnHost) + otherAddresses.map { it.address }).distinctBy { it.lowercase() }
 
     /** Whether this Mac has an address that a VPN can reach. */
     val worksOverVpn: Boolean get() = vpnHost != null || otherAddresses.any { it.vpn }
+
+    /** What it looks like, if that is known. */
+    val kind: MacKind? get() = MacKind.of(model)
 
     val address: String get() = if (port == DEFAULT_PORT) host else "$host:$port"
 
@@ -60,6 +65,7 @@ data class SavedMac(
         .put("provedItself", provedItself)
         .putOpt("vpnHost", vpnHost)
         .putOpt("helperId", helperId)
+        .putOpt("model", model)
         .put("otherAddresses", JSONArray(otherAddresses.map { it.toJson() }))
 
     companion object {
@@ -75,6 +81,7 @@ data class SavedMac(
             provedItself = json.optBoolean("provedItself", false),
             helperId = json.optString("helperId").ifBlank { null },
             otherAddresses = json.optJSONArray("otherAddresses")?.let(MacAddress::listFromJson).orEmpty(),
+            model = json.optString("model").ifBlank { null },
         )
 
         fun listToJson(macs: List<SavedMac>): String = JSONArray(macs.map { it.toJson() }).toString()

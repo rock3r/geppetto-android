@@ -53,6 +53,12 @@ class MacStore(context: Context) {
         if (mac.helperId != helperId || mac.otherAddresses != others) save(mac.copy(helperId = helperId, otherAddresses = others))
     }
 
+    /** Keeps the model that the Mac or its helper told. */
+    suspend fun learnModel(id: String, model: String) {
+        val mac = find(id) ?: return
+        if (mac.model != model) save(mac.copy(model = model))
+    }
+
     /** Marks a Mac as having proved itself (see [SavedMac.provedItself]). */
     suspend fun markProved(id: String) {
         val mac = find(id) ?: return

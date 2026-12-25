@@ -43,6 +43,8 @@ class HelperClient private constructor(
     val features: Set<String>,
     /** The helper app's version, or `null` for one from before it said so. */
     val version: String?,
+    /** The Mac's model, such as "Mac13,1", or `null` from a helper before 0.3.0. */
+    val model: String?,
 ) : Closeable {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val pending = ConcurrentHashMap<Int, CompletableDeferred<JSONObject>>()
@@ -239,7 +241,7 @@ class HelperClient private constructor(
                 if (hello.optString("type") != "hello") throw HelperException.Protocol("expected hello")
                 val features = hello.optJSONArray("features")?.let { array -> (0 until array.length()).map { array.optString(it) }.toSet() }.orEmpty()
                 socket.soTimeout = 0
-                HelperClient(socket, output, send, receive, wire, helper, features, hello.optString("helperVersion").ifBlank { null })
+                HelperClient(socket, output, send, receive, wire, helper, features, hello.optString("helperVersion").ifBlank { null }, hello.optString("model").ifBlank { null })
             } catch (error: Throwable) {
                 runCatching { socket.close() }
                 throw error

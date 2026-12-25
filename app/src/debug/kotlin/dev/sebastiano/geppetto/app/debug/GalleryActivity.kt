@@ -55,6 +55,7 @@ import dev.sebastiano.geppetto.app.ui.maclist.MacDraft
 import dev.sebastiano.geppetto.app.ui.maclist.MacEditorSheet
 import dev.sebastiano.geppetto.app.ui.maclist.MacListScreen
 import dev.sebastiano.geppetto.app.ui.maclist.MacListState
+import dev.sebastiano.geppetto.app.ui.maclist.Reach
 import dev.sebastiano.geppetto.app.ui.maclist.SharedFilesHint
 import dev.sebastiano.geppetto.app.ui.maclist.SignInSheet
 import dev.sebastiano.geppetto.app.ui.report.ReportScreen
@@ -88,10 +89,10 @@ class GalleryActivity : ComponentActivity() {
     }
 }
 
-private val studio = SavedMac(id = "1", name = "Mac Studio", host = "mac-studio.local", username = "maria")
+private val studio = SavedMac(id = "1", name = "Mac Studio", host = "mac-studio.local", username = "maria", model = "Mac13,1")
 private val macs = listOf(
     studio,
-    SavedMac(id = "2", name = "Kitchen MacBook Air", host = "kitchen.local", username = "maria"),
+    SavedMac(id = "2", name = "Kitchen MacBook Air", host = "kitchen.local", username = "maria", model = "Mac14,2"),
     SavedMac(id = "3", name = "192.168.1.20", host = "192.168.1.20", port = 5901),
 )
 
@@ -100,15 +101,15 @@ private fun found(name: String) = FoundMac(NsdServiceInfo().apply { serviceName 
 @Composable
 private fun Scene(scene: String) = when (scene) {
     "empty" -> MacList(MacListState(emptyList(), emptyList()))
-    "shared" -> MacList(MacListState(macs, emptyList(), nearby = setOf("1")), SharedFilesHint(1, "Holiday plans.pdf"))
-    "vpn" -> MacList(MacListState(macs, emptyList(), nearby = setOf("1"), overVpn = setOf("2")))
-    "found" -> MacList(MacListState(emptyList(), listOf(found("Mac mini"), found("Office iMac")), resolving = "Mac mini"))
+    "shared" -> MacList(MacListState(macs, emptyList(), reach = mapOf("1" to Reach.ThisNetwork)), SharedFilesHint(1, "Holiday plans.pdf"))
+    "vpn" -> MacList(MacListState(macs, emptyList(), reach = mapOf("1" to Reach.Tailscale, "2" to Reach.Vpn)))
+    "found" -> MacList(MacListState(emptyList(), listOf(found("Mac mini"), found("Office iMac"), found("Render tower"), found("Old Mac")), resolving = "Mac mini", models = mapOf("Mac mini" to "Mac16,10", "Office iMac" to "Mac16,3", "Render tower" to "Mac14,8")))
     "sign-in" -> {
-        MacList(MacListState(macs, emptyList(), nearby = setOf("1")))
+        MacList(MacListState(macs, emptyList(), reach = mapOf("1" to Reach.ThisNetwork)))
         SignInSheet(studio.name, studio.username, "The Mac did not accept that user name and password.", { _, _, _ -> }, {})
     }
     "edit" -> {
-        MacList(MacListState(macs, emptyList(), nearby = setOf("1")))
+        MacList(MacListState(macs, emptyList(), reach = mapOf("1" to Reach.ThisNetwork)))
         MacEditorSheet(MacDraft.of(studio.copy(vpnHost = "mac-studio.example.ts.net")), {}, {}, {})
     }
     "settings" -> Settings()
@@ -192,7 +193,7 @@ private fun Scene(scene: String) = when (scene) {
         }
         Session(state)
     }
-    else -> MacList(MacListState(macs, listOf(found("Mac mini")), nearby = setOf("1")))
+    else -> MacList(MacListState(macs, listOf(found("Mac mini")), models = mapOf("Mac mini" to "Mac16,10"), reach = mapOf("1" to Reach.ThisNetwork)))
 }
 
 @Composable

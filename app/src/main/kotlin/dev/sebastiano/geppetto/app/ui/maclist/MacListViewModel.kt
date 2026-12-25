@@ -7,6 +7,8 @@ import android.util.Log
 import dev.sebastiano.geppetto.app.AppGraph
 import dev.sebastiano.geppetto.app.data.CredentialVault
 import dev.sebastiano.geppetto.app.data.FoundMac
+import dev.sebastiano.geppetto.app.data.MacModelQuery
+import dev.sebastiano.geppetto.app.data.PhoneVpn
 import dev.sebastiano.geppetto.app.data.SavedMac
 import dev.sebastiano.geppetto.app.helper.HelperProbe
 import kotlin.time.Duration.Companion.seconds
@@ -16,56 +18,79 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.crypto.Cipher
 
 class MacListViewModel(private val graph: AppGraph) : ViewModel() {
     private val resolving = MutableStateFlow<String?>(null)
 
-    val state: StateFlow<MacListState> = combine(graph.macStore.macs, graph.discovery.found(), resolving, overVpn()) { saved, found, resolvingName, overVpn ->
+    private val found = graph.discovery.found().shareIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), replay = 1)
+
+    /** The models of the Macs found so far, by name. */
+    private val models = MutableStateFlow<Map<String, String>>(emptyMap())
+
+    val state: StateFlow<MacListState> = combine(graph.macStore.macs, foundWithModels(), resolving, overVpn(), models) { saved, found, resolvingName, overVpn, models ->
         val savedNames = saved.map { it.name.lowercase() }.toSet()
         val foundNames = found.map { it.name.lowercase() }.toSet()
         MacListState(
             saved,
             found.filterNot { it.name.lowercase() in savedNames },
             resolvingName,
-            nearby = saved.filter { it.name.lowercase() in foundNames }.map { it.id }.toSet(),
-            overVpn = overVpn,
+            reach = overVpn + saved.filter { it.name.lowercase() in foundNames }.associate { it.id to Reach.ThisNetwork },
+            models = models,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MacListState(graph.macStore.macs.value, emptyList()))
 
+    /** The found Macs. Meanwhile, asks each for its model, and keeps it with the saved Mac of that name. */
+    private fun foundWithModels(): Flow<List<FoundMac>> = channelFlow {
+        launch {
+            combine(models, graph.macStore.macs) { models, saved ->
+                saved.mapNotNull { mac -> models.entries.firstOrNull { it.key.equals(mac.name, ignoreCase = true) }?.let { mac.id to it.value } }
+            }.collect { known -> for ((id, model) in known) graph.macStore.learnModel(id, model) }
+        }
+        val asking = mutableSetOf<String>()
+        found.collect { macs ->
+            send(macs)
+            for (mac in macs) {
+                if (mac.name in models.value || !asking.add(mac.name)) continue
+                launch {
+                    MacModelQuery.ask(mac)?.let { model -> models.update { it + (mac.name to model) } }
+                    asking -= mac.name
+                }
+            }
+        }
+    }
+
     /**
-     * The saved Macs that answer at a VPN address, asked again while the list shows. Only a hint for
-     * the list: a session checks for itself what is there.
+     * The saved Macs that answer through a VPN, asked again while the list shows. Only a hint for the
+     * list: a session checks for itself what is there.
      */
-    private fun overVpn(): Flow<Set<String>> = flow {
-        emit(emptySet())
+    private fun overVpn(): Flow<Map<String, Reach>> = flow {
+        emit(emptyMap())
         while (true) {
-            val macs = if (graph.isOnVpn()) graph.macStore.macs.value.filter { it.worksOverVpn } else emptyList()
-            emit(
-                coroutineScope {
-                    macs.map { mac ->
-                        async {
-                            mac.id.takeIf { answersOverVpn(mac) }
-                        }
-                    }.awaitAll().filterNotNull().toSet()
-                },
-            )
+            val vpn = graph.vpn()
+            val macs = if (vpn != null) graph.macStore.macs.value else emptyList()
+            val answering = coroutineScope { macs.map { mac -> async { mac.id.takeIf { vpn != null && answersOverVpn(mac, vpn) } } }.awaitAll().filterNotNull() }
+            emit(answering.associateWith { if (vpn?.isTailscale == true) Reach.Tailscale else Reach.Vpn })
             delay(VPN_PAUSE)
         }
     }.distinctUntilChanged()
 
-    private suspend fun answersOverVpn(mac: SavedMac): Boolean {
+    private suspend fun answersOverVpn(mac: SavedMac, vpn: PhoneVpn): Boolean {
         val helperId = mac.helperId?.takeIf { graph.helperStore.helper(it) != null }
         if (helperId != null && mac.otherAddresses.any { it.vpn && HelperProbe.findById(it.address, helperId) != null }) return true
-        val byHand = mac.vpnHost ?: return false
-        return graph.macRoute.answers(byHand, mac.port)
+        if (mac.vpnHost != null && graph.macRoute.answers(mac.vpnHost, mac.port)) return true
+        // A VPN can also put the phone on the Mac's own network. Then the usual address answers through it.
+        return graph.macRoute.answersFrom(mac.host, mac.port) in vpn.addresses
     }
 
     fun hasPassword(mac: SavedMac): Boolean = graph.vault.hasPassword(mac.id)

@@ -64,6 +64,7 @@ class SessionViewModel(
     val helper = HelperLink(
         graph.helperStore, graph.helperDiscovery, viewModelScope, mac.name, { host }, mac.username.ifBlank { null }, graph.sessionLog::note,
         onAddresses = { helperId, addresses -> graph.macStore.learnAddresses(mac.id, helperId, addresses) },
+        onModel = { graph.macStore.learnModel(mac.id, it) },
     )
 
     /** Installs the helper on the Mac, or updates it, when the user agrees. */
@@ -191,7 +192,7 @@ class SessionViewModel(
             host != mac.host && host == saved.vpnHost -> graph.sessionLog.note("route: the usual address did not answer; the VPN address that the user gave did")
             host != mac.host -> graph.sessionLog.note("route: the usual address did not answer; the helper proved itself at another")
         }
-        val needsVpn = found == null && saved.worksOverVpn && !graph.isOnVpn()
+        val needsVpn = found == null && saved.worksOverVpn && graph.vpn() == null
         return if (needsVpn) HintedSession(session, "If you are away from its network, turn on the VPN on this phone.", viewModelScope) else session
     }
 
