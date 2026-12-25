@@ -2,9 +2,12 @@
 package dev.sebastiano.geppetto.app.helper
 
 import android.content.Context
+import dev.sebastiano.geppetto.session.engine.UploadFolder
 import dev.sebastiano.geppetto.session.engine.UploadSource
 import java.io.FileNotFoundException
+import java.io.IOException
 import java.io.InputStream
+import java.util.zip.ZipInputStream
 
 /**
  * The copy of Geppetto Helper that comes inside this app: a zipped, signed and notarized Mac app.
@@ -16,12 +19,43 @@ class HelperBundle(val version: String, private val read: () -> ByteArray) {
 
     /** The zipped app as a file for the Mac's Downloads folder. Call off the main thread. */
     fun asUpload(): UploadSource {
-        val bytes = bytes()
-        return object : UploadSource {
-            override val name = "Geppetto-Helper-$version.zip"
-            override val size = bytes.size.toLong()
-            override fun open(): InputStream = bytes.inputStream()
+        return BytesSource("Geppetto-Helper-$version.zip", bytes())
+    }
+
+    /**
+     * The app itself, for the Mac's Applications folder. Call off the main thread. A link in the app
+     * would arrive as a file and break its signature; the app has none.
+     */
+    fun asApp(): UploadFolder {
+        val root = Node()
+        ZipInputStream(bytes().inputStream()).use { zip ->
+            while (true) {
+                val entry = zip.nextEntry ?: break
+                val path = entry.name.trimEnd('/').split('/')
+                val folder = (if (entry.isDirectory) path else path.dropLast(1)).fold(root) { node, name -> node.folders.getOrPut(name, ::Node) }
+                if (!entry.isDirectory) folder.files[path.last()] = zip.readBytes()
+            }
         }
+        val (name, app) = root.folders.entries.singleOrNull() ?: throw IOException("the app in Geppetto is damaged")
+        return app.asFolder(name)
+    }
+
+    private class Node {
+        val files = sortedMapOf<String, ByteArray>()
+        val folders = sortedMapOf<String, Node>()
+
+        // Files come first, so Info.plist is there early. If the copy breaks off, it still says whose app that is.
+        fun asFolder(name: String): UploadFolder = UploadFolder(
+            name,
+            // Zip files are read here without their Unix permissions. In a Mac app, the programs are in this folder.
+            files.map { (file, bytes) -> UploadFolder.File(BytesSource(file, bytes), executable = name == "MacOS") },
+            folders.map { (folder, node) -> node.asFolder(folder) },
+        )
+    }
+
+    private class BytesSource(override val name: String, private val bytes: ByteArray) : UploadSource {
+        override val size = bytes.size.toLong()
+        override fun open(): InputStream = bytes.inputStream()
     }
 
     companion object {

@@ -63,6 +63,40 @@ class FileTransfersTest {
         assertEquals(Body.End, bodies.last())
     } }
 
+    @Test fun aFolderIsSentWithEachFolderBeforeItsItems() { runBlocking {
+        val transfers = transfers()
+        val program = ByteArray(70_000) { it.toByte() }
+        val app = UploadFolder(
+            "A.app", emptyList(),
+            listOf(
+                UploadFolder(
+                    "Contents", listOf(UploadFolder.File(Source("Info.plist", byteArrayOf(1, 2)))),
+                    listOf(
+                        UploadFolder("MacOS", listOf(UploadFolder.File(Source("A", program), executable = true)), emptyList()),
+                        UploadFolder("Resources", listOf(UploadFolder.File(Source("empty", ByteArray(0)))), emptyList()),
+                    ),
+                ),
+            ),
+        )
+        val steps = mutableListOf<TransferProgress>()
+        val upload = async { transfers.upload(app, "/Applications") { steps += it } }
+        waitFor { sent.any { it.body == Body.End } }
+        transfers.receive(FileTransferMessage(sent.first().transferID, Body.Received("A 2.app", 0u)))
+        assertEquals("A 2.app", upload.await())
+
+        val bodies = sent.map { it.body }
+        assertEquals(Body.Destination("/Applications"), bodies[0])
+        assertEquals(FileTransferSummary(0u, 70_002u, 77_824u, 3u, 4u), assertIs<Body.Summary>(bodies[1]).summary)
+        val items = bodies.filterIsInstance<Body.Item>().map { it.item }
+        assertEquals(
+            listOf("A.app 0 40755", "Contents 1 40755", "Info.plist 2 100644", "MacOS 2 40755", "A 3 100755", "Resources 2 40755", "empty 3 100644"),
+            items.map { "${it.name} ${it.depth} ${it.mode.toString(8)}" },
+        )
+        assertEquals(listOf(2, 65_536, 4_464), bodies.filterIsInstance<Body.Data>().map { it.bytes.size })
+        assertEquals(TransferProgress(70_002, 70_002), steps.last())
+        assertEquals(1, bodies.count { it == Body.End })
+    } }
+
     @Test fun aRefusedUploadSaysWhere() { runBlocking {
         val transfers = transfers()
         val upload = async { runCatching { transfers.upload(Source("a.txt", byteArrayOf(1)), "/System") } }

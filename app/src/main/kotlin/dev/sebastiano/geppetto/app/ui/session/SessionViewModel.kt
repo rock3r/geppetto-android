@@ -71,6 +71,9 @@ class SessionViewModel(
         scope = viewModelScope,
         mayOffer = { graph.settings.mayOfferHelper(mac.id) },
         stopOffering = { graph.settings.stopOfferingHelper(mac.id) },
+        uploadApp = { app, progress ->
+            _session.value.uploadFolder(app, "/Applications") { sent -> progress(sent.transferred.toFloat() / (sent.total ?: 1)) }
+        },
         upload = { file, progress ->
             _session.value.uploadFile(file, "~/Downloads") { sent -> progress(sent.transferred.toFloat() / file.size) }
         },

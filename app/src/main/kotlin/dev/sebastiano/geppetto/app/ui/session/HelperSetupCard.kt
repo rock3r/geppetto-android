@@ -80,7 +80,13 @@ fun HelperSetupCard(macName: String, step: Step, actions: HelperSetupActions, mo
                 }
                 is Step.OpenOnMac -> {
                     Title("Now open it on the Mac")
-                    Body("Open “${step.fileName}” in the Downloads folder, then open Geppetto Helper. It asks to move to Applications. After that, this card asks for its code.")
+                    Body(
+                        if (step.inApplications) {
+                            "Open “${step.fileName.removeSuffix(".app")}” in the Applications folder. Then type the code it shows here."
+                        } else {
+                            "This account can’t add apps to Applications. Open “${step.fileName}” in the Downloads folder, then open Geppetto Helper."
+                        },
+                    )
                     Buttons { TextButton(onClick = actions.onDismiss) { Text("Hide") } }
                 }
                 is Step.Pair -> {

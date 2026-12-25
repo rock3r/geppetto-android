@@ -2,6 +2,7 @@
 package dev.sebastiano.geppetto.app.helper
 
 import dev.sebastiano.geppetto.session.engine.FileTransferFailure
+import dev.sebastiano.geppetto.session.engine.UploadFolder
 import dev.sebastiano.geppetto.session.engine.UploadSource
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -40,6 +41,8 @@ class HelperSetup(
     /** Whether the user, or an earlier pairing, ruled out the offer to install for this Mac. */
     private val mayOffer: () -> Boolean,
     private val stopOffering: () -> Unit,
+    /** Copies the app to the Mac's Applications folder and returns the name it got there. */
+    private val uploadApp: suspend (UploadFolder, (Float) -> Unit) -> String,
     /** Copies a file to the Mac's Downloads folder and returns the name it got there. */
     private val upload: suspend (UploadSource, (Float) -> Unit) -> String,
     private val io: kotlin.coroutines.CoroutineContext = Dispatchers.IO,
@@ -52,8 +55,8 @@ class HelperSetup(
         /** [progress] is from 0 to 1, or `null` while it is unknown. */
         data class Working(val message: String, val progress: Float?) : Step
 
-        /** The zip is in the Mac's Downloads folder; only the user can open it. */
-        data class OpenOnMac(val fileName: String) : Step
+        /** The app is in the Mac's Applications folder, or its zip is in Downloads. Only the user can open it. */
+        data class OpenOnMac(val fileName: String, val inApplications: Boolean) : Step
 
         /** The helper runs and shows a code. */
         data class Pair(val helper: HelperStatus.CanPair) : Step
@@ -136,11 +139,15 @@ class HelperSetup(
     fun canUpdate(status: HelperStatus): Boolean =
         bundle != null && status is HelperStatus.Connected && isNewerVersion(bundle.version, status.version)
 
-    /** Copies the helper to the Mac's Downloads folder. */
+    /** Copies the helper to the Mac's Applications folder or, if this account may not write there, its zip to Downloads. */
     fun install() = work("The helper could not be copied") { bundle ->
         _step.value = Step.Working("Copying Geppetto Helper to the Mac…", null)
-        val name = upload(withContext(io) { bundle.asUpload() }) { _step.value = Step.Working("Copying Geppetto Helper to the Mac…", it) }
-        _step.value = Step.OpenOnMac(name)
+        val progress = { part: Float -> _step.value = Step.Working("Copying Geppetto Helper to the Mac…", part) }
+        _step.value = try {
+            Step.OpenOnMac(uploadApp(withContext(io) { bundle.asApp() }, progress), inApplications = true)
+        } catch (_: FileTransferFailure.Refused) {
+            Step.OpenOnMac(upload(withContext(io) { bundle.asUpload() }, progress), inApplications = false)
+        }
         // A helper may have opened for pairing while the file was on its way.
         (link.status.value as? HelperStatus.CanPair)?.let(::onStatus)
     }

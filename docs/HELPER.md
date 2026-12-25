@@ -51,13 +51,20 @@ first. Without one, Geppetto offers nothing.
    the Mac's picture. The user can say "Not now" (until the next session) or "Don't ask again" (for
    this Mac). Geppetto also stops offering it once this phone has connected to a helper on that Mac.
    The Shortcuts sheet always has a button for it.
-2. If the user accepts, Geppetto copies `Geppetto Helper.app` (zipped) to the Mac's Downloads
-   folder with the protocol's file transfer.
-3. The user opens the app on the Mac, through the session. The helper is signed with Developer
+2. If the user accepts, Geppetto copies `Geppetto Helper.app` to the Mac's Applications folder with
+   the protocol's file transfer. If the Mac refuses, because the account may not write there, Geppetto
+   copies the zipped app to Downloads instead.
+3. The user opens the app on the Mac, through the session. The file transfer cannot open it. The helper is signed with Developer
    ID and notarized, so Gatekeeper shows only the normal "downloaded from the internet" question.
-4. The helper asks to move itself to the Applications folder, and adds itself as a login item
-   (`SMAppService`), so it starts with the user's session. If an older helper is installed, it asks
-   to replace that one. It never replaces a newer one. The settings window has an "Open at
+4. The helper makes sure that it runs as `/Applications/Geppetto Helper.app`:
+   - macOS can run a downloaded app from a hidden read-only folder. If the same build is in
+     Applications, the helper removes the "downloaded" mark from it and starts it from there.
+   - If the name was taken, the Mac saved the copy as "Geppetto Helper 2.app". That copy replaces the
+     other helper without a question, and then moves itself to the Trash.
+   - From any other folder, such as Downloads, it asks to move, or to replace the installed one.
+
+   It never replaces a newer helper, or another app with the same name. It also adds itself as a login item
+   (`SMAppService`), so it starts with the user's session. The settings window has an "Open at
    login" switch. If the user switched the item off in System Settings, only the user can switch it on
    again there, so the window says that and has a button that opens the page.
 5. The helper asks for the Accessibility permission the first time a phone asks for focus events
@@ -89,8 +96,8 @@ the update once per session. After the user accepts, a paired helper replaces it
    because the signature is from the same developer.
 
 A helper that is signed ad hoc, or that the user may not replace, does not offer the feature
-`update`. Neither does a helper from before this feature. Geppetto then copies the new version to
-Downloads, and the user opens it there.
+`update`. Neither does a helper from before this feature. Geppetto then copies the new version to the
+Mac as in a first install, and the user opens it there.
 
 There is no other update path. The helper never contacts the internet, so it needs no update feed.
 

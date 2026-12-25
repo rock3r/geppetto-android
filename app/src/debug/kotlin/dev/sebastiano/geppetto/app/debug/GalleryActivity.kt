@@ -131,7 +131,7 @@ private fun Scene(scene: String) = when (scene) {
             )
         }
         val setup = remember {
-            HelperSetup(link, null, scope, mayOffer = { false }, stopOffering = {}, upload = { file, _ -> file.name }).also {
+            HelperSetup(link, null, scope, mayOffer = { false }, stopOffering = {}, uploadApp = { app, _ -> app.name }, upload = { file, _ -> file.name }).also {
                 link.start()
                 it.start()
             }
@@ -233,6 +233,10 @@ private fun ToneTest() {
     }
 }
 
+private fun sampleApp(): ByteArray = java.io.ByteArrayOutputStream().also { out ->
+    java.util.zip.ZipOutputStream(out).use { it.putNextEntry(java.util.zip.ZipEntry("Geppetto Helper.app/")) }
+}.toByteArray()
+
 /** The real install steps, against a helper that is not there. */
 @Composable
 private fun rememberHelperSetup(scene: String): HelperSetup {
@@ -249,12 +253,13 @@ private fun rememberHelperSetup(scene: String): HelperSetup {
             override fun retry() = Unit
         }
         HelperSetup(
-            link, HelperBundle("0.2.0") { ByteArray(8) }, scope, mayOffer = { true }, stopOffering = {},
-            upload = { file, progress ->
+            link, HelperBundle("0.2.0", ::sampleApp), scope, mayOffer = { true }, stopOffering = {},
+            uploadApp = { app, progress ->
                 progress(0.4f)
                 if (scene == "helper-copy") awaitCancellation()
-                file.name
+                app.name
             },
+            upload = { file, _ -> file.name },
             offerAfter = 100.milliseconds,
         ).also {
             it.start()

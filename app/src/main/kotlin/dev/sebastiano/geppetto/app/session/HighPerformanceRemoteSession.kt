@@ -4,6 +4,7 @@ package dev.sebastiano.geppetto.app.session
 import dev.sebastiano.geppetto.ard.protocol.ClipboardItem
 import dev.sebastiano.geppetto.ard.protocol.DragPasteboard
 import dev.sebastiano.geppetto.session.engine.TransferProgress
+import dev.sebastiano.geppetto.session.engine.UploadFolder
 import dev.sebastiano.geppetto.session.engine.UploadSource
 import java.io.File
 import dev.sebastiano.geppetto.ard.protocol.PasteboardTooLargeException
@@ -324,6 +325,9 @@ class HighPerformanceRemoteSession(
 
     override suspend fun uploadFile(source: UploadSource, directory: String, progress: (TransferProgress) -> Unit): String =
         engine.fileTransfers.upload(source, directory, progress)
+
+    override suspend fun uploadFolder(folder: UploadFolder, directory: String, progress: (TransferProgress) -> Unit): String =
+        engine.fileTransfers.upload(folder, directory, progress)
 
     override suspend fun downloadFile(remotePath: String, directory: File, progress: (TransferProgress) -> Unit): File =
         engine.fileTransfers.download(remotePath, directory, progress)

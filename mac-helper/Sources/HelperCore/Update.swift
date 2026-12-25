@@ -113,6 +113,23 @@ public enum AppSignature {
         else { throw HelperError("update-refused", "the new helper is not signed by the same developer") }
     }
 
+    /// What identifies one signed build of an app, or `nil` without a signature.
+    public static func buildID(of url: URL) -> Data? {
+        var code: SecStaticCode?
+        guard SecStaticCodeCreateWithPath(url as CFURL, [], &code) == errSecSuccess, let code else { return nil }
+        var info: CFDictionary?
+        guard SecCodeCopySigningInformation(code, [], &info) == errSecSuccess else { return nil }
+        return (info as? [String: Any])?[kSecCodeInfoUnique as String] as? Data
+    }
+
+    /// Whether the app at `url` is complete and unchanged since it was signed.
+    public static func isIntact(_ url: URL) -> Bool {
+        var code: SecStaticCode?
+        let flags = SecCSFlags(rawValue: kSecCSStrictValidate | kSecCSCheckAllArchitectures | kSecCSCheckNestedCode)
+        guard SecStaticCodeCreateWithPath(url as CFURL, [], &code) == errSecSuccess, let code else { return false }
+        return SecStaticCodeCheckValidity(code, flags, nil) == errSecSuccess
+    }
+
     /// The version in an app's Info.plist.
     public static func version(of url: URL) -> AppVersion? {
         let plist = url.appendingPathComponent("Contents/Info.plist")

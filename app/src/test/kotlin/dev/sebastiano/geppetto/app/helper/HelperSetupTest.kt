@@ -2,7 +2,14 @@
 package dev.sebastiano.geppetto.app.helper
 
 import dev.sebastiano.geppetto.app.helper.HelperSetup.Step
+import dev.sebastiano.geppetto.session.engine.FileTransferFailure
+import dev.sebastiano.geppetto.session.engine.UploadFolder
 import dev.sebastiano.geppetto.session.engine.UploadSource
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.nio.file.Files
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -15,7 +22,21 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Test
+
+/** In the order that `ditto` writes: Info.plist comes after the folders. */
+private fun zippedApp(): ByteArray = ByteArrayOutputStream().also { out ->
+    ZipOutputStream(out).use { zip ->
+        for ((name, content) in listOf(
+            "" to null, "Contents/" to null, "Contents/MacOS/" to null, "Contents/MacOS/GeppettoHelper" to "program",
+            "Contents/Resources/" to null, "Contents/Resources/icon" to "icon", "Contents/Info.plist" to "plist",
+        )) {
+            zip.putNextEntry(ZipEntry("Geppetto Helper.app/$name"))
+            content?.let { zip.write(it.encodeToByteArray()) }
+        }
+    }
+}.toByteArray()
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class HelperSetupTest {
@@ -38,14 +59,22 @@ class HelperSetupTest {
     private var mayOffer = true
     private val uploads = mutableListOf<UploadSource>()
     private var uploadError: Exception? = null
+    private val apps = mutableListOf<UploadFolder>()
+    private var appError: Exception? = null
+    private var savedAs = "Geppetto Helper.app"
     private val canPair = HelperStatus.CanPair(ResolvedHelper("192.168.1.73", 4000, "Coso", "seb", "id"))
 
     private fun connected(version: String?, updatesItself: Boolean = true) = HelperStatus.Connected("Coso", true, version, updatesItself)
 
-    private fun TestScope.setup(bundle: HelperBundle? = HelperBundle("0.2.0") { byteArrayOf(1, 2, 3) }) = HelperSetup(
+    private fun TestScope.setup(bundle: HelperBundle? = HelperBundle("0.2.0", ::zippedApp)) = HelperSetup(
         link, bundle, backgroundScope,
         mayOffer = { mayOffer },
         stopOffering = { mayOffer = false },
+        uploadApp = { app, _ ->
+            appError?.let { throw it }
+            apps += app
+            savedAs
+        },
         upload = { file, _ ->
             uploadError?.let { throw it }
             uploads += file
@@ -60,11 +89,12 @@ class HelperSetupTest {
         assertNull("not before the helper had time to answer", setup.step.value)
         advanceTimeBy(9_000)
         assertEquals(Step.Offer, setup.step.value)
-        assertTrue(uploads.isEmpty())
+        assertTrue(apps.isEmpty())
         setup.install()
         runCurrent()
-        assertEquals(Step.OpenOnMac("Geppetto-Helper-0.2.0.zip"), setup.step.value)
-        assertEquals(3L, uploads.single().size)
+        assertEquals(Step.OpenOnMac("Geppetto Helper.app", inApplications = true), setup.step.value)
+        assertEquals("Geppetto Helper.app", apps.single().name)
+        assertTrue("no zip as well", uploads.isEmpty())
         link.status.value = canPair
         runCurrent()
         assertEquals(Step.Pair(canPair), setup.step.value)
@@ -136,7 +166,7 @@ class HelperSetupTest {
         link.onRetry = { link.status.value = connected(if (it == 1) "0.1.9" else "0.2.0") }
         setup.update()
         advanceTimeBy(30_000)
-        assertEquals(listOf<Byte>(1, 2, 3), link.received?.toList())
+        assertEquals(zippedApp().size, link.received?.size)
         assertEquals(2, link.retries)
         assertEquals(Step.Done("Geppetto Helper is now version 0.2.0."), setup.step.value)
         assertTrue(uploads.isEmpty())
@@ -185,9 +215,68 @@ class HelperSetupTest {
     }
 
     @Test
+    fun anAccountThatMayNotWriteToApplicationsGetsTheZip() = runTest {
+        val setup = setup()
+        appError = FileTransferFailure.Refused("/Applications", 5)
+        setup.install()
+        runCurrent()
+        assertEquals(Step.OpenOnMac("Geppetto-Helper-0.2.0.zip", inApplications = false), setup.step.value)
+        assertEquals(zippedApp().size.toLong(), uploads.single().size)
+    }
+
+    @Test
+    fun aSessionThatEndsDoesNotTryTheZip() = runTest {
+        val setup = setup()
+        appError = FileTransferFailure.SessionEnded()
+        setup.install()
+        runCurrent()
+        assertTrue(setup.step.value is Step.Failed)
+        assertTrue(uploads.isEmpty())
+    }
+
+    @Test
+    fun theAppIsUnpackedWithItsProgramMarked() {
+        val app = HelperBundle("0.2.0", ::zippedApp).asApp()
+        assertEquals("Geppetto Helper.app", app.name)
+        val contents = app.folders.single()
+        assertEquals(listOf("Info.plist"), contents.files.map { it.source.name })
+        assertEquals(listOf("MacOS", "Resources"), contents.folders.map { it.name })
+        val program = contents.folders.first().files.single()
+        assertTrue(program.executable)
+        assertEquals("program", program.source.open().readBytes().decodeToString())
+        assertFalse(contents.files.single().executable)
+        assertFalse(contents.folders.last().files.single().executable)
+    }
+
+    /** On a Mac with a signed helper in mac-helper/build: what the phone sends is still the app that Apple checked. */
+    @Test
+    fun theRealAppKeepsItsSignature() {
+        val zip = File("../mac-helper/build/Geppetto-Helper.zip")
+        assumeTrue(zip.isFile && File("/usr/bin/codesign").canExecute())
+        val dir = Files.createTempDirectory("helper-app").toFile()
+        try {
+            fun write(folder: UploadFolder, parent: File): File = File(parent, folder.name).also { made ->
+                made.mkdir()
+                for (file in folder.files) {
+                    val out = File(made, file.source.name)
+                    file.source.open().use { input -> out.outputStream().use(input::copyTo) }
+                    out.setExecutable(file.executable)
+                }
+                folder.folders.forEach { write(it, made) }
+            }
+            val app = write(HelperBundle("0.0.0", zip::readBytes).asApp(), dir)
+            val check = ProcessBuilder("/usr/bin/codesign", "--verify", "--deep", "--strict", app.path).redirectErrorStream(true).start()
+            val said = check.inputStream.readBytes().decodeToString()
+            assertEquals(said, 0, check.waitFor())
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
     fun aFailedCopySaysWhy() = runTest {
         val setup = setup()
-        uploadError = java.io.IOException("The Mac is full")
+        appError = java.io.IOException("The Mac is full")
         setup.install()
         runCurrent()
         assertEquals("The helper could not be copied: The Mac is full.", (setup.step.value as Step.Failed).message)

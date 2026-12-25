@@ -23,6 +23,8 @@ notes are the section for that version, followed by the list of commits since th
   Helper tells the phone the Mac's other addresses, so connect once at home with version 0.3.0 of both.
   Before it uses another address, Geppetto checks that it reached the same Mac.
 - The Mac list says "Over VPN" for a Mac that answers there.
+- Geppetto puts Geppetto Helper straight into the Mac's Applications folder. There is no zip file to
+  unpack any more, unless the account on the Mac may not add apps there.
 - Geppetto Helper has a settings window, with its version, the paired phones and its permissions.
 
 ### Fixed

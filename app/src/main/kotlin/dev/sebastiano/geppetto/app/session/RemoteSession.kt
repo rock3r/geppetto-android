@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import dev.sebastiano.geppetto.session.engine.TransferProgress
+import dev.sebastiano.geppetto.session.engine.UploadFolder
 import dev.sebastiano.geppetto.session.engine.UploadSource
 import java.io.File
 
@@ -104,6 +105,10 @@ interface RemoteSession {
      * Returns the name the Mac saved it under. Transfers run one at a time.
      */
     suspend fun uploadFile(source: UploadSource, directory: String, progress: (TransferProgress) -> Unit): String =
+        throw UnsupportedOperationException("file transfer")
+
+    /** Sends [folder] with everything in it, such as a Mac app, like [uploadFile]. */
+    suspend fun uploadFolder(folder: UploadFolder, directory: String, progress: (TransferProgress) -> Unit): String =
         throw UnsupportedOperationException("file transfer")
 
     /** Fetches the file or folder at [remotePath] on the Mac into [directory]. Returns what was made. */

@@ -1,8 +1,8 @@
 // Copyright © 2026 Turing Software, LLC
 // SPDX-License-Identifier: Apache-2.0
 // Ported from Marionette Packages/AppleScreenSharing/Sources/AppleScreenSharing/ARDFileTransfers.swift (upstream 854290c).
-// Changed: translated from Swift to Kotlin coroutines. An upload sends one file from an
-// UploadSource (Android content is a stream, not a path), so LocalTransferPlan is not ported. A
+// Changed: translated from Swift to Kotlin coroutines. An upload sends an UploadSource (Android
+// content is a stream, not a path) or an UploadFolder of them, instead of a LocalTransferPlan. A
 // download writes into a staging folder under a local directory and moves the top item into place
 // when it is complete. Symbolic links are left out of downloads. Resource forks are counted and
 // dropped. Browsing is not offered.
@@ -50,6 +50,12 @@ interface UploadSource {
     val modified: Instant? get() = null
 
     fun open(): InputStream
+}
+
+/** A folder to send to the Mac with everything in it. */
+class UploadFolder(val name: String, val files: List<File>, val folders: List<UploadFolder>) {
+    /** An [executable] file is a program that the Mac may run. */
+    class File(val source: UploadSource, val executable: Boolean = false)
 }
 
 /** How far a transfer has got. [total] is null until the Mac has said how much it will send. */
@@ -182,52 +188,74 @@ class FileTransfers(
      * Returns the name the Mac saved it under, which differs when the name was taken.
      */
     suspend fun upload(source: UploadSource, directory: String, progress: (TransferProgress) -> Unit = {}): String =
-        turn.withLock { performUpload(source, directory, progress) }
+        turn.withLock { performUpload(listOf(Outgoing(source.name, 0, source, FILE_MODE)), directory, progress) }
 
-    private suspend fun performUpload(source: UploadSource, directory: String, progress: (TransferProgress) -> Unit): String {
+    /** Sends [folder] with everything in it, such as a Mac app, like [upload]. */
+    suspend fun upload(folder: UploadFolder, directory: String, progress: (TransferProgress) -> Unit = {}): String =
+        turn.withLock { performUpload(folder.outgoing(), directory, progress) }
+
+    /** One item to send. [source] is `null` for a folder. */
+    private class Outgoing(val name: String, val depth: Int, val source: UploadSource?, val mode: UShort) {
+        val size: Long get() = source?.size ?: 0
+
+        fun item(): FileTransferItem {
+            val modified = source?.modified?.let(FileTransferDate::of) ?: FileTransferDate.zero
+            return FileTransferItem(
+                kind = if (source == null) FileTransferItem.Kind.Folder else FileTransferItem.Kind.File,
+                name = name, depth = depth.toUShort(), mode = mode, dataSize = size.toULong(),
+                created = modified, contentModified = modified, attributesModified = modified, accessed = modified,
+            )
+        }
+    }
+
+    /** The folder, then what it holds, each folder before its own items. */
+    private fun UploadFolder.outgoing(depth: Int = 0): List<Outgoing> =
+        listOf(Outgoing(name, depth, null, FOLDER_MODE)) +
+            files.map { Outgoing(it.source.name, depth + 1, it.source, if (it.executable) PROGRAM_MODE else FILE_MODE) } +
+            folders.flatMap { it.outgoing(depth + 1) }
+
+    private suspend fun performUpload(items: List<Outgoing>, directory: String, progress: (TransferProgress) -> Unit): String {
         val id = newID()
         val answer = UploadAnswer()
         // Waiting from the start: the Mac may answer (or the session end) at any point.
         uploads[id] = answer
         try {
             if (isClosed) throw FileTransferFailure.SessionEnded()
-            val total = source.size
+            val total = items.sumOf { it.size }
+            val fileCount = items.count { it.source != null }
             progress(TransferProgress(0, total))
-            val modified = source.modified?.let(FileTransferDate::of) ?: FileTransferDate.zero
             send(id, Body.Destination(directory))
             send(
                 id,
                 Body.Summary(
                     FileTransferSummary(
-                        singleFile = 1u, totalBytes = total.toULong(), allocatedBytes = ((total + 4095) / 4096 * 4096).toULong(),
-                        fileCount = 1u, folderCount = 0u,
+                        singleFile = if (items.size == 1 && fileCount == 1) 1u else 0u,
+                        totalBytes = total.toULong(), allocatedBytes = items.sumOf { (it.size + 4095) / 4096 * 4096 }.toULong(),
+                        fileCount = fileCount.toULong(), folderCount = (items.size - fileCount).toULong(),
                     ),
                 ),
             )
             var finished = false
             try {
-                send(
-                    id,
-                    Body.Item(
-                        FileTransferItem(
-                            kind = FileTransferItem.Kind.File, name = source.name, depth = 0u, mode = FILE_MODE,
-                            dataSize = total.toULong(), created = modified, contentModified = modified,
-                            attributesModified = modified, accessed = modified,
-                        ),
-                    ),
-                )
                 var sent = 0L
-                withContext(Dispatchers.IO) {
-                    source.open().use { input ->
-                        val buffer = ByteArray(FileTransferMessage.chunkSize)
-                        while (sent < total && !answer.isResolved) {
-                            room(QUEUE_LIMIT)
-                            val want = minOf(total - sent, buffer.size.toLong()).toInt()
-                            val read = input.readNBytes(buffer, 0, want)
-                            if (read <= 0) throw FileTransferFailure.SourceChanged(source.name)
-                            send(id, Body.Data(buffer.copyOf(read)))
-                            sent += read
-                            progress(TransferProgress(sent, total))
+                val buffer = ByteArray(FileTransferMessage.chunkSize)
+                for (item in items) {
+                    if (answer.isResolved) break
+                    send(id, Body.Item(item.item()))
+                    val source = item.source ?: continue
+                    withContext(Dispatchers.IO) {
+                        source.open().use { input ->
+                            var left = item.size
+                            while (left > 0 && !answer.isResolved) {
+                                room(QUEUE_LIMIT)
+                                val want = minOf(left, buffer.size.toLong()).toInt()
+                                val read = input.readNBytes(buffer, 0, want)
+                                if (read <= 0) throw FileTransferFailure.SourceChanged(source.name)
+                                send(id, Body.Data(buffer.copyOf(read)))
+                                left -= read
+                                sent += read
+                                progress(TransferProgress(sent, total))
+                            }
                         }
                     }
                 }
@@ -262,7 +290,7 @@ class FileTransfers(
             }
             if (received.status.toInt() != 0) throw FileTransferFailure.Refused(directory, received.status.toInt())
             diagnostics?.invoke("file transfer $id: the Mac has the file")
-            details?.invoke("sent ${source.name} to $directory as ${received.name}")
+            details?.invoke("sent ${items.first().name} to $directory as ${received.name}")
             return received.name
         } finally {
             uploads.remove(id)
@@ -454,5 +482,11 @@ class FileTransfers(
 
         /** `-rw-r--r--`, a regular file. */
         private val FILE_MODE: UShort = "100644".toInt(8).toUShort()
+
+        /** `-rwxr-xr-x`, a program. */
+        private val PROGRAM_MODE: UShort = "100755".toInt(8).toUShort()
+
+        /** `drwxr-xr-x`. */
+        private val FOLDER_MODE: UShort = "40755".toInt(8).toUShort()
     }
 }
