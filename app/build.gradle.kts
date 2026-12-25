@@ -55,6 +55,12 @@ android {
 
 kotlin { jvmToolchain(21) }
 
+// LiveHelperTest runs the Mac helper if it was built. Without this, Gradle would reuse the result of an older one.
+tasks.withType<Test>().configureEach {
+    inputs.files(listOf("release", "debug").map { rootProject.file("mac-helper/.build/$it/GeppettoHelper") })
+        .withPropertyName("macHelper").withPathSensitivity(PathSensitivity.RELATIVE)
+}
+
 // The open-source licences screen. Libraries and licences that no dependency declares (the code
 // Geppetto was ported from) are in aboutlibraries/. The build makes no network calls for this.
 aboutLibraries {
