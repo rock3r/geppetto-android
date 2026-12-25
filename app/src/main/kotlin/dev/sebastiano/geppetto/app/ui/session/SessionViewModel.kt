@@ -240,6 +240,7 @@ class SessionViewModel(
         graph.sessionLog.note("reconnect: the connection was lost; trying to get it back")
         opening = viewModelScope.launch {
             var network = graph.network()
+            var macAnswers = false
             reconnect(
                 visible,
                 attempt = {
@@ -250,11 +251,14 @@ class SessionViewModel(
                     ) {
                         _session.value.close()
                         val session = open()
+                        // An attempt that found no address has ended already.
+                        macAnswers = session !is EndedSession
                         _session.value = session
                         session.state.first { it is SessionState.Streaming || it is SessionState.SomeoneElseSignedIn || it is SessionState.Ended }
                     }
                 },
                 otherNetwork = { graph.awaitOtherNetwork(network) },
+                macAnswers = { macAnswers },
             )
             val back = _session.value.state.value !is SessionState.Ended
             graph.sessionLog.note(if (back) "reconnect: the session is back" else "reconnect: gave up")

@@ -27,7 +27,7 @@ class ReconnectTest {
     private val tries = mutableListOf<Long>()
 
     private suspend fun TestScope.getBack(network: suspend () -> Unit = { awaitCancellation() }, takes: Duration = Duration.ZERO, attempt: (Int) -> SessionState) =
-        reconnect(visible, { tries += currentTime; delay(takes); attempt(tries.size) }, network, testTimeSource)
+        reconnect(visible, { tries += currentTime; delay(takes); attempt(tries.size) }, network, clock = testTimeSource)
 
     @Test
     fun triesAgainWithLongerPausesUntilTheSessionIsBack() = runTest {
@@ -45,6 +45,13 @@ class ReconnectTest {
     fun thePausesAreShortAgainOnAnotherNetwork() = runTest {
         getBack(network = { if (tries.size == 4) delay(500) else awaitCancellation() }) { if (it == 7) back else noAnswer }
         assertEquals(listOf(0L, 1_000L, 3_000L, 7_000L, 7_500L, 8_500L, 10_500L), tries)
+    }
+
+    @Test
+    fun aMacThatRefusesIsTriedAgainSoon() = runTest {
+        // No network for three tries, and then the Mac answers but refuses.
+        reconnect(visible, { tries += currentTime; if (tries.size == 7) back else noAnswer }, { awaitCancellation() }, { tries.size > 3 }, testTimeSource)
+        assertEquals(listOf(0L, 1_000L, 3_000L, 7_000L, 15_000L, 17_000L, 19_000L), tries)
     }
 
     @Test

@@ -28,12 +28,15 @@ internal val RECONNECT_AGAIN_AFTER: Duration = 30.seconds
  * while the user looks ([visible]), because a session makes the Mac's screen dark.
  *
  * [attempt] opens a session and returns how it went: anything but [SessionState.Ended] is a success.
+ * [macAnswers] says whether the last attempt reached the Mac. macOS refuses every connection for some seconds
+ * after it drops a lost session, so then the pauses stay short.
  * [otherNetwork] returns when the phone gets another network, which is worth a new try at once.
  */
 internal suspend fun reconnect(
     visible: StateFlow<Boolean>,
     attempt: suspend () -> SessionState,
     otherNetwork: suspend () -> Unit,
+    macAnswers: () -> Boolean = { false },
     clock: TimeSource = TimeSource.Monotonic,
 ) {
     var spent = Duration.ZERO
@@ -47,7 +50,7 @@ internal suspend fun reconnect(
         val networkCame = withTimeoutOrNull(pause) { otherNetwork(); true } == true
         spent += started.elapsedNow()
         // On a new network the Mac can refuse at first, because it still counts the lost session as a viewer.
-        pause = if (networkCame) 1.seconds else minOf(pause * 2, 8.seconds)
+        pause = if (networkCame) 1.seconds else minOf(pause * 2, if (macAnswers()) 2.seconds else 8.seconds)
     }
 }
 
