@@ -107,10 +107,14 @@ val copyLegalFiles = tasks.register<CopyLegalFiles>("copyLegalFiles") {
 
 /**
  * Puts Geppetto Helper for Mac in the app, which copies it to Macs that lack it or have an older one.
- * Without a zip the app is built as usual and offers no helper.
+ * Without a zip the app is built as usual and offers no helper. The same goes for a zip that is older
+ * than the helper's source: the app must never bring an outdated helper to a Mac.
  */
 abstract class BundleHelper : DefaultTask() {
     @get:InputFiles abstract val zip: ConfigurableFileCollection
+
+    /** What a zip built on this computer is compared with. Empty for a zip that was named on purpose. */
+    @get:InputFiles abstract val source: ConfigurableFileCollection
 
     @get:OutputDirectory abstract val outputDir: DirectoryProperty
 
@@ -119,6 +123,10 @@ abstract class BundleHelper : DefaultTask() {
         val dir = outputDir.get().asFile.resolve("helper")
         dir.deleteRecursively()
         val file = zip.files.singleOrNull { it.isFile } ?: return
+        if (source.files.any { it.lastModified() > file.lastModified() }) {
+            logger.warn("Geppetto Helper is not in this build: $file is older than the helper's source. Run mac-helper/install.sh --zip-only.")
+            return
+        }
         val plist = ZipFile(file).use { archive ->
             val entry = checkNotNull(archive.getEntry("Geppetto Helper.app/Contents/Info.plist")) { "$file has no Geppetto Helper.app" }
             archive.getInputStream(entry).use { it.readBytes().decodeToString() }
@@ -138,6 +146,7 @@ val bundleHelper = tasks.register<BundleHelper>("bundleHelper") {
     val named = providers.environmentVariable("GEPPETTO_HELPER_ZIP").orNull?.takeIf { it.isNotBlank() }
     if (named != null) check(file(named).isFile) { "GEPPETTO_HELPER_ZIP names $named, which is not a file" }
     zip.from(named ?: rootProject.file("mac-helper/build/Geppetto-Helper.zip"))
+    if (named == null) source.from(rootProject.fileTree("mac-helper") { include("Sources/**", "Resources/**", "Package.swift") })
 }
 
 androidComponents {
