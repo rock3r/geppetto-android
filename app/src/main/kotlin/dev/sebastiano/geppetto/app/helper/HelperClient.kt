@@ -3,10 +3,8 @@ package dev.sebastiano.geppetto.app.helper
 
 import dev.sebastiano.geppetto.app.data.MacAddress
 import dev.sebastiano.geppetto.app.shortcuts.ShortcutSet
-import java.io.BufferedInputStream
 import java.io.Closeable
 import java.io.OutputStream
-import java.net.InetSocketAddress
 import java.net.Socket
 import java.security.interfaces.ECPublicKey
 import java.util.concurrent.ConcurrentHashMap
@@ -211,19 +209,17 @@ class HelperClient private constructor(
         ): HelperClient = runInterruptible(Dispatchers.IO) {
             val identity = store.identity()
             val helperStatic = P256.decode(helper.publicKey)
-            val socket = Socket()
+            val ephemeral = P256.generate()
+            val greeting = greetHelper(
+                host, port, timeoutMs,
+                JSONObject().put("type", "session.start").put("version", PROTOCOL_VERSION).put("phoneId", identity.id)
+                    .put("ephemeral", P256.encode(ephemeral.public as ECPublicKey).base64()),
+            )
+            val socket = greeting.socket
             try {
-                socket.connect(InetSocketAddress(host, port), timeoutMs)
-                socket.soTimeout = timeoutMs
-                socket.tcpNoDelay = true
-                val output = socket.getOutputStream()
-                val wire = PlainWire(BufferedInputStream(socket.getInputStream()), output)
-                val ephemeral = P256.generate()
-                wire.send(
-                    JSONObject().put("type", "session.start").put("version", PROTOCOL_VERSION).put("phoneId", identity.id)
-                        .put("ephemeral", P256.encode(ephemeral.public as ECPublicKey).base64()),
-                )
-                val accept = wire.receive()
+                val output = greeting.output
+                val wire = greeting.wire
+                val accept = greeting.reply
                 HelperPairing.throwIfErrorMessage(accept)
                 if (accept.optString("type") != "session.accept") throw HelperException.Protocol("expected session.accept")
                 val helperEphemeral = P256.decode(accept.bytes("ephemeral"))

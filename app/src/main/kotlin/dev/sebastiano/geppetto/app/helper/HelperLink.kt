@@ -208,7 +208,8 @@ class HelperLink(
         } catch (_: HelperException.NotPaired) {
             log("helper: it no longer knows this phone")
             store.remove(paired.id)
-            _status.value = HelperStatus.Failed("The helper on ${paired.computerName} no longer knows this phone. Pair again from its menu.")
+            // Someone removed the phone on the Mac. The next look at the helper says whether it can show a code.
+            _status.value = HelperStatus.CanPair(helper)
             return@withLock
         } catch (error: Exception) {
             log("helper: could not connect: $error")

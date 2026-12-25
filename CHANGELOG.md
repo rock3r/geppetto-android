@@ -41,6 +41,8 @@ notes are the section for that version, followed by the list of commits since th
 
 - If the helper ran on the Mac but showed no code, Geppetto said that it was ready to pair, and only in the helper's
   sheet. Geppetto now asks to pair by itself, and the Mac shows the code when the phone connects.
+- Geppetto often got no answer from the helper on a Mac with Little Snitch or another network filter. It now
+  waits a moment before its first message, and tries up to three times.
 - The code field turned red for a moment after the helper had paired. Pairing now also shows that it is working.
 - The keyboard no longer closes and opens again when you move to another field, for example while you edit a Mac.
 - "Open at Login" in Geppetto Helper could do nothing and not say why. The switch is now in the settings

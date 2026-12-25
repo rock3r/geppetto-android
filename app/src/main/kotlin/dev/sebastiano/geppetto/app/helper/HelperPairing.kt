@@ -1,11 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 package dev.sebastiano.geppetto.app.helper
 
-import java.io.BufferedInputStream
 import java.io.InputStream
 import java.io.OutputStream
-import java.net.InetSocketAddress
-import java.net.Socket
 import java.security.SecureRandom
 import java.util.Base64
 import kotlinx.coroutines.Dispatchers
@@ -37,14 +34,10 @@ object HelperPairing {
     ): PairedHelper = runInterruptible(Dispatchers.IO) {
         require(code.length == 6 && code.all { it in '0'..'9' }) { "the code has six digits" }
         val identity = store.identity()
-        Socket().use { socket ->
-            socket.connect(InetSocketAddress(host, port), TIMEOUT_MS)
-            socket.soTimeout = TIMEOUT_MS
-            socket.tcpNoDelay = true
-            val wire = PlainWire(BufferedInputStream(socket.getInputStream()), socket.getOutputStream())
-
-            wire.send(JSONObject().put("type", "pair.start").put("version", HelperClient.PROTOCOL_VERSION))
-            val challenge = wire.receive().also(::throwIfError)
+        val greeting = greetHelper(host, port, TIMEOUT_MS, JSONObject().put("type", "pair.start").put("version", HelperClient.PROTOCOL_VERSION))
+        greeting.socket.use {
+            val wire = greeting.wire
+            val challenge = greeting.reply.also(::throwIfError)
             if (challenge.optString("type") != "pair.challenge") throw HelperException.Protocol("expected pair.challenge")
             val salt = challenge.bytes("salt")
             val serverPublicKey = challenge.bytes("B")

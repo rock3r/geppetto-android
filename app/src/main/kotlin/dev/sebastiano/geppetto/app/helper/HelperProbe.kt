@@ -1,9 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 package dev.sebastiano.geppetto.app.helper
 
-import java.io.BufferedInputStream
-import java.net.InetSocketAddress
-import java.net.Socket
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -48,12 +45,10 @@ object HelperProbe {
 
     private suspend fun ask(host: String, port: Int, userName: String?): Answer? = try {
         runInterruptible(Dispatchers.IO) {
-            Socket().use { socket ->
-                socket.connect(InetSocketAddress(host, port), TIMEOUT_MS)
-                socket.soTimeout = TIMEOUT_MS
-                val wire = PlainWire(BufferedInputStream(socket.getInputStream()), socket.getOutputStream())
-                wire.send(JSONObject().put("type", "who").put("version", HelperClient.PROTOCOL_VERSION).put("user", userName.orEmpty()))
-                val answer = wire.receive()
+            val question = JSONObject().put("type", "who").put("version", HelperClient.PROTOCOL_VERSION).put("user", userName.orEmpty())
+            val greeting = greetHelper(host, port, TIMEOUT_MS, question)
+            greeting.socket.use {
+                val answer = greeting.reply
                 val id = answer.optString("id")
                 if (answer.optString("type") != "helper" || id.isEmpty()) null
                 else Answer(port, id, answer.optBoolean("pairing"), answer.optBoolean("sameUser"), answer.optBoolean("codeRequests"))
