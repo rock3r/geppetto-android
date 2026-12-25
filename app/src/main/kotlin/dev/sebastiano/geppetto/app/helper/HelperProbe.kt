@@ -29,6 +29,8 @@ object HelperProbe {
         val pairing: Boolean,
         /** It runs for the user that the session is signed in as. */
         val sameUser: Boolean,
+        /** It shows a code when a request arrives in its folder; see [HelperCodeRequest]. */
+        val takesRequests: Boolean = false,
     )
 
     /** The helper at [host] for a session of [userName], or `null` if none answers. */
@@ -54,7 +56,7 @@ object HelperProbe {
                 val answer = wire.receive()
                 val id = answer.optString("id")
                 if (answer.optString("type") != "helper" || id.isEmpty()) null
-                else Answer(port, id, answer.optBoolean("pairing"), answer.optBoolean("sameUser"))
+                else Answer(port, id, answer.optBoolean("pairing"), answer.optBoolean("sameUser"), answer.optBoolean("codeRequests"))
             }
         }
     } catch (error: CancellationException) {

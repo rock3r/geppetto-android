@@ -5,6 +5,7 @@ import dev.sebastiano.geppetto.session.engine.FileTransferFailure
 import dev.sebastiano.geppetto.session.engine.UploadFolder
 import dev.sebastiano.geppetto.session.engine.UploadSource
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -28,6 +29,9 @@ interface HelperConnection {
 
     /** Drops the connection and looks for the helper again. */
     fun retry()
+
+    /** Asks the Mac's address for the helper at once. Returns a message for the user if none answers. */
+    suspend fun lookNow(): String?
 }
 
 /**
@@ -45,6 +49,8 @@ class HelperSetup(
     private val uploadApp: suspend (UploadFolder, (Float) -> Unit) -> String,
     /** Copies a file to the Mac's Downloads folder and returns the name it got there. */
     private val upload: suspend (UploadSource, (Float) -> Unit) -> String,
+    /** Copies a [HelperCodeRequest] to the Mac. Throws if it cannot. */
+    private val requestCode: suspend () -> Unit = { throw UnsupportedOperationException() },
     private val io: kotlin.coroutines.CoroutineContext = Dispatchers.IO,
     private val offerAfter: Duration = OFFER_AFTER,
 ) {
@@ -82,6 +88,15 @@ class HelperSetup(
     private var updateOffered = false
     private var codeShown = false
     private var askedToPair = false
+    private var askedForCode = false
+    private var asking: Job? = null
+    private val _codeRequest = MutableStateFlow(CodeRequest())
+
+    /** How asking the Mac to show a code goes. */
+    val codeRequest: StateFlow<CodeRequest> = _codeRequest.asStateFlow()
+
+    /** [problem] is why the last try showed no code, for the user. */
+    data class CodeRequest(val running: Boolean = false, val problem: String? = null)
 
     /** Call once the Mac's screen shows. */
     fun start() {
@@ -114,7 +129,11 @@ class HelperSetup(
                     null -> if (newCode || firstTime) _step.value = Step.Pair(status)
                     else -> Unit
                 }
-                if (_step.value is Step.Pair) askedToPair = true
+                if (_step.value is Step.Pair) {
+                    askedToPair = true
+                    // Once by itself: a code that ran out, or that someone closed on the Mac, stays away.
+                    if (!askedForCode && status.takesRequests && !status.showsCode && mayOffer()) showCode()
+                }
             }
             is HelperStatus.Connected -> {
                 // This Mac has the helper. If it is removed later, that was the user's choice.
@@ -141,6 +160,30 @@ class HelperSetup(
                 else -> Unit
             }
             HelperStatus.NotFound -> Unit
+        }
+    }
+
+    /** Has the Mac show a pairing code. The code's field appears when the helper says that it does. */
+    fun showCode() {
+        if (asking?.isActive == true) return
+        askedForCode = true
+        _codeRequest.value = CodeRequest(running = true)
+        asking = scope.launch {
+            val problem = try {
+                val shown = withTimeoutOrNull(CODE_TIMEOUT) {
+                    requestCode()
+                    while ((link.status.value as? HelperStatus.CanPair)?.showsCode == false) {
+                        delay(CODE_LOOK)
+                        link.lookNow()
+                    }
+                }
+                if (shown == null) NO_CODE else null
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                NO_CODE
+            }
+            _codeRequest.value = CodeRequest(problem = problem)
         }
     }
 
@@ -221,6 +264,9 @@ class HelperSetup(
 
     private companion object {
         val OFFER_AFTER = 8.seconds
+        val CODE_TIMEOUT = 12.seconds
+        val CODE_LOOK = 500.milliseconds
+        const val NO_CODE = "The Mac did not show a code."
         val RESTART_PAUSE = 2.seconds
         val RESTART_LOOK = 8.seconds
         val RESTART_TIMEOUT = 45.seconds

@@ -57,6 +57,12 @@ class HelperSetupTest {
         }
 
         override fun retry() = onRetry(++retries)
+
+        var onLook: () -> Unit = {}
+        override suspend fun lookNow(): String? {
+            onLook()
+            return null
+        }
     }
 
     private val link = FakeLink()
@@ -66,6 +72,8 @@ class HelperSetupTest {
     private val apps = mutableListOf<UploadFolder>()
     private var appError: Exception? = null
     private var savedAs = "Geppetto Helper.app"
+    private var codeRequests = 0
+    private var requestError: Exception? = null
     private val canPair = HelperStatus.CanPair(ResolvedHelper("192.168.1.73", 4000, "Coso", "seb", "id"))
 
     private fun connected(version: String?, updatesItself: Boolean = true) = HelperStatus.Connected("Coso", true, version, updatesItself)
@@ -83,6 +91,10 @@ class HelperSetupTest {
             uploadError?.let { throw it }
             uploads += file
             file.name
+        },
+        requestCode = {
+            codeRequests++
+            requestError?.let { throw it }
         },
         io = EmptyCoroutineContext,
     ).also { it.start(); runCurrent() }
@@ -148,6 +160,52 @@ class HelperSetupTest {
         link.status.value = canPair
         advanceTimeBy(20_000)
         assertNull("after Not now it does not nag", setup.step.value)
+    }
+
+    @Test
+    fun theMacIsAskedForACodeOnce() = runTest {
+        val asks = canPair.copy(takesRequests = true)
+        // Bonjour finds it first. Only the helper itself says that it takes requests.
+        link.status.value = canPair
+        val setup = setup()
+        assertEquals("an older helper is not asked", 0, codeRequests)
+        link.onLook = { link.status.value = asks.copy(showsCode = true) }
+        link.status.value = asks
+        runCurrent()
+        assertEquals(1, codeRequests)
+        assertEquals(HelperSetup.CodeRequest(running = true), setup.codeRequest.value)
+        advanceTimeBy(1_000)
+        assertEquals(Step.Pair(asks.copy(showsCode = true)), setup.step.value)
+        assertEquals(HelperSetup.CodeRequest(), setup.codeRequest.value)
+        // The code ran out, or someone closed it on the Mac.
+        link.status.value = asks
+        advanceTimeBy(20_000)
+        assertEquals(1, codeRequests)
+        setup.showCode()
+        advanceTimeBy(1_000)
+        assertEquals("the user asked", 2, codeRequests)
+    }
+
+    @Test
+    fun aRequestThatShowsNoCodeSaysSo() = runTest {
+        link.status.value = canPair.copy(takesRequests = true)
+        val setup = setup()
+        advanceTimeBy(20_000)
+        assertEquals(HelperSetup.CodeRequest(problem = "The Mac did not show a code."), setup.codeRequest.value)
+        requestError = IllegalStateException()
+        setup.showCode()
+        runCurrent()
+        assertEquals(HelperSetup.CodeRequest(problem = "The Mac did not show a code."), setup.codeRequest.value)
+        assertEquals(2, codeRequests)
+    }
+
+    @Test
+    fun aMacThatTheUserRuledOutIsNotAsked() = runTest {
+        mayOffer = false
+        link.status.value = canPair.copy(takesRequests = true)
+        setup()
+        advanceTimeBy(20_000)
+        assertEquals(0, codeRequests)
     }
 
     @Test

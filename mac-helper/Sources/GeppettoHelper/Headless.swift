@@ -5,7 +5,9 @@ import HelperCore
 /// Development mode: no menu bar, no Bonjour, no login item and no Accessibility prompt. Listens on
 /// 127.0.0.1 only, with a pairing window open from the start.
 ///
-///     GeppettoHelper --headless --state-dir DIR [--port N] [--pair-code 123456] [--exit-after SECONDS]
+///     GeppettoHelper --headless --state-dir DIR [--port N] [--pair-code 123456] [--on-request] [--exit-after SECONDS]
+///
+/// With `--on-request` the pairing window opens when a request arrives in DIR/Requests, and not before.
 ///
 /// Prints `LISTENING <port>` on standard output when ready. Exits when standard input closes, so a
 /// test that starts it keeps it alive only as long as the test runs.
@@ -36,15 +38,23 @@ enum Headless {
         let server = HelperServer(
             state: state,
             services: services,
-            info: HelperInfo(computerName: Host.current().localizedName ?? "Mac", userName: NSUserName(), version: HelperInfo.bundleVersion),
+            info: HelperInfo(computerName: Host.current().localizedName ?? "Mac", userName: NSUserName(), version: HelperInfo.bundleVersion, takesCodeRequests: true),
             options: .init(ports: [UInt16(value("--port") ?? "0") ?? 0], loopbackOnly: true, advertise: false)
         )
         server.onListening = { port in
             print("LISTENING \(port)")
             fflush(stdout)
         }
-        server.pairing.open(fixedCode: code, lifetime: 24 * 3600)
-        if code == nil { print("CODE \(server.pairing.code ?? "")") }
+        let requests = CodeRequests(directory: URL(fileURLWithPath: directory, isDirectory: true)) { [weak server] in
+            print("REQUEST")
+            fflush(stdout)
+            if server?.pairing.isOpen == false { server?.pairing.open(fixedCode: code) }
+        }
+        do { try requests.start() } catch { print("NO REQUESTS \(error)") }
+        if !arguments.contains("--on-request") {
+            server.pairing.open(fixedCode: code, lifetime: 24 * 3600)
+            if code == nil { print("CODE \(server.pairing.code ?? "")") }
+        }
         server.update()
 
         // Quit when standard input closes.
@@ -55,7 +65,7 @@ enum Headless {
         if let seconds = value("--exit-after").flatMap(Double.init) {
             DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { exit(0) }
         }
-        withExtendedLifetime(server) { RunLoop.main.run() }
+        withExtendedLifetime((server, requests)) { RunLoop.main.run() }
     }
 }
 

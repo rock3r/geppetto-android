@@ -56,7 +56,13 @@ gh workflow run release.yml -R rock3r/geppetto-android -f version=0.1.1
 It signs and notarizes the same files as a release does, and keeps them as artifacts of the run for
 7 days. It creates no tag and no release. Its versionCode is one below that of the release, so it
 installs over older releases, and the release installs over it. Settings in the app shows which test build
-it is, for example "0.1.1 test 12 (c45b3e3)". Anyone with a GitHub account can download the artifacts, because the repository is public.
+it is, for example "0.1.1 test 12 (c45b3e3)".
+
+The helper in a test build has a fourth number, for example 0.1.1.12, so that Geppetto offers each new
+test build as an update. The release has no fourth number, so Macs with a test build see the release as
+older and keep the test build. Install the released helper by hand on those Macs.
+
+Anyone with a GitHub account can download the artifacts, because the repository is public.
 
 ### Version numbers in local builds
 

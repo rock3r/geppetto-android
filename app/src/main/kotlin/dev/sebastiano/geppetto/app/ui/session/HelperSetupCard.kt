@@ -27,6 +27,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import dev.sebastiano.geppetto.app.helper.HelperSetup
 import dev.sebastiano.geppetto.app.helper.HelperSetup.Step
 import kotlinx.coroutines.delay
 
@@ -35,6 +36,8 @@ class HelperSetupActions(
     val onInstall: () -> Unit,
     val onUpdate: () -> Unit,
     val onPair: suspend (String) -> String?,
+    val codeRequest: HelperSetup.CodeRequest,
+    val onShowCode: () -> Unit,
     val onDismiss: () -> Unit,
     val onNeverOffer: () -> Unit,
 )
@@ -91,7 +94,7 @@ fun HelperSetupCard(macName: String, step: Step, actions: HelperSetupActions, mo
                 }
                 is Step.Pair -> {
                     Title("Pair with Geppetto Helper")
-                    PairForm(step.helper, actions.onPair, fieldWithoutCode = false)
+                    PairForm(step.helper, actions.onPair, actions.codeRequest, actions.onShowCode, fieldWithoutCode = false)
                     Buttons {
                         // Someone who opened the code on the Mac wants to pair.
                         if (!step.helper.showsCode) TextButton(onClick = actions.onNeverOffer) { Text("Don’t ask again") }

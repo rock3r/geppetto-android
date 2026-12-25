@@ -132,7 +132,7 @@ Since version 0.2.0, Geppetto also asks the address that the session uses.
   because each signed-in user runs a helper. The VPN and the Mac's firewall must let them through.
 - The phone asks all four ports, every 3 seconds for the first 2 minutes and then every 10 seconds:
   `{"type":"who","version":1,"user":…}`, with the user name of the session.
-- The helper answers `{"type":"helper","version":1,"id":…,"pairing":…,"sameUser":…}` and closes the
+- The helper answers `{"type":"helper","version":1,"id":…,"pairing":…,"sameUser":…,"codeRequests":…}` and closes the
   connection. `pairing` says whether the pairing window is open. `sameUser` says whether the helper
   runs for that user, by short or full name. The answer holds no names, because anyone who can reach
   the port can ask.
@@ -141,6 +141,27 @@ Since version 0.2.0, Geppetto also asks the address that the session uses.
 - When the pairing window opens, the phone shows the code field by itself. If the helper runs without a code and
   is not paired, the phone says so once in each session, with the two ways to get a code. "Pair with the helper" in
   the helper's sheet looks at once, and says what to check if nothing answers.
+
+## Asking for a code
+
+A helper that shows no code would wait without a sign. So Geppetto asks the Mac to show one. This needs
+version 0.3.0 of the app and of the helper.
+
+1. The helper's answer to `who` says `codeRequests: true` if it takes requests.
+2. If the phone is not paired, and the helper runs for the user of the session, Geppetto copies a small file
+   to `~/Library/Application Support/Geppetto Helper/Requests`. It uses the file copy of the Screen Sharing
+   session. The file holds `{"type":"show-code","version":1}`.
+3. The helper watches that folder. It removes the file, opens the pairing window and shows the code. If the
+   window is already open, the code stays the same.
+4. The user types the code on the phone, as always.
+
+Geppetto does this by itself once in each session, and again when the user taps "Show code". "Don't ask again"
+on the card turns it off for that Mac.
+
+Why a file, and not a message to the helper's port: anyone who can reach the port could send the message. They
+could open windows on the Mac's screen, and get three new tries at the code each time. Only someone who can use
+the account can write to this folder, and that person could also open the helper. The helper takes only small
+regular files, never follows links, and drops requests from before it started.
 
 ## The Mac's other addresses
 
@@ -191,8 +212,9 @@ The list asks every 15 seconds while it shows. This is only a hint, and the chec
 
 - Geppetto connects to the helper when a session starts, and closes the connection when the session
   ends. A session never waits for the helper.
-- The helper listens only while at least one phone is paired, or while the pairing window is open.
-  It advertises itself with Bonjour only while it listens.
+- The helper listens as long as it runs, also when no phone is paired. Otherwise the phone could not tell a Mac
+  without the helper from a helper that waits. Before version 0.3.0 it listened only while a phone was paired or
+  the pairing window was open.
 - Messages are JSON objects, one per frame, each frame prefixed with its length (32-bit, big
   endian). JSON keeps both sides easy to debug. The volume is small. A frame holds at most 1 MiB,
   including the 16-byte tag of an encrypted frame. Binary values are standard Base64 text.

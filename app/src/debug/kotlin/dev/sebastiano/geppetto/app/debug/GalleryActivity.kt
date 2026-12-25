@@ -155,13 +155,17 @@ private fun Scene(scene: String) = when (scene) {
         val link = remember {
             HelperLink(
                 HelperPairingStore(File(context.cacheDir, "tunnel-${System.nanoTime()}.json")), HelperDiscovery(context), scope,
-                macName = "Berlin", macHost = { "10.0.2.2" }, userName = null,
+                macName = "Berlin", macHost = { "10.0.2.2" }, userName = (context as? android.app.Activity)?.intent?.getStringExtra("user"),
                 // Not the usual port, which a helper in use on that computer has.
                 ports = listOf(43799),
             )
         }
         val setup = remember {
-            HelperSetup(link, null, scope, mayOffer = { false }, stopOffering = {}, uploadApp = { app, _ -> app.name }, upload = { file, _ -> file.name }).also {
+            HelperSetup(
+                link, null, scope, mayOffer = { true }, stopOffering = {}, uploadApp = { app, _ -> app.name }, upload = { file, _ -> file.name },
+                // There is no session to copy it: whoever runs this puts the file into DIR/Requests.
+                requestCode = { android.util.Log.i("GalleryHelper", "request a code") },
+            ).also {
                 link.start()
                 it.start()
             }
@@ -177,7 +181,7 @@ private fun Scene(scene: String) = when (scene) {
         }
         Session(SessionState.Streaming(desktop.width, desktop.height), desktop = desktop)
     }
-    "helper-offer", "helper-copy", "helper-open", "helper-pair", "helper-no-code", "helper-update", "helper-refused" ->
+    "helper-offer", "helper-copy", "helper-open", "helper-pair", "helper-no-code", "helper-ask", "helper-update", "helper-refused" ->
         Session(SessionState.Streaming(1920, 1080), rememberHelperSetup(scene))
     // From connecting to the picture, to see the curtain go up.
     "curtain" -> {
@@ -281,6 +285,7 @@ private fun rememberHelperSetup(scene: String): HelperSetup {
             override suspend fun update(zip: ByteArray, progress: (Float) -> Unit) =
                 throw HelperException.Remote("update-refused", "the new helper is not signed by the same developer")
             override fun retry() = Unit
+                override suspend fun lookNow(): String? = null
         }
         HelperSetup(
             link, HelperBundle("0.2.0", ::sampleApp), scope, mayOffer = { true }, stopOffering = {},
@@ -290,6 +295,7 @@ private fun rememberHelperSetup(scene: String): HelperSetup {
                 app.name
             },
             upload = { file, _ -> file.name },
+            requestCode = { delay(3_000) },
             offerAfter = 100.milliseconds,
         ).also {
             it.start()
@@ -298,8 +304,8 @@ private fun rememberHelperSetup(scene: String): HelperSetup {
                 if (scene in setOf("helper-copy", "helper-open", "helper-pair")) it.install()
                 if (scene == "helper-refused") it.update()
                 delay(500)
-                if (scene == "helper-pair" || scene == "helper-no-code") {
-                    link.status.value = HelperStatus.CanPair(ResolvedHelper("192.0.2.1", 1, studio.name, "maria", "id"), showsCode = scene == "helper-pair")
+                if (scene in setOf("helper-pair", "helper-no-code", "helper-ask")) {
+                    link.status.value = HelperStatus.CanPair(ResolvedHelper("192.0.2.1", 1, studio.name, "maria", "id"), showsCode = scene == "helper-pair", takesRequests = scene == "helper-ask")
                 }
             }
         }

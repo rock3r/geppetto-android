@@ -24,12 +24,15 @@ public struct HelperInfo {
     public let fullUserName: String
     /// The helper's own version, such as "0.1.0". The phone offers an update when its copy is newer.
     public let version: String
+    /// Whether a phone can have the code shown; see `CodeRequests`.
+    public let takesCodeRequests: Bool
 
-    public init(computerName: String, userName: String, fullUserName: String = "", version: String) {
+    public init(computerName: String, userName: String, fullUserName: String = "", version: String, takesCodeRequests: Bool = false) {
         self.computerName = computerName
         self.userName = userName
         self.fullUserName = fullUserName
         self.version = version
+        self.takesCodeRequests = takesCodeRequests
     }
 
     /// The running app's version, or "0" for a bare binary.
@@ -162,7 +165,7 @@ public final class ServerProtocol {
             phase = .closed
             return try Output(frames: [Message.encode([
                 "type": "helper", "version": Message.protocolVersion, "id": state.helperID,
-                "pairing": pairing.isOpen, "sameUser": isSessionUser,
+                "pairing": pairing.isOpen, "sameUser": isSessionUser, "codeRequests": info.takesCodeRequests,
             ])], close: true)
         case "pair.start":
             guard let version = message["version"] as? Int, version >= 1 else {

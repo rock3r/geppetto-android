@@ -223,11 +223,14 @@ fun SessionScreen(
     val transfers = remember { FileTransferController(context.applicationContext, scope) }
     // Files shared from another app: the Files sheet opens to offer them once the Mac is on screen.
     LaunchedEffect(streaming, sharedFiles) { if (streaming && sharedFiles.isNotEmpty()) filesOpen = true }
+    val codeRequest = helperSetup?.codeRequest?.collectAsStateWithLifecycle()?.value ?: HelperSetup.CodeRequest()
     val helperSheet = HelperSheetState(
         status = helperStatus,
         displays = helperDisplays,
         spaces = helperSpaces,
         onPair = { code -> if (helper == null) "The helper is not available." else helper.pair(code) },
+        codeRequest = codeRequest,
+        onShowCode = { helperSetup?.showCode() },
         onRetry = { helper?.retry() },
         onLook = { if (helper != null) helper.lookNow() else "The helper is not available." },
         onInstall = helperSetup?.takeIf { it.bundledVersion != null && session.canTransferFiles }?.let {
@@ -411,6 +414,8 @@ fun SessionScreen(
                     onInstall = helperSetup::install,
                     onUpdate = helperSetup::update,
                     onPair = { code -> if (helper == null) "The helper is not available." else helper.pair(code) },
+                    codeRequest = codeRequest,
+                    onShowCode = helperSetup::showCode,
                     onDismiss = helperSetup::dismiss,
                     onNeverOffer = helperSetup::neverOffer,
                 ),

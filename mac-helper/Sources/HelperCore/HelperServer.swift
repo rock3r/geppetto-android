@@ -66,17 +66,9 @@ public final class HelperServer {
         Set(connections.values.compactMap { $0.protocolState.isSession ? $0.protocolState.phone?.id : nil })
     }
 
-    /// Listens only while a phone is paired or the pairing window is open.
+    /// Listens always, also without a paired phone: a phone must be able to tell that a helper is here.
     public func update() {
-        let shouldListen = !state.phones.isEmpty || pairing.isOpen
-        if shouldListen && listener == nil {
-            startListening()
-        } else if !shouldListen, let listener {
-            listener.cancel()
-            self.listener = nil
-            port = nil
-            portIndex = 0
-        }
+        if listener == nil { startListening() }
         expiryTimer?.invalidate()
         if let expiry = pairing.expiry {
             expiryTimer = Timer.scheduledTimer(withTimeInterval: max(0.1, expiry.timeIntervalSinceNow), repeats: false) { [weak self] _ in

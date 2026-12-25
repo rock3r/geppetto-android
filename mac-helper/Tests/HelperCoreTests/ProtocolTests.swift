@@ -200,7 +200,7 @@ final class ProtocolTests: XCTestCase {
         XCTAssertEqual(closed["id"] as? String, state.helperID)
         XCTAssertEqual(closed["sameUser"] as? Bool, true)
         XCTAssertEqual(closed["pairing"] as? Bool, false)
-        XCTAssertEqual(Set(closed.keys), ["type", "version", "id", "pairing", "sameUser"])
+        XCTAssertEqual(Set(closed.keys), ["type", "version", "id", "pairing", "sameUser", "codeRequests"])
         pairing.open()
         let other = try who("someone-else")
         XCTAssertEqual(other["sameUser"] as? Bool, false)

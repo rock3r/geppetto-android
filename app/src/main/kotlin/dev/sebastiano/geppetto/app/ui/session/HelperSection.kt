@@ -21,6 +21,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -45,6 +46,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import dev.sebastiano.geppetto.app.helper.HelperDisplay
 import dev.sebastiano.geppetto.app.helper.HelperDisplaySpaces
+import dev.sebastiano.geppetto.app.helper.HelperSetup
 import dev.sebastiano.geppetto.app.helper.HelperSpace
 import dev.sebastiano.geppetto.app.helper.HelperStatus
 import dev.sebastiano.geppetto.app.shortcuts.KeyCombo
@@ -59,6 +61,9 @@ class HelperSheetState(
     val spaces: List<HelperDisplaySpaces>,
     /** Pairs with the code from the helper's menu; returns a message for the user on failure. */
     val onPair: suspend (String) -> String?,
+    val codeRequest: HelperSetup.CodeRequest,
+    /** Has the Mac show a pairing code. */
+    val onShowCode: () -> Unit,
     val onRetry: () -> Unit,
     /** Looks for the helper now; returns a message for the user if none answers. */
     val onLook: suspend () -> String?,
@@ -159,7 +164,7 @@ fun HelperSheet(state: HelperSheetState, onDismiss: () -> Unit) = ModalBottomShe
                 LookForHelper(state.onLook)
                 state.onInstall?.let { TextButton(onClick = it) { Text("Add the helper to this Mac") } }
             }
-            is HelperStatus.CanPair -> PairForm(status, state.onPair, fieldWithoutCode = true)
+            is HelperStatus.CanPair -> PairForm(status, state.onPair, state.codeRequest, state.onShowCode, fieldWithoutCode = !status.takesRequests)
             is HelperStatus.Connected -> {
                 Note(
                     if (status.focusWatched) {
@@ -201,6 +206,8 @@ private fun LookForHelper(onLook: suspend () -> String?) {
 internal fun PairForm(
     status: HelperStatus.CanPair,
     onPair: suspend (String) -> String?,
+    codeRequest: HelperSetup.CodeRequest,
+    onShowCode: () -> Unit,
     /** Offers the field even if the Mac says that it shows no code: a helper from before 0.2.0 cannot tell. */
     fieldWithoutCode: Boolean,
 ) {
@@ -225,14 +232,23 @@ internal fun PairForm(
         }
     }
     val user = status.helper.userName.takeIf { it.isNotBlank() }?.let { " for $it" }.orEmpty()
+    val helper = "The helper on ${status.helper.computerName}$user"
     Note(
-        if (showsCode) {
-            "The helper on ${status.helper.computerName}$user is ready to pair. Type the six-digit code it shows on the Mac."
-        } else {
-            "The helper on ${status.helper.computerName}$user is not paired with this phone. To get a code, open Geppetto Helper " +
-                "on the Mac again, or choose Pair a Phone in its menu. " + if (fieldWithoutCode) "Then type the code here." else "Geppetto then asks for the code."
+        when {
+            showsCode -> "$helper is ready to pair. Type the six-digit code it shows on the Mac."
+            codeRequest.running -> "$helper is not paired with this phone. Asking the Mac to show a code…"
+            else -> buildString {
+                append("$helper is not paired with this phone. ")
+                codeRequest.problem?.let { append("$it ") }
+                append("To get a code, ")
+                if (status.takesRequests) append("tap Show code. You can also ")
+                append("open Geppetto Helper on the Mac again, or choose Pair a Phone in its menu.")
+                append(if (fieldWithoutCode) " Then type the code here." else " Geppetto then asks for the code.")
+            }
         },
     )
+    if (!showsCode && codeRequest.running) LinearProgressIndicator(Modifier.fillMaxWidth().padding(vertical = 8.dp))
+    if (!showsCode && !codeRequest.running && status.takesRequests) Button(onClick = onShowCode) { Text("Show code") }
     if (!showsCode && !fieldWithoutCode) return
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         OutlinedTextField(

@@ -7,6 +7,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var statusItem: NSStatusItem!
     private var server: HelperServer!
     private var services: MacServices!
+    private var codeRequests: CodeRequests!
     private var codePanel: NSPanel?
     private var codeLabel: NSTextField?
     private let accessibilityWindow = AccessibilityWindow()
@@ -35,7 +36,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
         }
         let computer = Host.current().localizedName ?? "Mac"
-        server = HelperServer(state: state, services: services, info: HelperInfo(computerName: computer, userName: NSUserName(), fullUserName: NSFullUserName(), version: HelperInfo.bundleVersion), options: .init(), updater: updater)
+        codeRequests = CodeRequests(directory: state.file.deletingLastPathComponent()) { [weak self] in self?.startPairing() }
+        // Without the folder, the user opens the helper to get a code, as before.
+        let takesCodeRequests = (try? codeRequests.start()) != nil
+        let info = HelperInfo(
+            computerName: computer, userName: NSUserName(), fullUserName: NSFullUserName(),
+            version: HelperInfo.bundleVersion, takesCodeRequests: takesCodeRequests
+        )
+        server = HelperServer(state: state, services: services, info: info, options: .init(), updater: updater)
         server.onChange = { [weak self] in self?.refresh() }
         settingsWindow = SettingsWindow(
             server: server,

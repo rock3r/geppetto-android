@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.take
 import dev.sebastiano.geppetto.app.shortcuts.ShortcutSet
+import dev.sebastiano.geppetto.app.helper.HelperCodeRequest
 import dev.sebastiano.geppetto.app.helper.HelperLink
 import dev.sebastiano.geppetto.app.helper.HelperSetup
 import dev.sebastiano.geppetto.app.helper.HelperStatus
@@ -77,6 +78,15 @@ class SessionViewModel(
         },
         upload = { file, progress ->
             _session.value.uploadFile(file, "~/Downloads") { sent -> progress(sent.transferred.toFloat() / file.size) }
+        },
+        requestCode = {
+            graph.sessionLog.note("helper: asking the Mac to show a code")
+            try {
+                _session.value.uploadFile(HelperCodeRequest, HelperCodeRequest.DIRECTORY) {}
+            } catch (error: Exception) {
+                graph.sessionLog.note("helper: the request was not copied: ${error.javaClass.simpleName}")
+                throw error
+            }
         },
     )
 

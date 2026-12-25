@@ -45,6 +45,7 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.version }}
       version_code: ${{ steps.version.outputs.version_code }}
+      helper_version: ${{ steps.version.outputs.helper_version }}
     steps:
       - name: Check the tag and compute the version code
         id: version
@@ -71,7 +72,11 @@ jobs:
             exit 1
           fi
           if [ "$IS_TEST" = true ] && (( version_code > 1 )); then version_code=$(( version_code - 1 )); fi
+          # A helper only accepts an update with a higher version, so each test build needs its own.
+          helper_version="$version"
+          if [ "$IS_TEST" = true ]; then helper_version="$version.$GITHUB_RUN_NUMBER"; fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "helper_version=$helper_version" >> "$GITHUB_OUTPUT"
           echo "version_code=$version_code" >> "$GITHUB_OUTPUT"
           echo "Version $version, versionCode $version_code"
 
@@ -86,6 +91,7 @@ jobs:
     env:
       VERSION: ${{ needs.version.outputs.version }}
       VERSION_CODE: ${{ needs.version.outputs.version_code }}
+      HELPER_VERSION: ${{ needs.version.outputs.helper_version }}
     steps:
       - name: Check that the Android signing secrets are set
         env:
@@ -170,7 +176,7 @@ jobs:
           "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --verbose --print-certs "$apk"
           # The helper inside must be the notarized one, with the same version.
           unzip -p "$apk" assets/helper/Geppetto-Helper.zip | cmp - "$RUNNER_TEMP/helper/Geppetto-Helper-$VERSION.zip"
-          [ "$(unzip -p "$apk" assets/helper/version)" = "$VERSION" ]
+          [ "$(unzip -p "$apk" assets/helper/version)" = "$HELPER_VERSION" ]
           mkdir -p "$RUNNER_TEMP/dist"
           cp "$apk" "$RUNNER_TEMP/dist/geppetto-$VERSION.apk"
 
@@ -194,6 +200,7 @@ jobs:
     env:
       VERSION: ${{ needs.version.outputs.version }}
       VERSION_CODE: ${{ needs.version.outputs.version_code }}
+      HELPER_VERSION: ${{ needs.version.outputs.helper_version }}
       APP: mac-helper/build/Geppetto Helper.app
     steps:
       - name: Check that the Apple secrets are set
@@ -265,7 +272,7 @@ jobs:
           GEPPETTO_HELPER_IDENTITY: ${{ secrets.APPLE_DEVELOPER_IDENTITY }}
         run: |
           set -euo pipefail
-          plutil -replace CFBundleShortVersionString -string "$VERSION" "$APP/Contents/Info.plist"
+          plutil -replace CFBundleShortVersionString -string "$HELPER_VERSION" "$APP/Contents/Info.plist"
           plutil -replace CFBundleVersion -string "$VERSION_CODE" "$APP/Contents/Info.plist"
           plutil -lint "$APP/Contents/Info.plist"
           ./mac-helper/sign.sh "$APP"
