@@ -79,14 +79,14 @@ struct SettingsView: View {
 
     private var accessibility: some View {
         VStack(alignment: .leading, spacing: 4) {
-            LabeledContent("Open the phone's keyboard by itself") {
+            LabeledContent("Show the phone's keyboard automatically") {
                 if model.isAccessibilityAllowed {
                     Text("Allowed")
                 } else {
                     Button("Allow…") { model.allowAccessibility() }
                 }
             }
-            note("The helper tells your phone when you click a text field. It never reads what is in it.")
+            note("Opens when you select a text field on this Mac. Needs Accessibility access, but your text isn't read.")
         }
     }
 

@@ -44,9 +44,9 @@ final class AccessibilityWindow: NSObject {
 
     private func makePanel() -> NSPanel {
         let width: CGFloat = 360
-        let title = NSTextField(wrappingLabelWithString: "Let the phone's keyboard open by itself")
+        let title = NSTextField(wrappingLabelWithString: "Show the phone's keyboard automatically")
         title.font = .boldSystemFont(ofSize: 15)
-        let reason = NSTextField(wrappingLabelWithString: "Geppetto Helper can tell your phone when you click a text field. For that, macOS wants your permission. The helper sees which field is active and where it is. It never reads what is in it.")
+        let reason = NSTextField(wrappingLabelWithString: "To open the keyboard when you select a text field on this Mac, Geppetto Helper needs Accessibility access. It checks which field is selected and where it is on screen, but doesn't read your text.")
         let list = NSTextField(wrappingLabelWithString: Self.steps.enumerated().map { "\($0.offset + 1). \($0.element)" }.joined(separator: "\n\n"))
         let later = NSButton(title: "Not Now", target: self, action: #selector(notNow))
         let open = NSButton(title: "Open System Settings", target: self, action: #selector(openSettings))
