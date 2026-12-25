@@ -31,12 +31,19 @@ data class ResolvedHelper(
     val helperId: String,
 )
 
+/** Where [HelperLink] learns of the helpers on this network. [HelperDiscovery] is the real one. */
+interface HelperFinder {
+    fun found(): Flow<List<FoundHelper>>
+
+    suspend fun resolve(helper: FoundHelper): ResolvedHelper?
+}
+
 /** Finds helpers that announce `_geppetto-helper._tcp` with Bonjour. */
-class HelperDiscovery(context: Context) {
+class HelperDiscovery(context: Context) : HelperFinder {
     private val nsd = context.getSystemService(NsdManager::class.java)
     private val executor = Executors.newSingleThreadExecutor()
 
-    fun found(): Flow<List<FoundHelper>> = callbackFlow {
+    override fun found(): Flow<List<FoundHelper>> = callbackFlow {
         val services = linkedMapOf<String, NsdServiceInfo>()
         fun publish() = trySend(services.values.map(::FoundHelper))
         val listener = object : NsdManager.DiscoveryListener {
@@ -60,7 +67,7 @@ class HelperDiscovery(context: Context) {
     }
 
     /** The address and record of [helper], or `null` if it does not answer within a few seconds. */
-    suspend fun resolve(helper: FoundHelper): ResolvedHelper? = withTimeoutOrNull(RESOLVE_TIMEOUT_MS) {
+    override suspend fun resolve(helper: FoundHelper): ResolvedHelper? = withTimeoutOrNull(RESOLVE_TIMEOUT_MS) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) resolveWithCallback(helper) else resolveLegacy(helper)
     }
 

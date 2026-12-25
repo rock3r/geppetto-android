@@ -54,7 +54,7 @@ sealed interface HelperStatus {
  */
 class HelperLink(
     private val store: HelperPairingStore,
-    private val discovery: HelperDiscovery,
+    private val discovery: HelperFinder,
     private val scope: CoroutineScope,
     private val macName: String,
     /** The address that the session uses. */
@@ -64,6 +64,8 @@ class HelperLink(
     private val log: (String) -> Unit = {},
     /** The helper with this ID told the Mac's addresses, one of which the session uses. */
     private val onAddresses: suspend (String, List<MacAddress>) -> Unit = { _, _ -> },
+    private val ports: List<Int> = HelperProbe.PORTS,
+    private val phoneName: String = Build.MODEL ?: "Android",
 ) : HelperConnection {
     private val _status = MutableStateFlow<HelperStatus>(HelperStatus.NotFound)
     override val status: StateFlow<HelperStatus> = _status.asStateFlow()
@@ -125,7 +127,7 @@ class HelperLink(
 
     /** Asks once. Returns whether a helper answered. */
     private suspend fun askNow(): Boolean {
-        val answer = HelperProbe.find(macHost(), userName)
+        val answer = HelperProbe.find(macHost(), userName, ports)
         val known = _status.value as? HelperStatus.CanPair
         if (answers != (answer != null)) log("helper: the Mac's address ${if (answer == null) "does not answer" else "answers on port ${answer.port}"}")
         answers = answer != null
@@ -172,7 +174,7 @@ class HelperLink(
         val helper = (_status.value as? HelperStatus.CanPair)?.helper ?: return "The helper is not open for pairing."
         val paired = try {
             log("helper: pairing on port ${helper.port}")
-            HelperPairing.pair(helper.host, helper.port, code, Build.MODEL, store)
+            HelperPairing.pair(helper.host, helper.port, code, phoneName, store)
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
@@ -180,7 +182,8 @@ class HelperLink(
             return whyNotPaired(error)
         }
         log("helper: paired")
-        connect(helper, paired)
+        // In the link's own scope: the caller is a card that goes away once the status says connected.
+        scope.launch { connect(helper, paired) }.join()
         return null
     }
 
@@ -221,7 +224,10 @@ class HelperLink(
     }
 
     private suspend fun learnAddresses(client: HelperClient, helperId: String) {
-        val told = runCatching { client.addresses() }.getOrNull() ?: return
+        val told = runCatching { client.addresses() }.getOrElse {
+            log("helper: did not tell its addresses: ${it.javaClass.simpleName}")
+            return
+        }
         // Two Macs can have the same name. Only this session's Mac has the session's address.
         val mine = told.any { it.address in addresses() }
         log("helper: told ${told.size} addresses, ${told.count { it.vpn }} for a VPN${if (mine) "" else ", but not the one in use"}")
