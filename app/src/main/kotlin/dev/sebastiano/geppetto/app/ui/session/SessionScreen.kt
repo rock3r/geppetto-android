@@ -77,6 +77,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -105,6 +106,7 @@ import dev.sebastiano.geppetto.app.shortcuts.ShortcutEdits
 import dev.sebastiano.geppetto.app.shortcuts.ShortcutSet
 import dev.sebastiano.geppetto.app.ui.stage.Puppet
 import dev.sebastiano.geppetto.app.ui.stage.Stage
+import dev.sebastiano.geppetto.session.engine.PicturePause
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -307,7 +309,7 @@ fun SessionScreen(
                 modifier = Modifier.align(Alignment.Center).padding(32.dp),
             )
         }
-        DisplayChangingOverlay(session, visible = streaming && !showOnExternal)
+        PicturePauseOverlay(session, visible = streaming && !showOnExternal)
         when (state) {
             is SessionState.SomeoneElseSignedIn -> AlertDialog(
                 onDismissRequest = onLeave,
@@ -556,12 +558,16 @@ private fun RemoteSurface(
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun DisplayChangingOverlay(session: RemoteSession, visible: Boolean) {
-    val changing by session.displayChanging.collectAsStateWithLifecycle()
+private fun PicturePauseOverlay(session: RemoteSession, visible: Boolean) {
+    val pause by session.picturePause.collectAsStateWithLifecycle()
     var shown by remember { mutableStateOf(false) }
-    LaunchedEffect(changing, visible) {
-        if (changing && visible) {
-            delay(250)
+    // The last reason stays while the overlay fades out.
+    var reason by remember { mutableStateOf(PicturePause.RESIZE) }
+    LaunchedEffect(pause, visible) {
+        val now = pause
+        if (now != null && visible) {
+            if (!shown) delay(250)
+            reason = now
             shown = true
         } else {
             shown = false
@@ -585,7 +591,11 @@ private fun DisplayChangingOverlay(session: RemoteSession, visible: Boolean) {
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     LoadingIndicator(Modifier.size(40.dp))
-                    Text("Resizing the Mac’s display…", style = MaterialTheme.typography.titleSmall)
+                    val message = when (reason) {
+                        PicturePause.RESIZE -> "Resizing the Mac’s display…"
+                        PicturePause.RESTART -> "Getting the picture back…"
+                    }
+                    Text(message, style = MaterialTheme.typography.titleSmall)
                 }
             }
         }
@@ -593,11 +603,16 @@ private fun DisplayChangingOverlay(session: RemoteSession, visible: Boolean) {
 }
 
 /** What the screen says while there is no picture from the Mac. */
-internal data class StageScene(val message: String, val ended: SessionState.Ended? = null)
+internal data class StageScene(
+    val message: String,
+    val ended: SessionState.Ended? = null,
+    /** Geppetto is busy, and the user only has to wait. */
+    val working: Boolean = ended == null,
+)
 
 internal fun stageSceneFor(state: SessionState, reconnecting: Boolean = false): StageScene? = when (state) {
     is SessionState.Streaming -> null
-    is SessionState.SomeoneElseSignedIn -> StageScene("Waiting for your answer…")
+    is SessionState.SomeoneElseSignedIn -> StageScene("Waiting for your answer…", working = false)
     else if reconnecting -> StageScene("The connection was lost. Reconnecting…")
     SessionState.Connecting -> StageScene("Connecting…")
     SessionState.SigningIn -> StageScene("Signing in… A Mac that was asleep can take a few seconds to answer.")
@@ -633,12 +648,16 @@ internal fun SessionStage(macName: String, scene: StageScene?, onLeave: () -> Un
         val ended = shown.ended
         Stage(if (ended == null) Puppet.Moving else Puppet.Dropped) {
             Text(macName, style = MaterialTheme.typography.headlineLarge, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() })
-            Text(
-                shown.message,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-            )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                // The text says the same to a screen reader.
+                if (shown.working) LoadingIndicator(Modifier.size(40.dp).clearAndSetSemantics {})
+                Text(
+                    shown.message,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                )
+            }
             FlowRow(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 val tall = Modifier.heightIn(min = 56.dp)
                 when {

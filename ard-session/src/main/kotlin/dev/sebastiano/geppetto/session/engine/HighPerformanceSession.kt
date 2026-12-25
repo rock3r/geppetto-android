@@ -88,6 +88,15 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 
+/** Why the picture stands still for a moment. */
+enum class PicturePause {
+    /** The Mac makes a display of another size. */
+    RESIZE,
+
+    /** The stream starts again on the same connection: pictures stopped arriving, or the app was in the background. */
+    RESTART,
+}
+
 /**
  * One High Performance session with a Mac: it logs in, makes one virtual display of the size asked
  * for, negotiates the media stream for it and hands its pictures over, and carries the viewer's
@@ -257,13 +266,13 @@ class HighPerformanceSession(
     /** The Mac's cursor: its shape, where it is, and whether it shows. */
     val cursor: StateFlow<CursorState> = _cursor.asStateFlow()
 
-    private val _displayChanging = MutableStateFlow(false)
+    private val _picturePause = MutableStateFlow<PicturePause?>(null)
 
     /**
-     * True while the Mac makes a new display for a change Geppetto asked for. The stream stops for
-     * that time, often a second or two, and the last picture stays on screen.
+     * Why there are no new pictures for a moment, or `null` while they arrive. The last picture stays
+     * on screen. Only known pauses count: a path that fails first has to be silent for a while.
      */
-    val displayChanging: StateFlow<Boolean> = _displayChanging.asStateFlow()
+    val picturePause: StateFlow<PicturePause?> = _picturePause.asStateFlow()
 
     private val _pasteboardChanges = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
@@ -864,11 +873,15 @@ class HighPerformanceSession(
         connection.send(ClientMessage.setDisplayConfiguration(listOf(state.desired), dynamic = true))
         if (!isReassertion && mediaWatchEpoch != null) mediaWatchEpoch = clock.markNow()
         note((if (isReassertion) "asked again for a virtual display: " else "asked for a virtual display: ") + describe(state.desired))
+        val sameDisplay = isReassertion && (state.applied == null || state.applied == state.desired)
         state.applied = state.desired
         state.changeOutstanding = true
         // Only a change while pictures arrive is one the user sees; the first display has its own
         // progress card.
-        if (state.hasStreamed) _displayChanging.value = true
+        if (state.hasStreamed) {
+            // Asking for the same display starts the stream again. During a resize that is still the resize.
+            _picturePause.update { if (sameDisplay && it != PicturePause.RESIZE) PicturePause.RESTART else PicturePause.RESIZE }
+        }
         state.layoutSinceChange = false
         state.requestSerial += 1
         startTimer(Request.CHANGE)
@@ -912,7 +925,7 @@ class HighPerformanceSession(
                 state.applied = null
                 state.reassertPending = false
                 // Unless the change is asked for again below, the old stream goes on.
-                _displayChanging.value = false
+                _picturePause.value = null
                 holdInputAfterDisplayChange(clock.markNow())
                 if (!state.hasStreamed && unanswered != VirtualDisplayMode.opening) {
                     sendOpeningDisplay()
@@ -1003,7 +1016,7 @@ class HighPerformanceSession(
                 if (unit.isKeyframe) note("keyframe, ${unit.nalUnits.sumOf { it.size }} bytes")
                 // The new display's stream starts with a keyframe; pictures still in flight from the
                 // old one do not end the change.
-                if (unit.isKeyframe) _displayChanging.value = false
+                if (unit.isKeyframe) _picturePause.value = null
                 setState(State.Streaming(width, height))
                 if (mediaWatchEpoch == null) mediaWatchEpoch = clock.markNow()
                 onPicture(Picture(unit.annexB, unit.timestamp, unit.isKeyframe, unit.isRefresh, width, height, unit.ssrc, unit))
@@ -1555,7 +1568,7 @@ class HighPerformanceSession(
         if (!isFinished.compareAndSet(false, true)) return
         noteTraffic()
         note("session ended: $logged")
-        _displayChanging.value = false
+        _picturePause.value = null
         val releases = synchronized(inputLock) {
             val releases = releaseEverything()
             inputFlush?.cancel()

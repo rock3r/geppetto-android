@@ -190,6 +190,11 @@ class SessionViewModel(
             ?: return EndedSession(SessionState.Ended("Sign in to connect.", canRetry = false, credentialsRejected = true))
         val saved = graph.macStore.find(mac.id) ?: mac
         val found = graph.macRoute.find(saved)
+        if (found == null && _reconnecting.value) {
+            // Every address had its time to answer. Opening a session would wait for the usual one much longer.
+            graph.sessionLog.note("route: no address answered")
+            return EndedSession(SessionState.Ended("${mac.name} does not answer.", canRetry = true))
+        }
         host = found ?: mac.host
         graph.lastSession = AppGraph.LastSession(mac.id, host)
         // Now, not when the picture arrives: the login takes a few seconds, and the helper does not need it.
@@ -239,10 +244,15 @@ class SessionViewModel(
                 visible,
                 attempt = {
                     network = graph.network()
-                    _session.value.close()
-                    val session = open()
-                    _session.value = session
-                    session.state.first { it is SessionState.Streaming || it is SessionState.SomeoneElseSignedIn || it is SessionState.Ended }
+                    attemptOnThisNetwork(
+                        isStuck = { _session.value.state.value.let { it is SessionState.Connecting || it is SessionState.Ended } },
+                        otherNetwork = { graph.awaitOtherNetwork(network) },
+                    ) {
+                        _session.value.close()
+                        val session = open()
+                        _session.value = session
+                        session.state.first { it is SessionState.Streaming || it is SessionState.SomeoneElseSignedIn || it is SessionState.Ended }
+                    }
                 },
                 otherNetwork = { graph.awaitOtherNetwork(network) },
             )

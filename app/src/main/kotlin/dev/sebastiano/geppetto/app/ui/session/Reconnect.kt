@@ -6,8 +6,12 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** How long Geppetto tries to get a lost session back. */
@@ -45,3 +49,21 @@ internal suspend fun reconnect(
         pause = minOf(pause * 2, 8.seconds)
     }
 }
+
+/**
+ * [attempt], but given up when the phone gets another network while the attempt [isStuck]: it still waits
+ * for an answer that the old network would have brought. A login that is under way goes on.
+ */
+internal suspend fun attemptOnThisNetwork(isStuck: () -> Boolean, otherNetwork: suspend () -> Unit, attempt: suspend () -> SessionState): SessionState =
+    coroutineScope {
+        val trying = async { attempt() }
+        val watching = async { otherNetwork() }
+        val changed = select {
+            trying.onAwait { false }
+            watching.onAwait { isStuck() }
+        }
+        watching.cancel()
+        if (!changed) return@coroutineScope trying.await()
+        trying.cancelAndJoin()
+        SessionState.Ended("The network changed.", canRetry = true)
+    }

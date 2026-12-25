@@ -31,7 +31,8 @@ notes are the section for that version, followed by the list of commits since th
   Scan a code on the phone. This saves the Mac with all its addresses and pairs the phone, with nothing
   to type but the password. Geppetto asks for the camera only on that screen.
 - When the phone loses the network during a session, Geppetto says so and reconnects by itself. It tries for
-  two minutes, and at once when the phone gets another network.
+  two minutes, and at once when the phone gets another network, also under a VPN.
+- A moving shape shows that Geppetto is busy while it connects or reconnects.
 - The Mac list says "Over Tailscale" or "Over VPN" for a Mac that answers there, with an icon for each.
 - The Mac list shows what each Mac is: a laptop, an iMac, a Mac mini, a Mac Studio or a Mac Pro. Geppetto
   learns it on the Mac's own network, or from Geppetto Helper, and remembers it.
@@ -55,6 +56,8 @@ notes are the section for that version, followed by the list of commits since th
 - Geppetto often got no answer from the helper on a Mac with Little Snitch or another network filter. It now
   waits a moment before its first message, and tries up to three times.
 - The code field turned red for a moment after the helper had paired. Pairing now also shows that it is working.
+- When the picture stopped, Geppetto said that it was resizing the Mac's display. It now says that it is getting
+  the picture back.
 - The keyboard no longer closes and opens again when you move to another field, for example while you edit a Mac.
 - "Open at Login" in Geppetto Helper could do nothing and not say why. The switch is now in the settings
   window, which says when macOS has the login item switched off, and opens the right page.

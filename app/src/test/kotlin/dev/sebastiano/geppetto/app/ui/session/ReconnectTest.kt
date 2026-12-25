@@ -73,6 +73,21 @@ class ReconnectTest {
     }
 
     @Test
+    fun anAttemptThatWaitsIsGivenUpOnAnotherNetwork() = runTest {
+        var finished = false
+        val result = attemptOnThisNetwork({ true }, { delay(300) }) { delay(30_000); finished = true; back }
+        assertTrue("$result", result is SessionState.Ended && result.canRetry)
+        assertEquals(300L, currentTime)
+        assertEquals(false, finished)
+    }
+
+    @Test
+    fun aLoginGoesOnWhenTheNetworkChanges() = runTest {
+        assertEquals(back, attemptOnThisNetwork({ false }, { delay(300) }) { delay(3_000); back })
+        assertEquals(back, attemptOnThisNetwork({ true }, { awaitCancellation() }) { back })
+    }
+
+    @Test
     fun theScreenSaysThatItReconnects() {
         val lost = SessionState.Ended("The connection to the Mac was lost.", canRetry = true, connectionLost = true)
         for (state in listOf(lost, SessionState.Connecting, SessionState.SigningIn, SessionState.StartingVideo)) {

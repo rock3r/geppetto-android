@@ -3,6 +3,7 @@ package dev.sebastiano.geppetto.app.session
 
 import dev.sebastiano.geppetto.ard.protocol.ClipboardItem
 import dev.sebastiano.geppetto.ard.protocol.DragPasteboard
+import dev.sebastiano.geppetto.session.engine.PicturePause
 import dev.sebastiano.geppetto.session.engine.TransferProgress
 import dev.sebastiano.geppetto.session.engine.UploadFolder
 import dev.sebastiano.geppetto.session.engine.UploadSource
@@ -262,7 +263,7 @@ class HighPerformanceRemoteSession(
 
     override val cursor: StateFlow<CursorState> get() = engine.cursor
 
-    override val displayChanging: StateFlow<Boolean> get() = engine.displayChanging
+    override val picturePause: StateFlow<PicturePause?> get() = engine.picturePause
 
     override fun clearSurface(surface: Surface) {
         val current = synchronized(lock) { this.surface === surface }

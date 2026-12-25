@@ -263,9 +263,12 @@ class HighPerformanceSessionTest {
     fun aStalledStreamIsStartedAgainOnceBeforeTheSessionEnds() {
         val harness = Harness(timing = quick.copy(mediaSilenceLimit = 700.milliseconds, healthCheckInterval = 100.milliseconds)).start()
         harness.streaming()
+        assertEquals(null, harness.session.picturePause.value)
         harness.media.stopMedia()
+        until("the pause, which is not a resize", 5.seconds) { harness.session.picturePause.value == PicturePause.RESTART }
         until("a fresh stream", 5.seconds) { negotiation(harness.mac) == "coco" }
         until("its pictures") { harness.media.streamCount == 2 }
+        until("the end of the pause") { harness.session.picturePause.value == null }
         assertFalse(harness.session.state.value is State.Ended)
         harness.media.stopMedia()
         val ended = harness.ended()
@@ -338,6 +341,7 @@ class HighPerformanceSessionTest {
         harness.streaming()
         harness.session.requestDisplaySize(400, 300, 1)
         Thread.sleep(50)
+        assertEquals(PicturePause.RESIZE, harness.session.picturePause.value)
         harness.session.requestDisplaySize(480, 320, 1)
         harness.streaming(480, 320)
         assertEquals(mode(480, 320), harness.mac.configurations.last().single())

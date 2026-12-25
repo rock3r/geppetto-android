@@ -6,6 +6,7 @@ import android.view.Surface
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.emptyFlow
+import dev.sebastiano.geppetto.session.engine.PicturePause
 import dev.sebastiano.geppetto.session.engine.TransferProgress
 import dev.sebastiano.geppetto.session.engine.UploadFolder
 import dev.sebastiano.geppetto.session.engine.UploadSource
@@ -43,7 +44,7 @@ sealed interface SessionState {
 /** A pointer button on the Mac's mouse. */
 private val NO_CURSOR: StateFlow<CursorState> = kotlinx.coroutines.flow.MutableStateFlow(CursorState(isVisible = false))
 
-private val NOT_CHANGING: StateFlow<Boolean> = kotlinx.coroutines.flow.MutableStateFlow(false)
+private val NO_PAUSE: StateFlow<PicturePause?> = kotlinx.coroutines.flow.MutableStateFlow(null)
 
 enum class PointerButton { Primary, Secondary, Middle }
 
@@ -54,8 +55,8 @@ interface RemoteSession {
     /** The Mac's pointer: where it is and what it looks like. The video does not include it. */
     val cursor: StateFlow<CursorState> get() = NO_CURSOR
 
-    /** True while the Mac changes its display to a new size, and the picture is paused. */
-    val displayChanging: StateFlow<Boolean> get() = NOT_CHANGING
+    /** Why the picture stands still for a moment, or `null` while pictures arrive. */
+    val picturePause: StateFlow<PicturePause?> get() = NO_PAUSE
 
     /** Whether the Mac signed in with SRP and encrypts the session. Known once the session is streaming. */
     val macProvedItself: Boolean

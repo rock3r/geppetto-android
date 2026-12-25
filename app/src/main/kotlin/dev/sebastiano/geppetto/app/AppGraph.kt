@@ -7,6 +7,7 @@ import dev.sebastiano.geppetto.app.data.AppSettings
 import dev.sebastiano.geppetto.app.data.CredentialVault
 import dev.sebastiano.geppetto.app.data.MacDiscovery
 import dev.sebastiano.geppetto.app.data.MacStore
+import dev.sebastiano.geppetto.app.data.PhoneNetwork
 import dev.sebastiano.geppetto.app.data.PhoneVpn
 import dev.sebastiano.geppetto.app.data.currentNetwork
 import dev.sebastiano.geppetto.app.data.networks
@@ -89,12 +90,12 @@ class AppGraph(private val context: Context) {
         }
     }
 
-    /** Returns once the phone uses another network than [before]. */
-    suspend fun awaitOtherNetwork(before: android.net.Network?) {
-        networks(context).first { it != before }
+    /** Returns once the phone uses another network than [before], and it leads somewhere. */
+    suspend fun awaitOtherNetwork(before: PhoneNetwork?) {
+        networks(context).first { it != before && it.leadsSomewhere }
     }
 
-    fun network(): android.net.Network? = currentNetwork(context)
+    fun network(): PhoneNetwork? = currentNetwork(context)
 
     fun vpn(): PhoneVpn? = PhoneVpn.of(context)
 
