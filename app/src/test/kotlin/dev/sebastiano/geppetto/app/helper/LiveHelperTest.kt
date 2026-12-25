@@ -74,6 +74,11 @@ class LiveHelperTest {
                 val addresses = client.addresses()
                 println("live helper addresses: ${addresses.size}, ${addresses.count { it.vpn }} for a VPN")
                 assertTrue("this computer's own link is not an address for a phone", addresses.none { it.address.startsWith("127.") })
+                assertTrue("report" in client.features)
+                val report = client.report()
+                assertTrue(report.about, "macOS: Version" in report.about && " × " in report.about)
+                assertTrue("a log, or why there is none", report.log.isNotBlank())
+                println("live helper report: ${report.about}\nlog: ${report.log.length} characters")
                 println("live helper focus active: ${client.watchFocus()}")
                 client.unwatchFocus()
                 try {

@@ -10,6 +10,8 @@ import android.os.Build
 import android.os.PowerManager
 import dev.sebastiano.geppetto.app.AppGraph
 import dev.sebastiano.geppetto.app.BuildConfig
+import dev.sebastiano.geppetto.app.helper.HelperClient
+import dev.sebastiano.geppetto.app.helper.HelperProbe
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -17,14 +19,20 @@ import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.concurrent.TimeUnit
+import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** Gathers a [ProblemReport]. Each part is optional: one that cannot be read says so, and the rest still comes. */
 class ReportCollector(private val context: Context, private val graph: AppGraph) {
     suspend fun collect(): ProblemReport = withContext(Dispatchers.IO) {
         val time = ZonedDateTime.now()
         val sessions = graph.sessionLog.read()
+        // At the same time as the rest: it can take some seconds.
+        val mac = async { macReport() }
         val parts = buildList {
             add(part("phone.txt", "This phone", "Model, Android version, network type and decoders") { phone(time) })
             add(part("settings.txt", "Geppetto's settings", "Your choices, and what kind of address each Mac has") { settings() })
@@ -32,6 +40,9 @@ class ReportCollector(private val context: Context, private val graph: AppGraph)
                 val (name, text) = session
                 add(part("sessions/$name.log", if (index == 0) "Latest session" else "Earlier session", sessionTime(name)) { text })
             }
+            val (about, log) = mac.await()
+            add(part("mac.txt", "The Mac", "macOS version, displays and other remote desktop apps") { about })
+            if (log != null) add(part("mac-log.txt", "The Mac's log", "What macOS wrote about Screen Sharing in the last 20 minutes") { log })
             add(part("exits.txt", "Crashes and freezes", "Why Android closed Geppetto the last few times") { exits() })
             add(part("app-log.txt", "App log", "Android's log of Geppetto, and of no other app") { logcat() })
         }
@@ -41,6 +52,30 @@ class ReportCollector(private val context: Context, private val graph: AppGraph)
             about = "Geppetto ${BuildConfig.VERSION_NAME}, ${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}",
         )
     }
+
+    /** The helper's report about the Mac of the latest session, or why there is none. */
+    private suspend fun macReport(): MacReportText {
+        val last = graph.lastSession ?: return MacReportText("Connect to a Mac first, and make the report after that. It then has the Mac's side too.")
+        val helper = graph.macStore.find(last.macId)?.helperId?.let(graph.helperStore::helper)
+            ?: return MacReportText("This phone is not paired with Geppetto Helper on the Mac.")
+        return try {
+            withTimeoutOrNull(MAC_LIMIT) {
+                val port = HelperProbe.findById(last.host, helper.id) ?: return@withTimeoutOrNull MacReportText("Geppetto Helper did not answer.")
+                val client = HelperClient.connect(last.host, port, helper, graph.helperStore)
+                client.use {
+                    if ("report" !in it.features) return@use MacReportText("Geppetto Helper ${it.version} is too old for this. Update it first.")
+                    val report = it.report()
+                    MacReportText(report.about, report.log)
+                }
+            } ?: MacReportText("Geppetto Helper took too long.")
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            MacReportText("Geppetto Helper could not be asked: $error")
+        }
+    }
+
+    private data class MacReportText(val about: String, val log: String? = null)
 
     /** Scrubs what [read] returns, whatever it is: a part cannot leave that out. */
     private fun part(fileName: String, title: String, summary: String, read: () -> String): ReportPart {
@@ -139,6 +174,7 @@ class ReportCollector(private val context: Context, private val graph: AppGraph)
     companion object {
         /** The log tag of notes that may name people and files, in debug builds. Reports leave it out. */
         const val DETAILS_TAG = "GeppettoDetails"
+        private val MAC_LIMIT = 30.seconds
         private const val MEGABYTE = 1024 * 1024
         private const val MAX_EXITS = 10
         private const val MAX_TRACE = 256 * 1024

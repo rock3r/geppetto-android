@@ -10,6 +10,8 @@ public protocol HelperServices: AnyObject {
     func spaces() throws -> JSON
     /// The addresses that reach this Mac.
     func addresses() throws -> JSON
+    /// Collects the Mac's side of a problem report, and calls `done` on the main thread.
+    func report(done: @escaping (JSON) -> Void)
     /// Starts focus events for `watcher`. Returns `["active": Bool]`; when the Accessibility
     /// permission is missing, `active` is false and events start once it is granted.
     func addFocusWatcher(_ watcher: ObjectIdentifier) -> JSON
@@ -53,7 +55,7 @@ public struct HelperInfo {
 }
 
 public final class ServerProtocol {
-    public static let features = ["shortcuts", "displays", "spaces", "focus", "events", "addresses"]
+    public static let features = ["shortcuts", "displays", "spaces", "focus", "events", "addresses", "report"]
 
     public struct Output {
         public var frames: [Data] = []
@@ -76,6 +78,13 @@ public final class ServerProtocol {
     private let random: RandomSource
     private let updater: HelperUpdater?
     private var update: UpdateReceiver?
+
+    private enum Report {
+        case collecting
+        case ready(JSON)
+    }
+
+    private var report: Report?
     private var phase = Phase.start
     // The ciphers live outside `phase` so that an event sealed while a request is handled (the focus
     // watcher reports at once) moves the same counter as the response. A copy would reuse a nonce.
@@ -159,6 +168,7 @@ public final class ServerProtocol {
             holdsPairing = false
         }
         update = nil
+        report = nil
         phase = .closed
         sendCipher = nil
         receiveCipher = nil
@@ -272,6 +282,7 @@ public final class ServerProtocol {
             case "displays.list": return Message.response(id: id, result: try services.displays())
             case "spaces.list": return Message.response(id: id, result: try services.spaces())
             case "addresses.list": return Message.response(id: id, result: try services.addresses())
+            case "report.get": return Message.response(id: id, result: nextReport())
             case "focus.watch":
                 watchingFocus = true
                 return Message.response(id: id, result: services.addFocusWatcher(ObjectIdentifier(self)))
@@ -293,6 +304,22 @@ public final class ServerProtocol {
         } catch {
             return Message.response(id: id, error: HelperError("failed", String(describing: error)))
         }
+    }
+
+    /// Collecting takes a while, and an answer must come at once: the first request starts it, and the
+    /// phone asks again until it is ready.
+    private func nextReport() -> JSON {
+        switch report {
+        case let .ready(result):
+            report = nil
+            return result.merging(["ready": true]) { $1 }
+        case .collecting:
+            break
+        case nil:
+            report = .collecting
+            services.report { [weak self] result in self?.report = .ready(result) }
+        }
+        return ["ready": false]
     }
 
     /// An update arrives in pieces, because a frame holds at most 1 MiB. Any error drops what has arrived.

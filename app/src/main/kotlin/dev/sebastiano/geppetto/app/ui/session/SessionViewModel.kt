@@ -191,6 +191,7 @@ class SessionViewModel(
         val saved = graph.macStore.find(mac.id) ?: mac
         val found = graph.macRoute.find(saved)
         host = found ?: mac.host
+        graph.lastSession = AppGraph.LastSession(mac.id, host)
         // Now, not when the picture arrives: the login takes a few seconds, and the helper does not need it.
         // A link from an earlier try can look alive long after the phone changed networks, so start again.
         if (lookedForHelper) helper.retry() else helper.start()

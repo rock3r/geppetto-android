@@ -19,11 +19,15 @@ import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
+
+/** What the helper adds to a problem report: facts about the Mac, and what macOS logged about Screen Sharing. */
+data class MacReport(val about: String, val log: String)
 
 /**
  * An open, authenticated and encrypted connection to a paired Geppetto Helper.
@@ -80,6 +84,15 @@ class HelperClient private constructor(
     suspend fun addresses(): List<MacAddress> {
         val array = request("addresses.list").optJSONArray("addresses") ?: return emptyList()
         return MacAddress.listFromJson(array).take(MAX_ADDRESSES)
+    }
+
+    /** The Mac's side of a problem report. Only for a helper with the feature `report`. */
+    suspend fun report(): MacReport {
+        while (true) {
+            val answer = request("report.get")
+            if (answer.optBoolean("ready")) return MacReport(answer.optString("about"), answer.optString("log"))
+            delay(REPORT_PAUSE_MS)
+        }
     }
 
     /**
@@ -186,12 +199,13 @@ class HelperClient private constructor(
         /** For each step of connecting. A tunnel can be slow; the session does not wait for this. */
         const val CONNECT_TIMEOUT_MS = 5_000
         const val REQUEST_TIMEOUT_MS = 5_000L
+        private const val REPORT_PAUSE_MS = 300L
         private const val PIECE_TIMEOUT_MS = 60_000L
         private const val INSTALL_TIMEOUT_MS = 60_000L
 
         /** A frame holds 1 MiB, and Base64 makes the bytes a third larger. */
         private const val UPDATE_PIECE = 256 * 1024
-        val FEATURES = listOf("shortcuts", "displays", "spaces", "focus", "events", "addresses")
+        val FEATURES = listOf("shortcuts", "displays", "spaces", "focus", "events", "addresses", "report")
 
         /** As many as the helper sends. */
         private const val MAX_ADDRESSES = 16

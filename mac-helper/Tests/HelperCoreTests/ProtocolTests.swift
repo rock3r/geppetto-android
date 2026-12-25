@@ -11,6 +11,8 @@ final class FakeServices: HelperServices {
     func displays() throws -> JSON { ["displays": [["id": 1, "name": "Built-in", "main": true]]] }
     func spaces() throws -> JSON { throw HelperError.unsupported("no SkyLight in tests") }
     func addresses() throws -> JSON { ["addresses": [["address": "100.64.0.7", "vpn": true]]] }
+    var reportDone: ((JSON) -> Void)?
+    func report(done: @escaping (JSON) -> Void) { reportDone = done }
     func addFocusWatcher(_ watcher: ObjectIdentifier) -> JSON {
         watchers.insert(watcher)
         onAddWatcher?()
@@ -139,6 +141,14 @@ final class ProtocolTests: XCTestCase {
         XCTAssertEqual((spaces["error"] as? JSON)?["code"] as? String, "unsupported")
         let addresses = try phone.request(connection, "addresses.list")
         XCTAssertEqual(((addresses["result"] as? JSON)?["addresses"] as? [JSON])?.first?["address"] as? String, "100.64.0.7")
+        // A report is collected in the background, and the phone asks until it is there.
+        XCTAssertEqual((try phone.request(connection, "report.get")["result"] as? JSON)?["ready"] as? Bool, false)
+        XCTAssertEqual((try phone.request(connection, "report.get")["result"] as? JSON)?["ready"] as? Bool, false)
+        services.reportDone?(["about": "macOS", "log": "lines"])
+        let report = try phone.request(connection, "report.get")["result"] as? JSON
+        XCTAssertEqual(report?["ready"] as? Bool, true)
+        XCTAssertEqual(report?["about"] as? String, "macOS")
+        XCTAssertEqual((try phone.request(connection, "report.get")["result"] as? JSON)?["ready"] as? Bool, false, "the next one is new")
         let switchSpace = try phone.request(connection, "spaces.switch")
         XCTAssertEqual((switchSpace["error"] as? JSON)?["code"] as? String, "unsupported")
         let unknown = try phone.request(connection, "files.read")

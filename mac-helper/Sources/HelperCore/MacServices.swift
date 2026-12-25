@@ -99,6 +99,16 @@ public final class MacServices: HelperServices {
         return ["AppleSymbolicHotKeys": Message.jsonSafe(value)]
     }
 
+    // MARK: Problem report
+
+    public func report(done: @escaping (JSON) -> Void) {
+        let displays = (try? displays()) ?? [:]
+        DispatchQueue.global(qos: .userInitiated).async {
+            let result = MacReport.collect(displays: displays, version: HelperInfo.bundleVersion)
+            DispatchQueue.main.async { done(result) }
+        }
+    }
+
     // MARK: Displays
 
     public func displays() throws -> JSON {
