@@ -10,6 +10,7 @@ import android.os.Looper
 import android.provider.MediaStore
 import android.view.PixelCopy
 import android.view.SurfaceView
+import dev.sebastiano.geppetto.app.ui.scan.QrReader
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -24,21 +25,7 @@ import kotlinx.coroutines.withContext
  * was no picture to copy.
  */
 suspend fun saveScreenshot(context: Context, view: SurfaceView, macName: String): String? {
-    if (!view.holder.surface.isValid) return null
-    // The buffer keeps the picture's own size (setFixedSize), not the view's.
-    val frame = view.holder.surfaceFrame
-    if (frame.width() <= 0 || frame.height() <= 0) return null
-    val bitmap = Bitmap.createBitmap(frame.width(), frame.height(), Bitmap.Config.ARGB_8888)
-    val copied = suspendCancellableCoroutine { continuation ->
-        try {
-            PixelCopy.request(view, bitmap, { result ->
-                if (continuation.isActive) continuation.resume(result == PixelCopy.SUCCESS)
-            }, Handler(Looper.getMainLooper()))
-        } catch (_: IllegalArgumentException) {
-            continuation.resume(false)
-        }
-    }
-    if (!copied) return null
+    val bitmap = copyPicture(view) ?: return null
     return withContext(Dispatchers.IO) {
         val stamp = SimpleDateFormat("yyyy-MM-dd 'at' HH.mm.ss", Locale.ROOT).format(Date())
         val name = "${macName.replace(Regex("[/\\\\:*?\"<>|]"), "_")} $stamp.png"
@@ -62,5 +49,36 @@ suspend fun saveScreenshot(context: Context, view: SurfaceView, macName: String)
         } finally {
             bitmap.recycle()
         }
+    }
+}
+
+/** The Mac's picture as the phone last drew it, at the stream's full size. Nothing that lies over it is in the copy. */
+internal suspend fun copyPicture(view: SurfaceView): Bitmap? {
+    if (!view.holder.surface.isValid) return null
+    // The buffer keeps the picture's own size (setFixedSize), not the view's.
+    val frame = view.holder.surfaceFrame
+    if (frame.width() <= 0 || frame.height() <= 0) return null
+    val bitmap = Bitmap.createBitmap(frame.width(), frame.height(), Bitmap.Config.ARGB_8888)
+    val copied = suspendCancellableCoroutine { continuation ->
+        try {
+            PixelCopy.request(view, bitmap, { result ->
+                if (continuation.isActive) continuation.resume(result == PixelCopy.SUCCESS)
+            }, Handler(Looper.getMainLooper()))
+        } catch (_: IllegalArgumentException) {
+            continuation.resume(false)
+        }
+    }
+    return bitmap.takeIf { copied }
+}
+
+/** The text of a QR code in the Mac's picture now, if there is one. */
+internal suspend fun readQrCode(view: SurfaceView): String? {
+    val picture = copyPicture(view) ?: return null
+    return withContext(Dispatchers.Default) {
+        val pixels = IntArray(picture.width * picture.height)
+        picture.getPixels(pixels, 0, picture.width, 0, 0, picture.width, picture.height)
+        val size = picture.width to picture.height
+        picture.recycle()
+        QrReader().read(pixels, size.first, size.second)
     }
 }

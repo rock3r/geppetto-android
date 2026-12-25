@@ -30,6 +30,8 @@ notes are the section for that version, followed by the list of commits since th
 - Add a Mac by scanning a code. Choose Pair a Phone in Geppetto Helper on the Mac, then Add a Mac and
   Scan a code on the phone. This saves the Mac with all its addresses and pairs the phone, with nothing
   to type but the password. Geppetto asks for the camera only on that screen.
+- Pair with Geppetto Helper during a session with one tap. The Mac shows its code, and Geppetto reads it from
+  the picture. You can still type the six digits.
 - When the phone loses the network during a session, Geppetto says so and reconnects by itself. It tries for
   two minutes, and at once when the phone gets another network, also under a VPN.
 - A moving shape shows that Geppetto is busy while it connects or reconnects.
@@ -52,7 +54,7 @@ notes are the section for that version, followed by the list of commits since th
 ### Fixed
 
 - If the helper ran on the Mac but showed no code, Geppetto said that it was ready to pair, and only in the helper's
-  sheet. Geppetto now asks to pair by itself, and the Mac shows the code when the phone connects.
+  sheet. Geppetto now offers to pair by itself, and the Mac shows the code when you tap Pair.
 - Geppetto often got no answer from the helper on a Mac with Little Snitch or another network filter. It now
   waits a moment before its first message, and tries up to three times.
 - The code field turned red for a moment after the helper had paired. Pairing now also shows that it is working.

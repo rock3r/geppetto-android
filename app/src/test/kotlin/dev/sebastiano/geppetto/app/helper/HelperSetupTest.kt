@@ -13,6 +13,7 @@ import java.time.Instant
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import kotlin.coroutines.EmptyCoroutineContext
+import kotlinx.coroutines.async
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.TestScope
@@ -166,39 +167,34 @@ class HelperSetupTest {
     }
 
     @Test
-    fun theMacIsAskedForACodeOnce() = runTest {
+    fun theMacShowsACodeOnlyWhenTheUserAsks() = runTest {
         val asks = canPair.copy(takesRequests = true)
-        // Bonjour finds it first. Only the helper itself says that it takes requests.
-        link.status.value = canPair
-        val setup = setup()
-        assertEquals("an older helper is not asked", 0, codeRequests)
-        link.onLook = { link.status.value = asks.copy(showsCode = true) }
         link.status.value = asks
+        val setup = setup()
+        advanceTimeBy(20_000)
+        assertEquals(Step.Pair(asks), setup.step.value)
+        assertEquals(0, codeRequests)
+        link.onLook = { link.status.value = asks.copy(showsCode = true) }
+        val shown = async { setup.showCode() }
+        val again = async { setup.showCode() }
         runCurrent()
-        assertEquals(1, codeRequests)
         assertEquals(HelperSetup.CodeRequest(running = true), setup.codeRequest.value)
-        advanceTimeBy(1_000)
+        assertTrue(shown.await() && again.await())
+        assertEquals("two taps are one request", 1, codeRequests)
         assertEquals(Step.Pair(asks.copy(showsCode = true)), setup.step.value)
         assertEquals(HelperSetup.CodeRequest(), setup.codeRequest.value)
-        // The code ran out, or someone closed it on the Mac.
-        link.status.value = asks
-        advanceTimeBy(20_000)
-        assertEquals(1, codeRequests)
-        setup.showCode()
-        advanceTimeBy(1_000)
-        assertEquals("the user asked", 2, codeRequests)
     }
 
     @Test
     fun aRequestThatShowsNoCodeSaysSo() = runTest {
         link.status.value = canPair.copy(takesRequests = true)
         val setup = setup()
-        advanceTimeBy(20_000)
-        assertEquals(HelperSetup.CodeRequest(problem = "The Mac did not show a code."), setup.codeRequest.value)
+        val noCode = HelperSetup.CodeRequest(problem = "The Mac did not show a code.")
+        assertFalse("no answer in time", setup.showCode())
+        assertEquals(noCode, setup.codeRequest.value)
         requestError = IllegalStateException()
-        setup.showCode()
-        runCurrent()
-        assertEquals(HelperSetup.CodeRequest(problem = "The Mac did not show a code."), setup.codeRequest.value)
+        assertFalse("the copy failed", setup.showCode())
+        assertEquals(noCode, setup.codeRequest.value)
         assertEquals(2, codeRequests)
     }
 
@@ -206,21 +202,13 @@ class HelperSetupTest {
     fun aMacThatLostItsPairingIsAskedAgain() = runTest {
         // It had the helper before, so there is nothing to install.
         mayOffer = false
-        link.status.value = canPair.copy(takesRequests = true)
+        val asks = canPair.copy(takesRequests = true)
+        link.status.value = asks
         val setup = setup()
-        assertEquals(1, codeRequests)
+        assertEquals(Step.Pair(asks), setup.step.value)
         setup.neverOffer()
         assertFalse(mayAsk)
         assertNull(setup.step.value)
-    }
-
-    @Test
-    fun aMacThatTheUserRuledOutIsNotAsked() = runTest {
-        mayAsk = false
-        link.status.value = canPair.copy(takesRequests = true)
-        setup()
-        advanceTimeBy(20_000)
-        assertEquals(0, codeRequests)
     }
 
     @Test

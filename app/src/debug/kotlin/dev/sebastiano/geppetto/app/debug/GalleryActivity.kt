@@ -184,7 +184,7 @@ private fun Scene(scene: String) = when (scene) {
         Session(SessionState.Streaming(desktop.width, desktop.height), desktop = desktop)
     }
     "helper-offer", "helper-copy", "helper-open", "helper-pair", "helper-no-code", "helper-ask", "helper-update", "helper-refused" ->
-        Session(SessionState.Streaming(1920, 1080), rememberHelperSetup(scene))
+        Session(SessionState.Streaming(1920, 1080), rememberHelperSetup(scene), desktop = if (scene == "helper-ask") remember(::desktopWithCode) else null)
     // From connecting to the picture, to see the curtain go up.
     "curtain" -> {
         var state by remember { mutableStateOf<SessionState>(SessionState.StartingVideo) }
@@ -273,6 +273,16 @@ private fun sampleApp(): ByteArray = java.io.ByteArrayOutputStream().also { out 
     java.util.zip.ZipOutputStream(out).use { it.putNextEntry(java.util.zip.ZipEntry("Geppetto Helper.app/")) }
 }.toByteArray()
 
+/** A Mac's picture with the QR code of the helper that wants to pair, for Geppetto to read. */
+private fun desktopWithCode(): Bitmap {
+    val text = """{"geppetto":1,"name":"Mac Studio","user":"maria","id":"id","code":"271828","addresses":[{"address":"192.0.2.1","vpn":false}]}"""
+    val code = com.google.zxing.qrcode.QRCodeWriter().encode(text, com.google.zxing.BarcodeFormat.QR_CODE, 440, 440)
+    return Bitmap.createBitmap(1920, 1080, Bitmap.Config.ARGB_8888).apply {
+        eraseColor(Color.rgb(40, 80, 140))
+        for (y in 0 until 440) for (x in 0 until 440) setPixel(740 + x, 200 + y, if (code[x, y]) Color.BLACK else Color.WHITE)
+    }
+}
+
 /** The real install steps, against a helper that is not there. */
 @Composable
 private fun rememberHelperSetup(scene: String): HelperSetup {
@@ -297,7 +307,10 @@ private fun rememberHelperSetup(scene: String): HelperSetup {
                 app.name
             },
             upload = { file, _ -> file.name },
-            requestCode = { delay(3_000) },
+            requestCode = {
+                delay(1_000)
+                (link.status.value as? HelperStatus.CanPair)?.let { link.status.value = it.copy(showsCode = true) }
+            },
             offerAfter = 100.milliseconds,
         ).also {
             it.start()

@@ -186,8 +186,8 @@ fun SessionScreen(
     val imeOpen = WindowInsets.isImeVisible
     val helperStatus = helper?.status?.collectAsStateWithLifecycle()?.value ?: HelperStatus.NotFound
     val setupStep = helperSetup?.step?.collectAsStateWithLifecycle()?.value
-    // Without a code there is no field for it yet, and the user may need the keyboard to get one on the Mac.
-    val typingCode = (setupStep as? HelperSetup.Step.Pair)?.helper?.showsCode == true
+    // The card has a field for the code only when the user has to type it. Until then, the keyboard is for the Mac.
+    var typingCode by remember { mutableStateOf(false) }
     val helperFocus = helper?.focus?.collectAsStateWithLifecycle()?.value
     val helperDisplays = helper?.displays?.collectAsStateWithLifecycle()?.value.orEmpty()
     val helperSpaces = helper?.spaces?.collectAsStateWithLifecycle()?.value.orEmpty()
@@ -228,13 +228,17 @@ fun SessionScreen(
     // Files shared from another app: the Files sheet opens to offer them once the Mac is on screen.
     LaunchedEffect(streaming, sharedFiles) { if (streaming && sharedFiles.isNotEmpty()) filesOpen = true }
     val codeRequest = helperSetup?.codeRequest?.collectAsStateWithLifecycle()?.value ?: HelperSetup.CodeRequest()
+    val pairing = PairActions(
+        onPair = { code -> if (helper == null) "The helper is not available." else helper.pair(code) },
+        codeRequest = codeRequest,
+        onShowCode = { helperSetup?.showCode() == true },
+        onReadCode = { id -> helper?.readCode(id) { surface.view?.let { readQrCode(it) } } },
+    )
     val helperSheet = HelperSheetState(
         status = helperStatus,
         displays = helperDisplays,
         spaces = helperSpaces,
-        onPair = { code -> if (helper == null) "The helper is not available." else helper.pair(code) },
-        codeRequest = codeRequest,
-        onShowCode = { helperSetup?.showCode() },
+        pairing = pairing,
         onRetry = { helper?.retry() },
         onLook = { if (helper != null) helper.lookNow() else "The helper is not available." },
         onInstall = helperSetup?.takeIf { it.bundledVersion != null && session.canTransferFiles }?.let {
@@ -417,9 +421,8 @@ fun SessionScreen(
                 HelperSetupActions(
                     onInstall = helperSetup::install,
                     onUpdate = helperSetup::update,
-                    onPair = { code -> if (helper == null) "The helper is not available." else helper.pair(code) },
-                    codeRequest = codeRequest,
-                    onShowCode = helperSetup::showCode,
+                    pairing = pairing,
+                    onCodeField = { typingCode = it },
                     onDismiss = helperSetup::dismiss,
                     onNeverOffer = helperSetup::neverOffer,
                 ),

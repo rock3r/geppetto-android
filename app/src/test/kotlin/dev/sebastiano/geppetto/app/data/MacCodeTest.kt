@@ -40,4 +40,13 @@ class MacCodeTest {
         }
         assertNull(QrReader().read(ByteArray(stride * size), stride, size, size))
     }
+
+    @Test
+    fun aSmallCodeInALargePictureIsFound() {
+        val (width, height) = 1440 to 3208
+        val code = QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, 440, 440, mapOf(EncodeHintType.CHARACTER_SET to "UTF-8"))
+        val picture = IntArray(width * height) { if ((it / width / 90 + it % width / 70) % 2 == 0) 0xFF5A96DC.toInt() else 0xFF14285A.toInt() }
+        for (y in 0 until 440) for (x in 0 until 440) picture[(1200 + y) * width + 500 + x] = if (code[x, y]) 0xFF000000.toInt() else -1
+        assertEquals(text, QrReader().read(picture, width, height))
+    }
 }

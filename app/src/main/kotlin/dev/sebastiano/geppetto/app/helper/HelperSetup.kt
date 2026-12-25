@@ -91,7 +91,6 @@ class HelperSetup(
     private var updateOffered = false
     private var codeShown = false
     private var askedToPair = false
-    private var askedForCode = false
     private var asking: Job? = null
     private val _codeRequest = MutableStateFlow(CodeRequest())
 
@@ -132,11 +131,7 @@ class HelperSetup(
                     null -> if (newCode || firstTime) _step.value = Step.Pair(status)
                     else -> Unit
                 }
-                if (_step.value is Step.Pair) {
-                    askedToPair = true
-                    // Once by itself: a code that ran out, or that someone closed on the Mac, stays away.
-                    if (!askedForCode && status.takesRequests && !status.showsCode && mayAskToPair()) showCode()
-                }
+                if (_step.value is Step.Pair) askedToPair = true
             }
             is HelperStatus.Connected -> {
                 // This Mac has the helper. If it is removed later, that was the user's choice.
@@ -166,10 +161,14 @@ class HelperSetup(
         }
     }
 
-    /** Has the Mac show a pairing code. The code's field appears when the helper says that it does. */
-    fun showCode() {
-        if (asking?.isActive == true) return
-        askedForCode = true
+    /** Has the Mac show a pairing code. Returns whether it does. */
+    suspend fun showCode(): Boolean {
+        if (asking?.isActive != true) ask()
+        asking?.join()
+        return _codeRequest.value.problem == null
+    }
+
+    private fun ask() {
         _codeRequest.value = CodeRequest(running = true)
         asking = scope.launch {
             val problem = try {

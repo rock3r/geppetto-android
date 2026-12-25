@@ -111,7 +111,8 @@ There is no other update path. The helper never contacts the internet, so it nee
   whose screen it shows.
 - Pairing uses a six-digit code. The user chooses "Pair a Phone…" in the helper's menu. The helper
   then shows a fresh random code in the menu and next to its menu bar icon, for five minutes. The
-  user reads it on the session screen and types it on the phone. Both sides use the code in SRP-6a,
+  phone reads it from the picture of the session (see [Asking for a code](#asking-for-a-code)), or the
+  user types it on the phone. Both sides use the code in SRP-6a,
   a password-authenticated key exchange (see [Pairing](#pairing)). Each side then stores the other's
   long-term public key.
 - A wrong code fails. The helper allows three tries per pairing window. After the third wrong code,
@@ -154,25 +155,30 @@ Since version 0.2.0, Geppetto also asks the address that the session uses.
   the port can ask.
 - The answer is not proof of anything. Pairing and the key exchange work as on the local network, and
   prove who is there.
-- When the pairing window opens, the phone shows the code field by itself. If the helper runs without a code and
+- When the pairing window opens, the phone offers to pair by itself. If the helper runs without a code and
   is not paired, the phone says so once in each session, with the two ways to get a code. "Pair with the helper" in
   the helper's sheet looks at once, and says what to check if nothing answers.
 
 ## Asking for a code
 
-A helper that shows no code would wait without a sign. So Geppetto asks the Mac to show one. This needs
-version 0.3.0 of the app and of the helper.
+In a session, pairing takes one tap. Geppetto asks the Mac to show the code and reads it from the picture. The
+camera cannot help there, because the Mac's own screen is dark. This needs version 0.3.0 of the app and of the helper.
 
 1. The helper's answer to `who` says `codeRequests: true` if it takes requests.
-2. If the phone is not paired, and the helper runs for the user of the session, Geppetto copies a small file
+2. If the phone is not paired, and the helper runs for the user of the session, Geppetto shows a Pair button.
+   When the user taps it, Geppetto copies a small file
    to `~/Library/Application Support/Geppetto Helper/Requests`. It uses the file copy of the Screen Sharing
    session. The file holds `{"type":"show-code","version":1}`.
 3. The helper watches that folder. It removes the file, opens the pairing window and shows the code. If the
    window is already open, the code stays the same.
-4. The user types the code on the phone, as always.
+4. For at most 6 seconds, Geppetto looks for the window's QR code in the picture of the session. It accepts only
+   a code with the ID of the helper that answered, and then pairs with its six digits, as if the user had typed
+   them. Geppetto never looks for codes at another time, and the picture stays on the phone.
+5. If it finds no code, or pairing fails, the user types the six digits.
 
-Geppetto does this by itself once in each session, and again when the user taps "Show code". "Don't ask again"
-on the card turns it off for that Mac.
+Geppetto offers this by itself once in each session. "Don't ask again" on the card turns that off for that Mac.
+Anything on the Mac's screen can show a QR code, such as a web page. A false one cannot pair the phone, because
+the exchange (see [Pairing](#pairing)) works only if the helper has the same six digits.
 
 Why a file, and not a message to the helper's port: anyone who can reach the port could send the message. They
 could open windows on the Mac's screen, and get three new tries at the code each time. Only someone who can use

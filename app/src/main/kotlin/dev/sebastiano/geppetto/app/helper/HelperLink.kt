@@ -7,6 +7,7 @@ import dev.sebastiano.geppetto.app.shortcuts.ShortcutSet
 import java.io.IOException
 import java.net.InetAddress
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.measureTimedValue
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -171,6 +172,13 @@ class HelperLink(
         } else {
             connect(helper, paired)
         }
+    }
+
+    /** Reads the code of the helper with this [id] from the Mac's picture; see [findPairingCode]. */
+    suspend fun readCode(id: String, read: suspend () -> String?): String? {
+        val (code, time) = measureTimedValue { findPairingCode(id, read = read) }
+        log("helper: ${if (code != null) "read the code from the picture" else "found no code in the picture"} after ${time.inWholeMilliseconds} ms")
+        return code
     }
 
     /** Pairs with the helper using the code its menu shows. Returns a message for the user on failure. */

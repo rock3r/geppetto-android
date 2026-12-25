@@ -21,7 +21,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -30,11 +29,13 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,16 +55,24 @@ import dev.sebastiano.geppetto.app.shortcuts.MacAction
 import dev.sebastiano.geppetto.app.ui.closeOnEscape
 import kotlinx.coroutines.launch
 
+/** What [PairForm] can do. */
+class PairActions(
+    /** Pairs with a code; returns a message for the user on failure. */
+    val onPair: suspend (String) -> String?,
+    /** How asking the Mac for a code goes. */
+    val codeRequest: HelperSetup.CodeRequest,
+    /** Has the Mac show a pairing code. Returns whether it does. */
+    val onShowCode: suspend () -> Boolean,
+    /** Reads the code of the helper with this ID from the Mac's picture; `null` if it is not there. */
+    val onReadCode: suspend (String) -> String?,
+)
+
 /** What the session's sheets show about Geppetto Helper and what it told. */
 class HelperSheetState(
     val status: HelperStatus,
     val displays: List<HelperDisplay>,
     val spaces: List<HelperDisplaySpaces>,
-    /** Pairs with the code from the helper's menu; returns a message for the user on failure. */
-    val onPair: suspend (String) -> String?,
-    val codeRequest: HelperSetup.CodeRequest,
-    /** Has the Mac show a pairing code. */
-    val onShowCode: () -> Unit,
+    val pairing: PairActions,
     val onRetry: () -> Unit,
     /** Looks for the helper now; returns a message for the user if none answers. */
     val onLook: suspend () -> String?,
@@ -164,7 +173,7 @@ fun HelperSheet(state: HelperSheetState, onDismiss: () -> Unit) = ModalBottomShe
                 LookForHelper(state.onLook)
                 state.onInstall?.let { TextButton(onClick = it) { Text("Add the helper to this Mac") } }
             }
-            is HelperStatus.CanPair -> PairForm(status, state.onPair, state.codeRequest, state.onShowCode, fieldWithoutCode = !status.takesRequests)
+            is HelperStatus.CanPair -> PairForm(status, state.pairing, fieldWithoutCode = !status.takesRequests)
             is HelperStatus.Connected -> {
                 Note(
                     if (status.focusWatched) {
@@ -202,78 +211,123 @@ private fun LookForHelper(onLook: suspend () -> String?) {
     problem?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
 }
 
+/**
+ * Pairs with one tap: the Mac shows its code, and Geppetto reads it from the picture. The six digits are for a
+ * helper that cannot be asked, and for when the picture did not help.
+ */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun PairForm(
     status: HelperStatus.CanPair,
-    onPair: suspend (String) -> String?,
-    codeRequest: HelperSetup.CodeRequest,
-    onShowCode: () -> Unit,
+    actions: PairActions,
     /** Offers the field even if the Mac says that it shows no code: a helper from before 0.2.0 cannot tell. */
     fieldWithoutCode: Boolean,
+    /** Whether there is a field to type the code in. */
+    onField: (Boolean) -> Unit = {},
 ) {
     var code by remember { mutableStateOf("") }
     var problem by remember { mutableStateOf<String?>(null) }
-    var pairing by remember { mutableStateOf(false) }
+    var working by remember { mutableStateOf<String?>(null) }
+    var typesCode by remember { mutableStateOf(false) }
+    var typedWrong by remember { mutableStateOf(false) }
     var showsCode by remember { mutableStateOf(status.showsCode) }
     // The Mac hides the code as soon as it accepts it, a moment before the helper is connected.
-    LaunchedEffect(status.showsCode, pairing) { if (!pairing) showsCode = status.showsCode }
+    LaunchedEffect(status.showsCode, working) { if (working == null) showsCode = status.showsCode }
     val scope = rememberCoroutineScope()
+    suspend fun pairWith(digits: String) {
+        working = "Pairing…"
+        problem = actions.onPair(digits)
+        // After a success this form goes away: leave it as it is until then.
+        if (problem != null) {
+            working = null
+            code = ""
+        }
+    }
     fun submit() {
-        if (code.length != 6 || pairing) return
-        pairing = true
+        if (code.length != 6 || working != null) return
         problem = null
+        typedWrong = false
         scope.launch {
-            problem = onPair(code)
-            // After a success this form goes away: leave it as it is until then.
-            if (problem != null) {
-                pairing = false
-                code = ""
+            pairWith(code)
+            typedWrong = problem != null
+        }
+    }
+    fun pairFromPicture() {
+        if (working != null) return
+        problem = null
+        working = "Asking the Mac…"
+        scope.launch {
+            if (!status.showsCode && !actions.onShowCode()) {
+                working = null
+                return@launch
+            }
+            working = "Reading the code…"
+            val digits = actions.onReadCode(status.helper.helperId)
+            if (digits != null) {
+                pairWith(digits)
+                if (problem != null) typesCode = true
+            } else {
+                working = null
+                typesCode = true
+                problem = "Geppetto could not read the code from the picture."
             }
         }
+    }
+    val hasField = if (status.takesRequests) typesCode && showsCode else showsCode || fieldWithoutCode
+    val currentOnField by rememberUpdatedState(onField)
+    DisposableEffect(hasField) {
+        currentOnField(hasField)
+        onDispose { currentOnField(false) }
     }
     val user = status.helper.userName.takeIf { it.isNotBlank() }?.let { " for $it" }.orEmpty()
     val helper = "The helper on ${status.helper.computerName}$user"
     Note(
         when {
-            showsCode -> "$helper is ready to pair. Type the six-digit code it shows on the Mac."
-            codeRequest.running -> "$helper is not paired with this phone. Asking the Mac to show a code…"
+            hasField && showsCode -> "$helper is ready to pair. Type the six-digit code it shows on the Mac."
+            status.takesRequests -> buildString {
+                append("$helper is not paired with this phone. ")
+                val failed = actions.codeRequest.problem
+                if (failed != null) append("$failed Try again, or choose Pair a Phone in its menu on the Mac.")
+                else append("Tap Pair: the Mac shows a code, and Geppetto reads it for you.")
+            }
             else -> buildString {
                 append("$helper is not paired with this phone. ")
-                codeRequest.problem?.let { append("$it ") }
-                append("To get a code, ")
-                if (status.takesRequests) append("tap Show code. You can also ")
-                append("open Geppetto Helper on the Mac again, or choose Pair a Phone in its menu.")
+                append("To get a code, open Geppetto Helper on the Mac again, or choose Pair a Phone in its menu.")
                 append(if (fieldWithoutCode) " Then type the code here." else " Geppetto then asks for the code.")
             }
         },
     )
-    if (!showsCode && codeRequest.running) LinearProgressIndicator(Modifier.fillMaxWidth().padding(vertical = 8.dp))
-    if (!showsCode && !codeRequest.running && status.takesRequests) Button(onClick = onShowCode) { Text("Show code") }
-    if (!showsCode && !fieldWithoutCode) return
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        OutlinedTextField(
-            value = code,
-            // Not readOnly: that closes the keyboard, and the card jumps.
-            onValueChange = { text -> if (!pairing) code = text.filter(Char::isDigit).take(6) },
-            label = { Text("Code") },
-            singleLine = true,
-            isError = problem != null,
-            // The keyboard covers the Pair button in landscape: its Done key pairs as well.
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { submit() }),
-            modifier = Modifier.weight(1f),
-        )
-        Button(
-            onClick = ::submit,
-            enabled = code.length == 6,
-        ) {
-            if (pairing) {
-                CircularProgressIndicator(Modifier.padding(end = 8.dp).size(18.dp), color = LocalContentColor.current, strokeWidth = 2.dp)
-            }
-            Text(if (pairing) "Pairing…" else "Pair")
+    problem?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
+    if (hasField) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            OutlinedTextField(
+                value = code,
+                // Not readOnly: that closes the keyboard, and the card jumps.
+                onValueChange = { text -> if (working == null) code = text.filter(Char::isDigit).take(6) },
+                label = { Text("Code") },
+                singleLine = true,
+                isError = typedWrong,
+                // The keyboard covers the Pair button in landscape: its Done key pairs as well.
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { submit() }),
+                modifier = Modifier.weight(1f),
+            )
+            Button(onClick = ::submit, enabled = code.length == 6) { PairLabel(working) }
+        }
+    } else if (status.takesRequests) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = ::pairFromPicture) { PairLabel(working) }
+            if (showsCode && working == null) TextButton(onClick = { typesCode = true }) { Text("Type the code") }
         }
     }
-    problem?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
+}
+
+@Composable
+private fun PairLabel(working: String?) {
+    if (working != null) {
+        CircularProgressIndicator(Modifier.padding(end = 8.dp).size(18.dp), color = LocalContentColor.current, strokeWidth = 2.dp)
+    }
+    Text(working ?: "Pair")
 }
 
 @Composable

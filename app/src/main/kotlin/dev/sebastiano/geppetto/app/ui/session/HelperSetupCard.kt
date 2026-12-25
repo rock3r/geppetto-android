@@ -27,7 +27,6 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import dev.sebastiano.geppetto.app.helper.HelperSetup
 import dev.sebastiano.geppetto.app.helper.HelperSetup.Step
 import kotlinx.coroutines.delay
 
@@ -35,9 +34,9 @@ import kotlinx.coroutines.delay
 class HelperSetupActions(
     val onInstall: () -> Unit,
     val onUpdate: () -> Unit,
-    val onPair: suspend (String) -> String?,
-    val codeRequest: HelperSetup.CodeRequest,
-    val onShowCode: () -> Unit,
+    val pairing: PairActions,
+    /** Whether the card has a field to type the code in. */
+    val onCodeField: (Boolean) -> Unit,
     val onDismiss: () -> Unit,
     val onNeverOffer: () -> Unit,
 )
@@ -85,7 +84,7 @@ fun HelperSetupCard(macName: String, step: Step, actions: HelperSetupActions, mo
                     Title("Now open it on the Mac")
                     Body(
                         if (step.inApplications) {
-                            "Open “${step.fileName.removeSuffix(".app")}” in the Applications folder. It shows a code to type on this phone."
+                            "Open “${step.fileName.removeSuffix(".app")}” in the Applications folder. Geppetto then pairs with it."
                         } else {
                             "This account can’t add apps to Applications. Open “${step.fileName}” in the Downloads folder, then open Geppetto Helper."
                         },
@@ -94,7 +93,7 @@ fun HelperSetupCard(macName: String, step: Step, actions: HelperSetupActions, mo
                 }
                 is Step.Pair -> {
                     Title("Pair with Geppetto Helper")
-                    PairForm(step.helper, actions.onPair, actions.codeRequest, actions.onShowCode, fieldWithoutCode = false)
+                    PairForm(step.helper, actions.pairing, fieldWithoutCode = false, onField = actions.onCodeField)
                     Buttons {
                         // Someone who opened the code on the Mac wants to pair.
                         if (!step.helper.showsCode) TextButton(onClick = actions.onNeverOffer) { Text("Don’t ask again") }
