@@ -743,9 +743,14 @@ class HighPerformanceSession(
                 }
             }
             is MediaReply.Failure -> {
+                note("the Mac refused the media offer: ${reply.failure}")
                 val reason = when (reply.failure) {
                     MediaFailure.HeldByAnotherViewer -> "Another viewer is using this Mac's High Performance stream."
-                    else -> "The Mac could not start the media stream (${reply.failure})."
+                    // Seen when another program held the Mac's UDP port 5900: Tailscale in userspace mode does.
+                    MediaFailure.NoConfiguration ->
+                        "The Mac could not start sound and picture. Another app on the Mac may be using the ports for them. " +
+                            "If you connect over a VPN, check the Mac's VPN address."
+                    is MediaFailure.Other -> "The Mac could not start the media stream (${reply.failure})."
                 }
                 finish(State.Ended(reason, canRetry = true))
             }

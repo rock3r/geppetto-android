@@ -517,7 +517,10 @@ sealed interface MediaFailure {
     /** Another viewer already holds this Mac's media stream. A Mac gives it to one viewer at a time. */
     data object HeldByAnotherViewer : MediaFailure
 
-    /** The Mac could make no stream configuration from the offer. */
+    /**
+     * The Mac could not set up its stream: it could use nothing in the offer, or another program held
+     * its sound or picture port. The Mac does not say which.
+     */
     data object NoConfiguration : MediaFailure
 
     data class Other(val kind: UInt, val subCode: UInt) : MediaFailure

@@ -362,7 +362,10 @@ class HighPerformanceSessionTest {
         val busy = Harness(script = { it.copy(refusedOffers = mapOf(0 to (1u to 1u))) }).start()
         assertEquals("Another viewer is using this Mac's High Performance stream.", busy.ended().reason)
         val unavailable = Harness(script = { it.copy(refusedOffers = mapOf(0 to (2u to 0u))) }).start()
-        assertTrue(unavailable.ended().reason.startsWith("The Mac could not start the media stream"))
+        assertTrue("check the Mac's VPN address" in unavailable.ended().reason, unavailable.ended().reason)
+        assertTrue(unavailable.notes.any { "NoConfiguration" in it }, "the log says which failure")
+        val unknown = Harness(script = { it.copy(refusedOffers = mapOf(0 to (7u to 3u))) }).start()
+        assertTrue(unknown.ended().reason.startsWith("The Mac could not start the media stream"))
     }
 
     /** A login or logout moves the session to another user's displays; the session's own is asked for again. */

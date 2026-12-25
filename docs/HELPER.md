@@ -210,9 +210,15 @@ An address can belong to another computer on another network. Three checks prote
 - Geppetto accepts only the login that proves the Mac knows the password and never reveals it (SRP, with
   an encrypted session). It also does not read the shortcuts over SSH there.
 
-The user can also type a VPN address for a saved Mac. This works without the helper, and for a Mac whose
-helper cannot see its own VPN address (for example, Tailscale in userspace networking mode has no network
-port on the Mac). Such an address only has to answer. The third check above still protects the password.
+The user can also type a VPN address for a saved Mac. This works without the helper. Such an
+address only has to answer. The third check above still protects the password.
+
+The address must belong to a network interface on the Mac. Tailscale in userspace networking mode
+(`tailscaled --tun=userspace-networking`) has none, and sessions over it fail. Signing in works, because
+that Tailscale passes the connection on inside the Mac. But it then holds UDP ports 5900 and 5901 on
+`127.0.0.1`, which macOS needs for sound and picture. macOS logs "Bind error. Error Address already in
+use", and Geppetto says that the Mac could not start sound and picture. Seen on macOS 27.3.1. A Mac that
+runs two copies of Tailscale has two addresses: use the one of the normal app.
 
 Limits:
 
