@@ -30,6 +30,8 @@ import dev.sebastiano.geppetto.app.helper.HelperSetup
 import dev.sebastiano.geppetto.app.helper.HelperStatus
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlin.time.TimeSource
 import kotlinx.coroutines.flow.runningFold
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.CoroutineScope
@@ -52,6 +54,12 @@ class SessionViewModel(
     private var host = mac.host
     private var lookedForHelper = false
     private var opening: Job? = null
+
+    /** The session was lost, and Geppetto tries to get it back. */
+    private val _reconnecting = MutableStateFlow(false)
+    val reconnecting: StateFlow<Boolean> = _reconnecting.asStateFlow()
+    private val visible = MutableStateFlow(true)
+    private var reconnectedAt: TimeSource.Monotonic.ValueTimeMark? = null
 
     // Opening a saved password can take a while in StrongBox, so it happens off the main thread;
     // the screen shows "Connecting…" meanwhile.
@@ -129,8 +137,15 @@ class SessionViewModel(
         @OptIn(ExperimentalCoroutinesApi::class)
         _session.flatMapLatest { it.state }
             .map { it !is SessionState.Ended }
+            // The user can leave the app for a moment while Geppetto reconnects.
+            .combine(_reconnecting) { live, reconnecting -> live || reconnecting }
             .distinctUntilChanged()
             .onEach { live -> if (live) graph.sessionKeepAlive.start(mac.name) else graph.sessionKeepAlive.stop() }
+            .launchIn(viewModelScope)
+        @OptIn(ExperimentalCoroutinesApi::class)
+        _session.flatMapLatest { it.state }
+            .filter { it is SessionState.Ended && it.connectionLost }
+            .onEach { reconnect() }
             .launchIn(viewModelScope)
         // The Mac's own shortcut settings, read once a session is streaming; a new session reads them
         // again, so a change made on the Mac shows up.
@@ -164,8 +179,8 @@ class SessionViewModel(
 
     /** The user ended the session from its notification, maybe while the app was in the background. */
     private fun disconnect() {
-        if (_session.value.state.value is SessionState.Ended) return
-        opening?.cancel()
+        if (_session.value.state.value is SessionState.Ended && !_reconnecting.value) return
+        stopOpening()
         _session.value.close()
         _session.value = EndedSession(SessionState.Ended("You disconnected from ${mac.name}.", canRetry = true))
     }
@@ -203,9 +218,48 @@ class SessionViewModel(
         _session.value.requestDisplaySize(request.widthPoints, request.heightPoints, request.scale)
     }
 
+    /** The session screen came into sight, or went out of it. */
+    fun setVisible(isVisible: Boolean) {
+        visible.value = isVisible
+    }
+
+    private fun reconnect() {
+        if (_reconnecting.value) return
+        if (reconnectedAt?.let { it.elapsedNow() < RECONNECT_AGAIN_AFTER } == true) {
+            graph.sessionLog.note("reconnect: lost again too soon; not trying")
+            return
+        }
+        stopOpening()
+        _reconnecting.value = true
+        graph.sessionLog.note("reconnect: the connection was lost; trying to get it back")
+        opening = viewModelScope.launch {
+            var network = graph.network()
+            reconnect(
+                visible,
+                attempt = {
+                    network = graph.network()
+                    _session.value.close()
+                    val session = open()
+                    _session.value = session
+                    session.state.first { it is SessionState.Streaming || it is SessionState.SomeoneElseSignedIn || it is SessionState.Ended }
+                },
+                otherNetwork = { graph.awaitOtherNetwork(network) },
+            )
+            val back = _session.value.state.value !is SessionState.Ended
+            graph.sessionLog.note(if (back) "reconnect: the session is back" else "reconnect: gave up")
+            if (back) reconnectedAt = TimeSource.Monotonic.markNow()
+            _reconnecting.value = false
+        }
+    }
+
+    private fun stopOpening() {
+        opening?.cancel()
+        _reconnecting.value = false
+    }
+
     fun retry() {
         if (!passwordTaken) return
-        opening?.cancel()
+        stopOpening()
         _session.value.close()
         _session.value = StartingSession()
         // Again from the start: the phone may be on another network by now.

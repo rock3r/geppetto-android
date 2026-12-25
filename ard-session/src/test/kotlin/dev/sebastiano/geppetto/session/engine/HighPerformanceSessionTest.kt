@@ -269,6 +269,7 @@ class HighPerformanceSessionTest {
         assertFalse(harness.session.state.value is State.Ended)
         harness.media.stopMedia()
         val ended = harness.ended()
+        assertTrue(ended.connectionLost, "$ended")
         assertEquals("The Mac's pictures stopped.", ended.reason)
     }
 
@@ -427,6 +428,7 @@ class HighPerformanceSessionTest {
         harness.streaming()
         harness.session.close()
         val ended = harness.ended()
+        assertFalse(ended.connectionLost, "$ended")
         // Pictures and requests after the end change nothing.
         harness.session.requestKeyframe()
         harness.session.acknowledge(0u, 0u)
@@ -488,6 +490,7 @@ class HighPerformanceSessionTest {
         val started = TimeSource.Monotonic.markNow()
         val harness = Harness(sendsMedia = false, timing = quick.copy(mediaArrivalLimit = 1.seconds, healthCheckInterval = 100.milliseconds)).start()
         val ended = harness.ended()
+        assertFalse(ended.connectionLost, "$ended")
         assertTrue(ended.reason.startsWith("The Mac's pictures do not reach this device"), ended.reason)
         assertTrue(started.elapsedNow() < 8.seconds)
     }

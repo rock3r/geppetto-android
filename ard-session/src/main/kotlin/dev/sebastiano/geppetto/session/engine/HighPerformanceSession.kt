@@ -134,8 +134,16 @@ class HighPerformanceSession(
         /** Pictures of a display of this size are arriving. */
         data class Streaming(val width: Int, val height: Int) : State
 
-        /** The session is over. [canRetry] is false where trying again cannot help (a wrong password). */
-        data class Ended(val reason: String, val canRetry: Boolean, val credentialsRejected: Boolean = false) : State
+        /**
+         * The session is over. [canRetry] is false where trying again cannot help (a wrong password).
+         * [connectionLost] is true when it worked and then the way to the Mac broke.
+         */
+        data class Ended(
+            val reason: String,
+            val canRetry: Boolean,
+            val credentialsRejected: Boolean = false,
+            val connectionLost: Boolean = false,
+        ) : State
     }
 
     /** One picture, as the depacketizer reassembled it. */
@@ -413,6 +421,9 @@ class HighPerformanceSession(
 
     private suspend fun <T> timed(block: suspend () -> T): T = withTimeout(options.timing.handshakeTimeout) { block() }
 
+    /** The way to the Mac broke. Before the first picture that is a failed start, and not a lost connection. */
+    private fun lost(reason: String) = State.Ended(reason, canRetry = true, connectionLost = mediaWatchEpoch != null)
+
     private fun ended(error: ARDException): State.Ended = when (error) {
         is ARDException.Unsupported, is ARDException.NotEncrypted -> if (options.requiresProof) {
             State.Ended(
@@ -433,7 +444,7 @@ class HighPerformanceSession(
             canRetry = false, credentialsRejected = true,
         )
         ARDException.ClosedByPeer -> State.Ended("The Mac closed the connection.", canRetry = true)
-        is ARDException.Transport -> State.Ended(error.error.explanation.ifEmpty { "The connection failed." }, canRetry = true)
+        is ARDException.Transport -> lost(error.error.explanation.ifEmpty { "The connection failed." })
         is ARDException.Refused -> State.Ended(error.reason, canRetry = true)
         is ARDException.OtherProtocol -> State.Ended(error.detail, canRetry = false)
         else -> State.Ended(error.message ?: "The session failed.", canRetry = true)
@@ -995,7 +1006,7 @@ class HighPerformanceSession(
             is MediaStreamEvent.PictureLoss -> note("packets lost; asked the Mac for a picture to restart from")
             is MediaStreamEvent.Failed -> {
                 note("media stream failed: ${event.error.explanation}")
-                finish(State.Ended(event.error.explanation.ifEmpty { "The picture stream failed." }, canRetry = true))
+                finish(lost(event.error.explanation.ifEmpty { "The picture stream failed." }))
             }
             is MediaStreamEvent.Audio -> if (!isFinished.get()) onSound?.invoke(event.payload, event.timestamp)
         }
@@ -1046,7 +1057,7 @@ class HighPerformanceSession(
     private suspend fun watchControl(connection: ARDConnection) {
         connection.awaitSilence(limit = options.timing.controlSilenceLimit, since = establishedAt, pollInterval = minOf(1.seconds, options.timing.controlSilenceLimit / 4))
         note("nothing has arrived from the Mac for ${options.timing.controlSilenceLimit}; the connection is gone")
-        finish(State.Ended("The Mac stopped responding.", canRetry = true))
+        finish(lost("The Mac stopped responding."))
     }
 
     /** Watches the picture leg: blocked at the start, stalled or broken for good later. */
@@ -1115,7 +1126,7 @@ class HighPerformanceSession(
                 reassertVirtualDisplays()
             } else {
                 val lost = statistics.lostShareSince(countsAtRestart.first, countsAtRestart.second)
-                finish(State.Ended(heavyLossReason(lost) ?: "The Mac's pictures stopped.", canRetry = true))
+                finish(lost(heavyLossReason(lost) ?: "The Mac's pictures stopped."))
                 return
             }
         }

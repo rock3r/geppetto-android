@@ -120,6 +120,7 @@ private fun Scene(scene: String) = when (scene) {
         ReportScreen(report, onBack = {})
     }
     "connecting" -> Session(SessionState.SigningIn)
+    "reconnecting" -> Session(SessionState.Connecting, reconnecting = true)
     "ended" -> Session(SessionState.Ended("The connection to the Mac was lost.", canRetry = true))
     "someone" -> Session(SessionState.SomeoneElseSignedIn("Maria"))
     "sound" -> ToneTest()
@@ -219,7 +220,7 @@ private fun Settings() {
 }
 
 @Composable
-private fun Session(state: SessionState, setup: HelperSetup? = null, desktop: Bitmap? = null, helper: HelperLink? = null) = GeppettoTheme(darkTheme = true) {
+private fun Session(state: SessionState, setup: HelperSetup? = null, desktop: Bitmap? = null, helper: HelperLink? = null, reconnecting: Boolean = false) = GeppettoTheme(darkTheme = true) {
     val session = remember { PaintedSession(desktop) }
     var mode by remember { mutableStateOf(PointerMode.Direct) }
     SessionScreen(
@@ -228,7 +229,7 @@ private fun Session(state: SessionState, setup: HelperSetup? = null, desktop: Bi
         helper = helper, pointerMode = mode, onPointerMode = { mode = it }, shareClipboard = false,
         sharedFiles = emptyList(), onSharedFilesHandled = {},
         externalScreen = null, showOnExternal = false, onShowOnExternal = {},
-        onLeave = {}, onRetry = {}, onSignInAgain = {}, helperSetup = setup,
+        onLeave = {}, onRetry = {}, onSignInAgain = {}, helperSetup = setup, reconnecting = reconnecting,
     )
 }
 

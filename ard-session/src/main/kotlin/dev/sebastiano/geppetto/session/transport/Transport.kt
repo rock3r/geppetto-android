@@ -16,6 +16,9 @@ sealed class TransportException(message: String) : Exception(message) {
 
     class Closed : TransportException("The connection was closed.")
 
+    /** The way to the peer broke, for example because this device left the network. The peer did not close. */
+    class Broken : TransportException("The connection to the Mac was lost.")
+
     class LocalNetworkDenied : TransportException("Local network access is off.")
 
     class AddressInUse(val port: UShort) : TransportException("Port $port is in use on this device.")

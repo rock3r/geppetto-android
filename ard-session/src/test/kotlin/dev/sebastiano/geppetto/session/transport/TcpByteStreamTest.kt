@@ -49,6 +49,15 @@ class TcpByteStreamTest {
     }
 
     @Test
+    fun aLostNetworkIsNotACloseByTheMac() {
+        assertTrue(TcpByteStream.map(java.net.SocketException("Software caused connection abort")) is TransportException.Broken)
+        assertTrue(TcpByteStream.map(java.net.SocketException("Network is unreachable")) is TransportException.Broken)
+        for (words in listOf("Connection reset", "Broken pipe", "Socket closed")) {
+            assertTrue(TcpByteStream.map(java.net.SocketException(words)) is TransportException.Closed, words)
+        }
+    }
+
+    @Test
     fun readsEndOnceClosedHere(): Unit = runBlocking {
         ServerSocket(0, 1, InetAddress.getLoopbackAddress()).use { server ->
             val peer = thread { server.accept().use { Thread.sleep(500) } }

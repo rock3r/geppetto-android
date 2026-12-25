@@ -140,6 +140,14 @@ class HighPerformanceRemoteSession(
         scope.launch {
             engine.state.collect { state -> _state.value = failed ?: map(state) }
         }
+        // The app can go to the background before the first surface is there. The Mac's screen must not
+        // stay dark for a session that nobody sees.
+        synchronized(lock) {
+            pause = scope.launch {
+                delay(BACKGROUND_LIMIT)
+                endInBackground()
+            }
+        }
         scope.launch { playSound.collect { sound.setMuted(!it) } }
         engine.start()
     }
@@ -158,7 +166,7 @@ class HighPerformanceRemoteSession(
             // Android cuts the network of an app in the background. The connection then ends however
             // it ends, often looking as if the Mac closed it, so say what really happened.
             val reason = if (background && state.canRetry && !keepsNetworkInBackground()) BACKGROUND_CUT_REASON else state.reason
-            SessionState.Ended(reason, state.canRetry, state.credentialsRejected)
+            SessionState.Ended(reason, state.canRetry, state.credentialsRejected, state.connectionLost || reason == BACKGROUND_CUT_REASON)
         }
     }
 

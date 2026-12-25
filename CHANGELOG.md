@@ -24,6 +24,8 @@ notes are the section for that version, followed by the list of commits since th
   Before it uses another address, Geppetto checks that it reached the same Mac.
 - A saved Mac can have a VPN address that you type, for a Mac without the helper. Geppetto uses it when the
   usual address does not answer, so one entry works at home and away.
+- When the phone loses the network during a session, Geppetto says so and reconnects by itself. It tries for
+  two minutes, and at once when the phone gets another network.
 - The Mac list says "Over Tailscale" or "Over VPN" for a Mac that answers there, with an icon for each.
 - The Mac list shows what each Mac is: a laptop, an iMac, a Mac mini, a Mac Studio or a Mac Pro. Geppetto
   learns it on the Mac's own network, or from Geppetto Helper, and remembers it.

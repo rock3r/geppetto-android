@@ -8,6 +8,9 @@ import dev.sebastiano.geppetto.app.data.CredentialVault
 import dev.sebastiano.geppetto.app.data.MacDiscovery
 import dev.sebastiano.geppetto.app.data.MacStore
 import dev.sebastiano.geppetto.app.data.PhoneVpn
+import dev.sebastiano.geppetto.app.data.currentNetwork
+import dev.sebastiano.geppetto.app.data.networks
+import kotlinx.coroutines.flow.first
 import dev.sebastiano.geppetto.app.data.SavedMac
 import dev.sebastiano.geppetto.app.report.PrivateName
 import dev.sebastiano.geppetto.app.report.Scrubber
@@ -79,6 +82,13 @@ class AppGraph(private val context: Context) {
             if (text.startsWith("traffic:")) entry.note(describeNetwork(context))
         }
     }
+
+    /** Returns once the phone uses another network than [before]. */
+    suspend fun awaitOtherNetwork(before: android.net.Network?) {
+        networks(context).first { it != before }
+    }
+
+    fun network(): android.net.Network? = currentNetwork(context)
 
     fun vpn(): PhoneVpn? = PhoneVpn.of(context)
 

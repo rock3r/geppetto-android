@@ -138,6 +138,8 @@ fun SessionScreen(
     /** The phone's keyboard corrects and suggests words. */
     autocorrect: Boolean = true,
     onReport: () -> Unit = {},
+    /** The connection was lost, and Geppetto tries to get it back. */
+    reconnecting: Boolean = false,
 ) {
     val streaming = state is SessionState.Streaming
     ImmersiveWhileStreaming(streaming)
@@ -366,7 +368,7 @@ fun SessionScreen(
             else -> Unit
         }
         // Over the controls: they appear as the curtain goes up, not on top of it.
-        SessionStage(macName, stageSceneFor(state), onLeave, onRetry, onSignInAgain, onReport)
+        SessionStage(macName, stageSceneFor(state, reconnecting), onLeave, onRetry, onSignInAgain, onReport)
         // While recording, a red button in the corner says so and stops it.
         if (recording.isRecording) {
             Surface(
@@ -593,13 +595,14 @@ private fun DisplayChangingOverlay(session: RemoteSession, visible: Boolean) {
 /** What the screen says while there is no picture from the Mac. */
 internal data class StageScene(val message: String, val ended: SessionState.Ended? = null)
 
-internal fun stageSceneFor(state: SessionState): StageScene? = when (state) {
+internal fun stageSceneFor(state: SessionState, reconnecting: Boolean = false): StageScene? = when (state) {
+    is SessionState.Streaming -> null
+    is SessionState.SomeoneElseSignedIn -> StageScene("Waiting for your answer…")
+    else if reconnecting -> StageScene("The connection was lost. Reconnecting…")
     SessionState.Connecting -> StageScene("Connecting…")
     SessionState.SigningIn -> StageScene("Signing in… A Mac that was asleep can take a few seconds to answer.")
     SessionState.StartingVideo -> StageScene("Signed in. Waiting for the screen…")
-    is SessionState.SomeoneElseSignedIn -> StageScene("Waiting for your answer…")
     is SessionState.Ended -> StageScene(state.reason, state)
-    is SessionState.Streaming -> null
 }
 
 /**

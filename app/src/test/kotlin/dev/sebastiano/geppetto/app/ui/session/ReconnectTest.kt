@@ -1,0 +1,84 @@
+// SPDX-License-Identifier: Apache-2.0
+package dev.sebastiano.geppetto.app.ui.session
+
+import dev.sebastiano.geppetto.app.session.SessionState
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.currentTime
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.testTimeSource
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class ReconnectTest {
+    private val noAnswer = SessionState.Ended("No answer.", canRetry = true)
+    private val back = SessionState.Streaming(100, 100)
+    private val visible = MutableStateFlow(true)
+    private val tries = mutableListOf<Long>()
+
+    private suspend fun TestScope.getBack(network: suspend () -> Unit = { awaitCancellation() }, takes: Duration = Duration.ZERO, attempt: (Int) -> SessionState) =
+        reconnect(visible, { tries += currentTime; delay(takes); attempt(tries.size) }, network, testTimeSource)
+
+    @Test
+    fun triesAgainWithLongerPausesUntilTheSessionIsBack() = runTest {
+        getBack { if (it == 6) back else noAnswer }
+        assertEquals(listOf(0L, 1_000L, 3_000L, 7_000L, 15_000L, 23_000L), tries)
+    }
+
+    @Test
+    fun anotherNetworkIsTriedAtOnce() = runTest {
+        getBack(network = { delay(200) }) { if (it == 3) back else noAnswer }
+        assertEquals(listOf(0L, 200L, 400L), tries)
+    }
+
+    @Test
+    fun stopsAfterAWhile() = runTest {
+        getBack(takes = 5.seconds) { noAnswer }
+        assertTrue("$currentTime", currentTime in RECONNECT_FOR.inWholeMilliseconds..(RECONNECT_FOR + 15.seconds).inWholeMilliseconds)
+    }
+
+    @Test
+    fun aWrongPasswordIsNotTriedAgain() = runTest {
+        getBack { SessionState.Ended("Wrong password.", canRetry = false, credentialsRejected = true) }
+        assertEquals(1, tries.size)
+    }
+
+    @Test
+    fun waitsForTheUserToComeBack() = runTest {
+        visible.value = false
+        val job = launch { this@runTest.getBack { back } }
+        advanceTimeBy(1.minutes)
+        assertTrue(tries.isEmpty())
+        visible.value = true
+        job.join()
+        assertEquals(1, tries.size)
+    }
+
+    @Test
+    fun doesNotWaitForTheUserForEver() = runTest {
+        visible.value = false
+        getBack { back }
+        assertTrue(tries.isEmpty())
+        assertEquals(RECONNECT_WAIT_FOR_USER.inWholeMilliseconds, currentTime)
+    }
+
+    @Test
+    fun theScreenSaysThatItReconnects() {
+        val lost = SessionState.Ended("The connection to the Mac was lost.", canRetry = true, connectionLost = true)
+        for (state in listOf(lost, SessionState.Connecting, SessionState.SigningIn, SessionState.StartingVideo)) {
+            assertEquals(StageScene("The connection was lost. Reconnecting…"), stageSceneFor(state, reconnecting = true))
+        }
+        assertEquals(StageScene(lost.reason, lost), stageSceneFor(lost))
+        assertEquals(null, stageSceneFor(back, reconnecting = true))
+    }
+}

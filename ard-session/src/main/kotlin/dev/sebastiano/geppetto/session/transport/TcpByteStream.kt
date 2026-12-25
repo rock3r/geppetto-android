@@ -170,8 +170,12 @@ class TcpByteStream private constructor(
             is UnknownHostException -> TransportException.Unreachable("name lookup failed (${error.message})")
             is NoRouteToHostException, is ConnectException, is PortUnreachableException ->
                 TransportException.Unreachable(error.message ?: error.javaClass.simpleName)
-            // Reset, broken pipe, closed socket: the connection is over.
-            is SocketException -> TransportException.Closed()
+            // A reset and a broken pipe come from the other end. Anything else is this device's own network:
+            // Android ends the sockets of a network that goes away with "Software caused connection abort".
+            is SocketException -> {
+                val fromPeer = listOf("reset", "broken pipe", "socket closed").any { error.message.orEmpty().contains(it, ignoreCase = true) }
+                if (fromPeer) TransportException.Closed() else TransportException.Broken()
+            }
             else -> TransportException.Other(error.message ?: error.javaClass.simpleName)
         }
     }

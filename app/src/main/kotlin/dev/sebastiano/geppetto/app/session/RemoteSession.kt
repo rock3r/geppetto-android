@@ -28,8 +28,16 @@ sealed interface SessionState {
     /** Pictures are arriving. */
     data class Streaming(val width: Int, val height: Int) : SessionState
 
-    /** The connection ended. [canRetry] is false when retrying cannot help, e.g. a wrong password. */
-    data class Ended(val reason: String, val canRetry: Boolean, val credentialsRejected: Boolean = false) : SessionState
+    /**
+     * The connection ended. [canRetry] is false when retrying cannot help, e.g. a wrong password.
+     * [connectionLost] is true when the session worked and then the network failed.
+     */
+    data class Ended(
+        val reason: String,
+        val canRetry: Boolean,
+        val credentialsRejected: Boolean = false,
+        val connectionLost: Boolean = false,
+    ) : SessionState
 }
 
 /** A pointer button on the Mac's mouse. */

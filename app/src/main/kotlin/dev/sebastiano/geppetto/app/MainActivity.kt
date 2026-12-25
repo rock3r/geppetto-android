@@ -39,6 +39,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
@@ -255,6 +256,10 @@ private fun App() {
                 // A rotation or resize keeps the session and asks the Mac for a display of the new shape.
                 LaunchedEffect(display) { model.displayChanged(display) }
                 AskToShowSessionNotification(onAllowed = model::notificationsAllowed)
+                LifecycleStartEffect(model) {
+                    model.setVisible(true)
+                    onStopOrDispose { model.setVisible(false) }
+                }
                 val session by model.session.collectAsStateWithLifecycle()
                 val state by session.state.collectAsStateWithLifecycle()
                 // The session is always dark: the Mac's picture is the bright thing on the screen.
@@ -280,6 +285,7 @@ private fun App() {
                         onLeave = { backStack.remove(key) },
                         onReport = { open(ReportKey) },
                         onRetry = model::retry,
+                        reconnecting = model.reconnecting.collectAsStateWithLifecycle().value,
                         onSignInAgain = {
                             backStack.remove(key)
                             signInProblem = "The Mac did not accept that user name and password."
