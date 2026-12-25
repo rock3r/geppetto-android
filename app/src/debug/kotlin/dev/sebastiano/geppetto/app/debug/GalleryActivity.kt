@@ -139,9 +139,16 @@ private fun Scene(scene: String) = when (scene) {
             GeppettoTheme(darkTheme = true) { HelperIsland(status, quiet = false, controlsOpen = false, onClick = {}) }
         }
     }
+    // The helper was connected before the picture arrived.
+    "island-early" -> Box(Modifier.fillMaxSize()) {
+        Session(SessionState.Streaming(1920, 1080))
+        GeppettoTheme(darkTheme = true) {
+            HelperIsland(HelperStatus.Connected(studio.name, true, "0.3.0"), quiet = false, controlsOpen = false, onClick = {})
+        }
+    }
     "session" -> Session(SessionState.Streaming(1920, 1080))
     // A real helper that Bonjour does not reach, as over a VPN. On the computer that runs the emulator:
-    // GeppettoHelper --headless --state-dir DIR --port 43788 --pair-code 123456
+    // GeppettoHelper --headless --state-dir DIR --port 43799 --pair-code 123456
     "helper-tunnel" -> {
         val context = LocalContext.current
         val scope = rememberCoroutineScope()
@@ -149,6 +156,8 @@ private fun Scene(scene: String) = when (scene) {
             HelperLink(
                 HelperPairingStore(File(context.cacheDir, "tunnel-${System.nanoTime()}.json")), HelperDiscovery(context), scope,
                 macName = "Berlin", macHost = { "10.0.2.2" }, userName = null,
+                // Not the usual port, which a helper in use on that computer has.
+                ports = listOf(43799),
             )
         }
         val setup = remember {

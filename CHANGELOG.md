@@ -33,6 +33,7 @@ notes are the section for that version, followed by the list of commits since th
 
 ### Changed
 
+- Geppetto looks for the helper while it signs in, not after the picture arrives, so the helper is ready sooner.
 - The session's controls have a Helper button, with a dot when the helper needs you. Its state, pairing and
   updates were at the end of the Shortcuts sheet before.
 

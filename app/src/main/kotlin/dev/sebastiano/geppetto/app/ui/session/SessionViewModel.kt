@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.take
 import dev.sebastiano.geppetto.app.shortcuts.ShortcutSet
 import dev.sebastiano.geppetto.app.helper.HelperLink
 import dev.sebastiano.geppetto.app.helper.HelperSetup
+import dev.sebastiano.geppetto.app.helper.HelperStatus
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.runningFold
@@ -48,7 +49,7 @@ class SessionViewModel(
 
     /** The address in use: the Mac's usual one, or another; see [MacRoute][dev.sebastiano.geppetto.app.helper.MacRoute]. */
     private var host = mac.host
-    private var helperHost: String? = null
+    private var lookedForHelper = false
     private var opening: Job? = null
 
     // Opening a saved password can take a while in StrongBox, so it happens off the main thread;
@@ -58,7 +59,7 @@ class SessionViewModel(
 
     private val _shortcuts = MutableStateFlow<ShortcutSet?>(null)
 
-    /** The link to Geppetto Helper on the Mac, started once the session streams. */
+    /** The link to Geppetto Helper on the Mac, started as soon as the Mac's address is known. */
     val helper = HelperLink(
         graph.helperStore, graph.helperDiscovery, viewModelScope, mac.name, { host }, mac.username.ifBlank { null }, graph.sessionLog::note,
         onAddresses = { helperId, addresses -> graph.macStore.learnAddresses(mac.id, helperId, addresses) },
@@ -123,9 +124,8 @@ class SessionViewModel(
         @OptIn(ExperimentalCoroutinesApi::class)
         _session.flatMapLatest { session -> session.state.filter { it is SessionState.Streaming }.take(1) }
             .onEach {
-                // A link to the address of an earlier try can look alive long after the phone changed networks.
-                if (helperHost != null && helperHost != host) helper.retry() else helper.start()
-                helperHost = host
+                // A Mac that was asleep may have turned the first try down.
+                if (helper.status.value is HelperStatus.Failed) helper.retry()
                 helperSetup.start()
                 val password = password ?: return@onEach
                 // SSH trusts a new address at first sight. Elsewhere the helper reads the shortcuts.
@@ -163,6 +163,10 @@ class SessionViewModel(
         val saved = graph.macStore.find(mac.id) ?: mac
         val found = graph.macRoute.find(saved)
         host = found ?: mac.host
+        // Now, not when the picture arrives: the login takes a few seconds, and the helper does not need it.
+        // A link from an earlier try can look alive long after the phone changed networks, so start again.
+        if (lookedForHelper) helper.retry() else helper.start()
+        lookedForHelper = true
         val session = graph.sessionFactory.open(
             ConnectionRequest(
                 host, mac.port, mac.username, password, display.widthPoints, display.heightPoints, display.scale,

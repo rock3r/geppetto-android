@@ -133,7 +133,8 @@ internal fun HelperIsland(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var before by remember { mutableStateOf(status) }
+    // Not the status now: the helper can be connected before the picture arrives, and that is news too.
+    var before by remember { mutableStateOf<HelperStatus>(HelperStatus.NotFound) }
     var notice by remember { mutableStateOf<HelperNotice?>(null) }
     var serial by remember { mutableStateOf(0) }
     var stage by remember { mutableStateOf(IslandStage.Closed) }

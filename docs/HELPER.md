@@ -420,7 +420,8 @@ on the Mac that holds the identity: over SSH the keychain is locked (`errSecInte
 Wired on 2026-12-14, through `HelperLink` (one per session, owned by `SessionViewModel`). What the
 app does with each call:
 
-- `HelperLink` looks for the helper for the whole session. It matches by computer name, then by
+- `HelperLink` looks for the helper from the moment Geppetto knows the Mac's address, while the session still
+  signs in, until the session ends. It matches by computer name, then by
   the Mac's address, and uses the user name when several users run a helper on one Mac.
 - An unpaired helper with its pairing window open shows a code field in the helper's sheet, which the Helper button
   in the session's controls opens. The button has a dot when the helper waits for the user.
