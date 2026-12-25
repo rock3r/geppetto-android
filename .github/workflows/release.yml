@@ -144,14 +144,18 @@ jobs:
 
       - name: Build the signed release APK
         env:
+          IS_TEST: ${{ github.event_name != 'push' }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           set -euo pipefail
+          # Settings shows this name, so that a test build says which one it is.
+          name="$VERSION"
+          if [ "$IS_TEST" = true ]; then name="$VERSION test $GITHUB_RUN_NUMBER (${GITHUB_SHA:0:7})"; fi
           export GEPPETTO_HELPER_ZIP="$RUNNER_TEMP/helper/Geppetto-Helper-$VERSION.zip"
           ANDROID_KEYSTORE_FILE="$RUNNER_TEMP/release.jks" ./gradlew :app:assembleRelease \
-            -PgeppettoVersionName="$VERSION" \
+            -PgeppettoVersionName="$name" \
             -PgeppettoVersionCode="$VERSION_CODE"
 
       - name: Check the signature and rename the APK
