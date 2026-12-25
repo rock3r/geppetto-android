@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 package dev.sebastiano.geppetto.app.helper
 
+import dev.sebastiano.geppetto.app.data.MacAddress
+import dev.sebastiano.geppetto.app.data.MacCode
+import dev.sebastiano.geppetto.app.data.SavedMac
 import java.io.File
 import java.nio.file.Files
 import java.util.concurrent.TimeUnit
@@ -45,6 +48,8 @@ class LiveHelperTest {
         try {
             val output = process.inputStream.bufferedReader()
             val port = output.readLine()?.removePrefix("LISTENING ")?.trim()?.toIntOrNull() ?: error("helper did not start")
+            val scan = MacCode.parse(output.readLine().removePrefix("SCAN "))
+            assertEquals("271828", scan?.pairingCode)
             val store = HelperPairingStore(File(dir, "phone.json"))
             val probed = HelperProbe.find("127.0.0.1", System.getProperty("user.name"), listOf(port))
             assertEquals(port, probed?.port)
@@ -56,7 +61,19 @@ class LiveHelperTest {
             } catch (expected: HelperException.WrongCode) {
                 assertEquals(2, expected.triesLeft)
             }
-            val paired = HelperPairing.pair("127.0.0.1", port, "271828", "Live test", store)
+            // As after a scan. The headless helper listens only on this computer.
+            val here = scan!!.copy(addresses = listOf(MacAddress("127.0.0.1", false), MacAddress("127.0.0.9", true)))
+            val old = SavedMac(name = "Known", host = "127.0.0.1", username = "ada")
+            val unreachable = addScanned(here, listOf(old), "Live test", store, ports = listOf(1))
+            assertTrue("not paired", unreachable.problem != null && unreachable.mac.helperId == null)
+            assertEquals("the scanned VPN address is kept", "127.0.0.9", unreachable.mac.vpnHost)
+            val added = addScanned(here, emptyList(), "Live test", store, listOf(port))
+            assertEquals(null, added.problem)
+            assertEquals(listOf(probed.id, "127.0.0.1", scan.user), added.mac.run { listOf(helperId, host, username) })
+            assertTrue("only a safe login", added.mac.provedItself)
+            val again = addScanned(here, listOf(old), "Live test", store, listOf(port))
+            assertEquals("a known Mac is updated, not added twice", old.copy(helperId = probed.id, otherAddresses = here.addresses.drop(1), model = scan.model, provedItself = true), again.mac)
+            val paired = store.helper(probed.id)!!
             assertEquals("the same helper as the one asked", probed.id, paired.id)
             val client = HelperClient.connect("127.0.0.1", port, paired, store)
             try {

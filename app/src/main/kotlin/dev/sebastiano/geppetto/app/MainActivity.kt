@@ -46,7 +46,11 @@ import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDe
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
+import dev.sebastiano.geppetto.app.data.MacCode
 import dev.sebastiano.geppetto.app.data.SavedMac
+import dev.sebastiano.geppetto.app.ui.maclist.AddingDialog
+import dev.sebastiano.geppetto.app.ui.scan.ScanScreen
+import dev.sebastiano.geppetto.app.ui.scan.canScan
 import dev.sebastiano.geppetto.app.ui.maclist.MacDraft
 import dev.sebastiano.geppetto.app.ui.maclist.MacEditorSheet
 import dev.sebastiano.geppetto.app.ui.maclist.MacListScreen
@@ -81,6 +85,9 @@ data object LicencesKey
 
 /** What a problem report holds, and ways to send it. */
 data object ReportKey
+
+/** The camera, for the code that Geppetto Helper shows. */
+data object ScanKey
 
 /** One session. [attempt] makes a fresh back-stack entry, and so a fresh session, per connection. */
 data class SessionKey(val macId: String, val attempt: Long)
@@ -126,6 +133,8 @@ private fun App() {
     // Which Mac's sign-in sheet is open, and why the last attempt failed.
     var signIn by rememberSaveable { mutableStateOf<String?>(null) }
     var signInProblem by rememberSaveable { mutableStateOf<String?>(null) }
+
+    var scanned by remember { mutableStateOf<MacCode?>(null) }
 
     fun connect(mac: SavedMac) {
         // A second tap before the screen changes must not open a second session.
@@ -181,6 +190,12 @@ private fun App() {
                     },
                     onDiscardShared = { graph.sharedFiles.value = emptyList() },
                 )
+                model.adding.collectAsStateWithLifecycle().value?.let { AddingDialog(it, onDismiss = model::stopAdding) }
+                // Read here: this model pairs, and lives longer than the scanner.
+                LaunchedEffect(scanned) {
+                    scanned?.let(model::addScanned)
+                    scanned = null
+                }
                 editing.value?.let { draft ->
                     MacEditorSheet(
                         draft = draft,
@@ -190,6 +205,14 @@ private fun App() {
                             editing.value = null
                         },
                         onDismiss = { editing.value = null },
+                        onScan = if (remember { canScan(activity) }) {
+                            {
+                                editing.value = null
+                                open(ScanKey)
+                            }
+                        } else {
+                            null
+                        },
                     )
                 }
                 signIn?.let { id -> graph.macStore.find(id) }?.let { mac ->
@@ -210,6 +233,19 @@ private fun App() {
                         onDismiss = { signIn = null },
                     )
                 }
+            }
+            entry<ScanKey> {
+                ScanScreen(
+                    onRead = { text ->
+                        val code = MacCode.parse(text)
+                        if (code != null) {
+                            scanned = code
+                            backStack.remove(ScanKey)
+                        }
+                        if (code == null) "This is another kind of code. Geppetto Helper shows the right one." else null
+                    },
+                    onBack = { backStack.remove(ScanKey) },
+                )
             }
             entry<SettingsKey> {
                 var pairedHelpers by remember { mutableStateOf(describeHelpers(graph)) }

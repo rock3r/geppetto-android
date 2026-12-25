@@ -117,6 +117,22 @@ There is no other update path. The helper never contacts the internet, so it nee
 - A wrong code fails. The helper allows three tries per pairing window. After the third wrong code,
   or after five minutes, or after one phone pairs, the window closes, and the user must choose
   "Pair a Phone…" again. Only one phone can pair at a time.
+- The pairing window also shows a QR code. Scanning it in Geppetto ("Add a Mac", then "Scan a code")
+  saves the Mac and pairs the phone in one step. The QR code holds this JSON:
+
+  | Key | Value |
+  |---|---|
+  | `geppetto` | `1`, the version of this format |
+  | `name`, `user`, `model` | The Mac's name, the account's short name, and a model such as `Mac13,1` |
+  | `id` | The helper's ID, from its long-term key |
+  | `code` | The six digits that the window shows. They work as long as the window is open. |
+  | `addresses` | Up to six `{"address", "vpn"}`: at most three on a VPN, the rest on the local network |
+
+  It holds no password. The phone treats it as untrusted, because anyone can print such a code. It accepts
+  only IP addresses. It pairs only with a helper that has the ID in the code and passes the same SRP
+  exchange as for a typed code. A Mac that was added this way must sign in with SRP, so a false code cannot
+  make the phone send the password to another computer. If no address answers, the phone saves the Mac
+  without pairing and says so.
 - After pairing, every connection runs an authenticated key exchange with both stored keys, and
   then encrypts every frame (see [Encryption](#encryption)). No certificate authority is involved.
 - The settings window (menu › Settings…) lists the paired phones and can remove any of them. It also

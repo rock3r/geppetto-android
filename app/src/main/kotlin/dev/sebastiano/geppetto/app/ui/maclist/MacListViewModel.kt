@@ -7,7 +7,12 @@ import android.util.Log
 import dev.sebastiano.geppetto.app.AppGraph
 import dev.sebastiano.geppetto.app.data.CredentialVault
 import dev.sebastiano.geppetto.app.data.FoundMac
+import dev.sebastiano.geppetto.app.data.MacCode
 import dev.sebastiano.geppetto.app.data.MacModelQuery
+import dev.sebastiano.geppetto.app.helper.addScanned
+import android.os.Build
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.asStateFlow
 import dev.sebastiano.geppetto.app.data.PhoneVpn
 import dev.sebastiano.geppetto.app.data.SavedMac
 import dev.sebastiano.geppetto.app.helper.HelperProbe
@@ -29,6 +34,9 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.crypto.Cipher
+
+/** A scanned Mac on its way into the list. With a [problem], it is there, but its helper is not paired. */
+data class Adding(val name: String, val problem: String? = null)
 
 class MacListViewModel(private val graph: AppGraph) : ViewModel() {
     private val resolving = MutableStateFlow<String?>(null)
@@ -105,6 +113,29 @@ class MacListViewModel(private val graph: AppGraph) : ViewModel() {
         val password = graph.vault.password(mac, confirmed) ?: return false
         graph.holdPassword(mac.id, password)
         return true
+    }
+
+    private val _adding = MutableStateFlow<Adding?>(null)
+
+    /** A scanned Mac that is being added. */
+    val adding: StateFlow<Adding?> = _adding.asStateFlow()
+    private var addingJob: Job? = null
+
+    /** Adds the Mac of a scanned code, and pairs with its helper. */
+    fun addScanned(code: MacCode) {
+        addingJob?.cancel()
+        _adding.value = Adding(code.name)
+        addingJob = viewModelScope.launch {
+            val scanned = addScanned(code, graph.macStore.macs.value, Build.MODEL ?: "Android", graph.helperStore)
+            graph.macStore.save(scanned.mac)
+            _adding.value = scanned.problem?.let { Adding(scanned.mac.name, it) }
+        }
+    }
+
+    /** The user closed the dialog: stop adding, if that still goes on. */
+    fun stopAdding() {
+        addingJob?.cancel()
+        _adding.value = null
     }
 
     fun save(mac: SavedMac) {

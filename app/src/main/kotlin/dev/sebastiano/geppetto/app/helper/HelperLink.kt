@@ -191,16 +191,6 @@ class HelperLink(
         return null
     }
 
-    private fun whyNotPaired(error: Exception): String = when (error) {
-        is HelperException.WrongCode ->
-            if (error.triesLeft > 0) "That code is wrong. ${error.triesLeft} tries left." else "That code is wrong. Choose Pair a Phone on the Mac again."
-        is HelperException.PairingClosed -> "Pairing has closed on the Mac. Choose Pair a Phone again."
-        is HelperException.Busy -> "Another phone is pairing with this Mac. Try again in a moment."
-        is HelperException.NotAuthenticated -> "The helper could not prove itself. Check that you typed the code from the right Mac."
-        is IllegalArgumentException -> "The code has six digits."
-        else -> "Could not reach the helper: ${error.message}"
-    }
-
     private suspend fun connect(helper: ResolvedHelper, paired: PairedHelper) = connecting.withLock {
         if (client?.isOpen == true) return@withLock
         val connected = try {
@@ -304,4 +294,15 @@ internal fun matchHelper(resolved: List<ResolvedHelper>, macName: String, macAdd
         candidates.firstOrNull { userName != null && it.userName.equals(userName, ignoreCase = true) } ?: candidates.singleOrNull()
     return choose(resolved.filter { it.computerName.equals(macName, ignoreCase = true) })
         ?: choose(resolved.filter { it.host in macAddresses })
+}
+
+/** Why pairing failed, for the user. */
+internal fun whyNotPaired(error: Exception): String = when (error) {
+    is HelperException.WrongCode ->
+        if (error.triesLeft > 0) "That code is wrong. ${error.triesLeft} tries left." else "That code is wrong. Choose Pair a Phone on the Mac again."
+    is HelperException.PairingClosed -> "Pairing has closed on the Mac. Choose Pair a Phone again."
+    is HelperException.Busy -> "Another phone is pairing with this Mac. Try again in a moment."
+    is HelperException.NotAuthenticated -> "The helper could not prove itself. Check that you typed the code from the right Mac."
+    is IllegalArgumentException -> "The code has six digits."
+    else -> "Could not reach the helper: ${error.message}"
 }

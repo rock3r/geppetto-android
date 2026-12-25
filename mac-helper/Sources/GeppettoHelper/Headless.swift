@@ -9,7 +9,7 @@ import HelperCore
 ///
 /// With `--on-request` the pairing window opens when a request arrives in DIR/Requests, and not before.
 ///
-/// Prints `LISTENING <port>` on standard output when ready. Exits when standard input closes, so a
+/// Prints `LISTENING <port>` on standard output when ready, and `SCAN <text>` with what the QR code would hold. Exits when standard input closes, so a
 /// test that starts it keeps it alive only as long as the test runs.
 enum Headless {
     static func run(_ arguments: [String]) {
@@ -35,14 +35,16 @@ enum Headless {
         }
         _ = NSApplication.shared // NSScreen needs the shared application.
         let services = MacServices(mayPrompt: false)
+        let info = HelperInfo(computerName: Host.current().localizedName ?? "Mac", userName: NSUserName(), version: HelperInfo.bundleVersion, takesCodeRequests: true)
         let server = HelperServer(
             state: state,
             services: services,
-            info: HelperInfo(computerName: Host.current().localizedName ?? "Mac", userName: NSUserName(), version: HelperInfo.bundleVersion, takesCodeRequests: true),
+            info: info,
             options: .init(ports: [UInt16(value("--port") ?? "0") ?? 0], loopbackOnly: true, advertise: false)
         )
-        server.onListening = { port in
+        server.onListening = { [weak server] port in
             print("LISTENING \(port)")
+            if let code = server?.pairing.code, let text = MacCode.text(info: info, helperID: state.helperID, pairingCode: code) { print("SCAN \(text)") }
             fflush(stdout)
         }
         let requests = CodeRequests(directory: URL(fileURLWithPath: directory, isDirectory: true)) { [weak server] in

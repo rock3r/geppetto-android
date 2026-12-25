@@ -14,10 +14,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -38,6 +42,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import dev.sebastiano.geppetto.app.ui.closeOnEscape
 import dev.sebastiano.geppetto.app.ui.settings.SwitchRow
+import dev.sebastiano.geppetto.app.ui.stage.StageIcons
 
 /** Adds or edits a Mac. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -47,6 +52,8 @@ fun MacEditorSheet(
     onChange: (MacDraft) -> Unit,
     onSave: () -> Unit,
     onDismiss: () -> Unit,
+    /** Adds the Mac from the code that its helper shows; `null` without a camera. */
+    onScan: (() -> Unit)? = null,
 ) {
     ModalBottomSheet(onDismissRequest = onDismiss, modifier = Modifier.closeOnEscape(onDismiss), sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(
@@ -54,6 +61,7 @@ fun MacEditorSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(if (draft.id == null) "Add a Mac" else "Edit Mac", style = MaterialTheme.typography.headlineSmall)
+            if (draft.id == null && onScan != null) ScanOffer(onScan)
             OutlinedTextField(
                 value = draft.host,
                 onValueChange = { onChange(draft.copy(host = it)) },
@@ -107,6 +115,35 @@ fun MacEditorSheet(
             SheetButtons("Save", onAction = onSave, enabled = draft.isValid, onCancel = onDismiss)
         }
     }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun ScanOffer(onScan: () -> Unit) {
+    FilledTonalButton(onClick = onScan, shapes = ButtonDefaults.shapes(), modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
+        Icon(StageIcons.Scan, contentDescription = null)
+        Text("Scan a code", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 8.dp))
+    }
+    Text(
+        "Geppetto Helper shows the code on the Mac when you choose Pair a Phone. Without the helper, type the address.",
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+/** Shows that a scanned Mac is being added, or what went wrong. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun AddingDialog(adding: Adding, onDismiss: () -> Unit) {
+    val problem = adding.problem
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (problem == null) "Adding ${adding.name}…" else "${adding.name} is in the list") },
+        text = {
+            if (problem == null) LoadingIndicator() else Text("But this phone is not paired with Geppetto Helper there. $problem")
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(if (problem == null) "Cancel" else "OK") } },
+    )
 }
 
 /** Asks for the Mac account's password before connecting. */

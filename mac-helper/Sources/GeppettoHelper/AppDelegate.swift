@@ -9,7 +9,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var services: MacServices!
     private var codeRequests: CodeRequests!
     private var codePanel: NSPanel?
-    private var codeLabel: NSTextField?
+    private var codeView: CodeView?
+    private var shownCode: String?
+    private var info: HelperInfo!
+    private var helperID = ""
     private let accessibilityWindow = AccessibilityWindow()
     private var settingsWindow: SettingsWindow!
 
@@ -39,7 +42,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         codeRequests = CodeRequests(directory: state.file.deletingLastPathComponent()) { [weak self] in self?.startPairing() }
         // Without the folder, the user opens the helper to get a code, as before.
         let takesCodeRequests = (try? codeRequests.start()) != nil
-        let info = HelperInfo(
+        helperID = state.helperID
+        info = HelperInfo(
             computerName: computer, userName: NSUserName(), fullUserName: NSFullUserName(),
             version: HelperInfo.bundleVersion, takesCodeRequests: takesCodeRequests
         )
@@ -92,7 +96,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // The code also shows next to the icon, so the user can read it without opening the menu.
         statusItem?.button?.title = server.pairing.isOpen ? " " + formatted(server.pairing.code ?? "") : ""
         if server.pairing.isOpen, let code = server.pairing.code {
-            codeLabel?.stringValue = formatted(code)
+            show(code)
         } else {
             closeCodePanel()
         }
@@ -111,7 +115,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard server.pairing.isOpen, let code = server.pairing.code else { return }
         if codePanel == nil {
             let panel = NSPanel(
-                contentRect: NSRect(x: 0, y: 0, width: 340, height: 150),
+                contentRect: NSRect(x: 0, y: 0, width: 360, height: 420),
                 styleMask: [.titled, .closable, .utilityWindow],
                 backing: .buffered,
                 defer: false,
@@ -120,26 +124,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             panel.isFloatingPanel = true
             panel.hidesOnDeactivate = false
             panel.isReleasedWhenClosed = false
-            let title = NSTextField(labelWithString: "Type this code in Geppetto on your phone:")
-            let label = NSTextField(labelWithString: "")
-            label.font = .monospacedDigitSystemFont(ofSize: 40, weight: .semibold)
-            label.alignment = .center
-            let stop = NSButton(title: "Stop Pairing", target: self, action: #selector(stopPairing))
-            let stack = NSStackView(views: [title, label, stop])
-            stack.orientation = .vertical
-            stack.spacing = 10
-            stack.edgeInsets = NSEdgeInsets(top: 16, left: 16, bottom: 16, right: 16)
-            panel.contentView = stack
+            let view = CodeView(target: self, stop: #selector(stopPairing))
+            panel.contentView = view
+            panel.setContentSize(view.fittingSize)
             panel.center()
             codePanel = panel
-            codeLabel = label
+            codeView = view
         }
-        codeLabel?.stringValue = formatted(code)
+        show(code)
         codePanel?.orderFrontRegardless()
+    }
+
+    private func show(_ code: String) {
+        guard let codeView, shownCode != code else { return }
+        shownCode = code
+        // Twice the size, for Retina displays.
+        let picture = MacCode.text(info: info, helperID: helperID, pairingCode: code).flatMap { MacCode.image($0, size: CodeView.pictureSize * 2) }
+        codeView.show(code: formatted(code), picture: picture)
     }
 
     private func closeCodePanel() {
         codePanel?.orderOut(nil)
+        // The Mac may have other addresses the next time.
+        shownCode = nil
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
