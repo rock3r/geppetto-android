@@ -137,7 +137,8 @@ private fun CustomSize(size: DisplaySize.Fixed, onApply: (DisplaySize.Fixed) -> 
             keyboardOptions = numbers,
             modifier = Modifier.width(104.dp),
         )
-        Text("×")
+        // The fields keep 8 dp over their outlines for the labels. The rest lines up with the outlines.
+        Text("×", Modifier.padding(top = 8.dp))
         OutlinedTextField(
             value = short,
             onValueChange = { short = it.filter(Char::isDigit).take(4) },
@@ -146,7 +147,7 @@ private fun CustomSize(size: DisplaySize.Fixed, onApply: (DisplaySize.Fixed) -> 
             keyboardOptions = numbers,
             modifier = Modifier.width(104.dp),
         )
-        FilledTonalButton(onClick = { onApply(typed) }, enabled = problem == null && !unchanged) { Text("Use") }
+        FilledTonalButton(onClick = { onApply(typed) }, enabled = problem == null && !unchanged, modifier = Modifier.padding(top = 8.dp)) { Text("Use") }
     }
     if (problem != null && !unchanged) {
         Text(problem, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
