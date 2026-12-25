@@ -6,13 +6,16 @@ Geppetto shows and controls a Mac from an Android phone or tablet. It connects t
 Sharing server that every Mac already has, in High Performance mode: the Mac sends its screen as
 an HEVC video stream. The Mac needs no extra software.
 
-![A Mac's desktop on a phone held sideways, with Geppetto's session controls open at the top](https://static.sebastiano.dev/public/17f96416-35b4-4e86-a612-b7dc04a54728.png)
+![A Mac's desktop on a phone held sideways, with Geppetto's session controls open at the top](https://static.sebastiano.dev/public/30687881-9ab8-4399-9061-102be0b909d2.png)
 
 | Your Macs | A session | The Mac's shortcuts |
 |---|---|---|
-| <img src="https://static.sebastiano.dev/public/b83c1f37-b473-4d51-85be-5daac89cf275.png" alt="The list of Macs, with one on this network and a new one to add" width="260"> | <img src="https://static.sebastiano.dev/public/0d02f39b-f407-4da8-9dcf-914f57e000b4.png" alt="A Mac's desktop in the shape of an upright phone, with the session controls open" width="260"> | <img src="https://static.sebastiano.dev/public/df98f14b-a565-4990-b23c-547e722df0bb.png" alt="A sheet with Mac shortcuts such as Mission Control and Spotlight" width="260"> |
+| <img src="https://static.sebastiano.dev/public/cc739f34-4404-40bd-ad90-ce9e1e0155c0.png" alt="The list of Macs, with one on this network and a new one to add" width="260"> | <img src="https://static.sebastiano.dev/public/fb06faf7-2cd6-4390-b487-9f10294cd0fe.png" alt="A Mac's desktop in the shape of an upright phone, with the session controls open" width="260"> | <img src="https://static.sebastiano.dev/public/c3ba9379-0dc8-425f-9a11-54679384d4c3.png" alt="A sheet with Mac shortcuts such as Mission Control and Spotlight" width="260"> |
 
 The app in these pictures is real. The Macs and the desktop are made up.
+
+**New here? Read the [user guide](docs/USER-GUIDE.md).** It explains the setup, the gestures, access from
+outside your home, and what to do when something does not work.
 
 Status: early. Tested on a Pixel 7 Pro and a Pixel 11 Pro, both with Android 17, and a MacBook Pro
 (M1 Max) and a Mac Studio with macOS 27. Other phones and Macs have not been tested yet.
@@ -21,7 +24,7 @@ Status: early. Tested on a Pixel 7 Pro and a Pixel 11 Pro, both with Android 17,
 
 Download the APK from the [releases page](https://github.com/rock3r/geppetto-android/releases) and
 open it on the phone. Geppetto needs Android 12 or later, and a phone with a hardware HEVC decoder.
-Then set up the Mac as described below.
+Then [set up the Mac](#set-up-the-mac).
 
 ## What works
 
@@ -56,21 +59,26 @@ Then set up the Mac as described below.
 
 Showing the Mac on an external screen is built but has not been tested.
 
-The full description of every gesture and button is in [docs/INTERACTION.md](docs/INTERACTION.md).
+The [user guide](docs/USER-GUIDE.md#control-the-mac) lists the gestures and buttons. The design behind them is in
+[docs/INTERACTION.md](docs/INTERACTION.md).
 
 ## Set up the Mac
 
 1. On the Mac, open System Settings › General › Sharing, and turn on Screen Sharing.
 2. Under the (i) button next to it, allow access for your user account.
 
-High Performance mode needs a Mac with Apple silicon. Geppetto has only been tested with one.
+High Performance mode needs a Mac with Apple silicon and macOS 14 Sonoma or later. Geppetto was tested only with
+macOS 27. Then open Geppetto on the phone and tap your Mac. The [user guide](docs/USER-GUIDE.md) has the next steps.
 
 ## Optional: Geppetto Helper
 
-Geppetto Helper is a small Mac app that gives Geppetto facts that Screen Sharing does not, such
-as the Mac's current keyboard shortcuts. Geppetto works without it. During a session, Geppetto offers
-to copy the helper to the Mac and later to update it. See
-[docs/HELPER.md](docs/HELPER.md) and the `mac-helper/` folder.
+Geppetto Helper is a small Mac app. Geppetto works without it. With it, the phone's keyboard opens when you
+click a text field on the Mac, the Shortcuts sheet shows the Mac's own shortcuts, and a saved Mac also opens
+over your VPN.
+
+During a session, Geppetto offers to copy the helper to the Mac. Open it there once, then tap Pair on the phone. The
+[user guide](docs/USER-GUIDE.md#add-geppetto-helper) shows each step, and [docs/HELPER.md](docs/HELPER.md) explains
+how the helper works inside.
 
 ## Report a problem
 

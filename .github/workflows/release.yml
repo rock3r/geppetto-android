@@ -402,20 +402,28 @@ jobs:
             ' CHANGELOG.md | sed -e '/./,$!d' > "$RUNNER_TEMP/changelog-section.md"
           fi
           if [ -s "$RUNNER_TEMP/changelog-section.md" ]; then
-            cat "$RUNNER_TEMP/changelog-section.md" >> "$notes"
+            # GitHub shows each line break in release notes, so join the wrapped lines.
+            awk '
+              /^$/ || /^#/ || /^</ || /^[|]/ || /^ *- / { if (text != "") print text; text = "" }
+              /^$/ || /^#/ { print; next }
+              { sub(/^ +/, text == "" ? "&" : ""); text = text == "" ? $0 : text " " $0 }
+              END { if (text != "") print text }
+            ' "$RUNNER_TEMP/changelog-section.md" >> "$notes"
           else
             echo "::warning::CHANGELOG.md has no section for $VERSION."
           fi
 
-          # 2. The commit subjects since the previous release tag. For the first release there is
+          # 2. The commit subjects since the previous release tag, folded away. For the first release there is
           #    no previous tag, so the notes use only CHANGELOG.md.
           previous_tag=$(git describe --tags --abbrev=0 --match 'v*.*.*' "$TAG^" 2>/dev/null || true)
           if [ -n "$previous_tag" ]; then
             {
               echo
-              echo "## Commits since $previous_tag"
+              echo "<details><summary>All commits since $previous_tag</summary>"
               echo
               git log --no-merges --format='- %s' "$previous_tag..$TAG"
+              echo
+              echo "</details>"
             } >> "$notes"
           fi
 

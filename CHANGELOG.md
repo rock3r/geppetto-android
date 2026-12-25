@@ -7,66 +7,66 @@ This file lists the changes in each release of Geppetto. The format follows
 How releases work: new changes go under "Unreleased". To make a release, rename "Unreleased" to
 the new version and date, then push a tag such as `v1.2.3`. A GitHub Actions workflow builds the
 Android app and Geppetto Helper for Mac, and publishes them on the releases page. The release
-notes are the section for that version, followed by the list of commits since the last release.
+notes are the section for that version, and then a closed list of the commits since the last release.
 [docs/RELEASING.md](docs/RELEASING.md) has the full steps.
 
 ## [Unreleased]
 
 ## [0.3.0] - 2026-12-25
 
-Problem reports, Macs that also open when you are away, and easier pairing.
+Your Macs now open when you are away from home, with the same tap. Pairing takes one tap, and Geppetto
+reconnects by itself when the network drops. The new
+[user guide](https://github.com/rock3r/geppetto-android/blob/main/docs/USER-GUIDE.md) explains how to use it all.
 
-### Added
+### Open your Mac from anywhere
 
-- Report a problem, from Settings or from the screen that shows when a session fails. Geppetto makes a
-  zip file that you can read first, and then send by email or share. Nothing is sent by itself.
-- A report also has the Mac's side when Geppetto Helper is paired: the macOS version, the displays, other
-  remote desktop apps that run, and what macOS logged about Screen Sharing in the last 20 minutes. If that
-  is too much, errors and Screen Sharing's own lines are kept first.
-- Geppetto keeps a small log of the last eight sessions on the phone, for these reports. It hides the
-  names and addresses it knows, and never holds passwords, typed text or the clipboard. On Wi-Fi it
-  notes the signal and the link speed, because a weak network is a common cause of a missing picture.
-- A saved Mac also opens when you are away and use a VPN such as Tailscale, with the same tap. Geppetto
-  Helper tells the phone the Mac's other addresses, so connect once at home with version 0.3.0 of both.
-  Before it uses another address, Geppetto checks that it reached the same Mac.
-- A saved Mac can have a VPN address that you type, for a Mac without the helper. Geppetto uses it when the
-  usual address does not answer, so one entry works at home and away.
-- Add a Mac by scanning a code. Choose Pair a Phone in Geppetto Helper on the Mac, then Add a Mac and
-  Scan a code on the phone. This saves the Mac with all its addresses and pairs the phone, with nothing
-  to type but the password. Geppetto asks for the camera only on that screen.
-- Pair with Geppetto Helper during a session with one tap. The Mac shows its code, and Geppetto reads it from
-  the picture. You can still type the six digits.
-- When the phone loses the network during a session, Geppetto says so and reconnects by itself. It tries for
-  two minutes, and at once when the phone gets another network, also under a VPN.
-- A moving shape shows that Geppetto is busy while it connects or reconnects.
-- The Mac list says "Over Tailscale" or "Over VPN" for a Mac that answers there, with an icon for each.
-- The Mac list shows what each Mac is: a laptop, an iMac, a Mac mini, a Mac Studio or a Mac Pro. Geppetto
-  learns it on the Mac's own network, or from Geppetto Helper, and remembers it.
-- Geppetto puts Geppetto Helper straight into the Mac's Applications folder. There is no zip file to
-  unpack any more, unless the account on the Mac may not add apps there.
+<img src="https://static.sebastiano.dev/public/3751caea-35c4-4163-be02-1df0668d1d9e.png" alt="The Mac list, with one Mac over Tailscale and one over another VPN" width="260">
+
+- A saved Mac also opens over a VPN such as Tailscale. Connect once at home with the new Geppetto Helper, and
+  Geppetto remembers the Mac's other addresses.
+- Without the helper, you can type a VPN address for a Mac yourself.
+- The list shows whether a Mac is on your network, over Tailscale or over another VPN. It also shows what kind of Mac
+  it is.
+
+### Set up with less typing
+
+<img src="https://static.sebastiano.dev/public/98535881-4435-4bf7-975a-ad29f1d7133c.png" alt="A card with a Pair button for Geppetto Helper" width="360">
+
+- Pair with Geppetto Helper with one tap. The Mac shows a code, and Geppetto reads it from the picture. You can still
+  type the six digits.
+- Add a Mac by scanning a code with the camera. In Geppetto Helper on the Mac, choose Pair a Phone. On the phone, tap
+  Add a Mac, then Scan a code.
+- Geppetto puts the helper straight into the Mac's Applications folder. There is no zip file to open any more.
+
+### Stay connected
+
+<img src="https://static.sebastiano.dev/public/bb35a52d-5063-48c0-ab06-7f1f45e199df.png" alt="Geppetto says: The connection was lost. Reconnecting…" width="260">
+
+- When the phone loses the network, Geppetto says so and reconnects by itself for up to two minutes.
+- When the helper connects or disconnects, a small pill at the top of the screen tells you.
+- The session's controls have a Helper button. The helper's settings were hidden in the Shortcuts sheet before.
+
+### Get help when something goes wrong
+
+<img src="https://static.sebastiano.dev/public/c2027284-c349-42b1-b9b8-7774c8eb5fde.png" alt="The Report a problem screen, with buttons to send the report by email or share it" width="260">
+
+- Report a problem is new, in Settings and on the screen that shows when a session fails. It makes a file that you can
+  read first, and then send by email or share. Nothing is sent by itself.
+- The report hides the names and addresses that Geppetto knows. It never holds passwords, typed text or the clipboard.
 - Geppetto Helper has a settings window, with its version, the paired phones and its permissions.
-- When the helper connects or disconnects during a session, a small pill around the camera says so. Tap it
-  to open the helper's sheet.
-
-### Changed
-
-- Geppetto looks for the helper while it signs in, not after the picture arrives, so the helper is ready sooner.
-- The session's controls have a Helper button, with a dot when the helper needs you. Its state, pairing and
-  updates were at the end of the Shortcuts sheet before.
-- When the Mac cannot start sound and picture, the message says what to check instead of "NoConfiguration".
 
 ### Fixed
 
-- If the helper ran on the Mac but showed no code, Geppetto said that it was ready to pair, and only in the helper's
-  sheet. Geppetto now offers to pair by itself, and the Mac shows the code when you tap Pair.
-- Geppetto often got no answer from the helper on a Mac with Little Snitch or another network filter. It now
-  waits a moment before its first message, and tries up to three times.
-- The code field turned red for a moment after the helper had paired. Pairing now also shows that it is working.
-- When the picture stopped, Geppetto said that it was resizing the Mac's display. It now says that it is getting
-  the picture back.
-- The keyboard no longer closes and opens again when you move to another field, for example while you edit a Mac.
-- "Open at Login" in Geppetto Helper could do nothing and not say why. The switch is now in the settings
-  window, which says when macOS has the login item switched off, and opens the right page.
+- Geppetto finds the helper sooner, and more reliably on a Mac with a network filter such as Little Snitch.
+- The code field no longer turns red after the helper has paired.
+- Geppetto no longer says that it is resizing the display when the picture stops for another reason.
+- The phone's keyboard no longer closes and opens again when you move to another field.
+- "Open at login" in Geppetto Helper now says when macOS has switched it off, and opens the right settings page.
+- When the Mac cannot start sound and picture, the message says what to check.
+
+### Update from 0.2.0
+
+Install the new APK over the old one. At your next session, Geppetto offers to update the helper on the Mac.
 
 ### Known issues
 

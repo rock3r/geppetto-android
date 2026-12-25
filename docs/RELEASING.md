@@ -31,8 +31,8 @@ The release needs eleven repository secrets. Set them once, before the first rel
 5. Watch the run on the Actions tab, or with `gh run watch`. When it ends, the release is on the
    releases page.
 
-The release notes are the `CHANGELOG.md` section for the version, followed by the subjects of the
-commits since the previous `v*` tag. The first release has no previous tag, so its notes contain
+The release notes are the `CHANGELOG.md` section for the version, followed by a closed list with
+the subjects of the commits since the previous `v*` tag. The first release has no previous tag, so its notes contain
 only the `CHANGELOG.md` section. The workflow stops with an error if the notes would be empty.
 
 If a job fails, fix the cause, delete the tag, and push it again:

@@ -108,6 +108,10 @@ private fun Scene(scene: String) = when (scene) {
         MacList(MacListState(macs, emptyList(), reach = mapOf("1" to Reach.ThisNetwork)))
         SignInSheet(studio.name, studio.username, "The Mac did not accept that user name and password.", { _, _, _ -> }, {})
     }
+    "add" -> {
+        MacList(MacListState(macs, emptyList(), reach = mapOf("1" to Reach.ThisNetwork)))
+        MacEditorSheet(MacDraft(), {}, {}, {}, onScan = {})
+    }
     "edit" -> {
         MacList(MacListState(macs, emptyList(), reach = mapOf("1" to Reach.ThisNetwork)))
         MacEditorSheet(MacDraft.of(studio.copy(vpnHost = "mac-studio.example.ts.net")), {}, {}, {})
@@ -137,7 +141,8 @@ private fun Scene(scene: String) = when (scene) {
             }
         }
         Box(Modifier.fillMaxSize()) {
-            Session(SessionState.Streaming(1920, 1080))
+            val desktop = rememberDesktop()
+            Session(SessionState.Streaming(desktop.width, desktop.height), desktop = desktop)
             GeppettoTheme(darkTheme = true) { HelperIsland(status, quiet = false, controlsOpen = false, onClick = {}) }
         }
     }
@@ -176,15 +181,14 @@ private fun Scene(scene: String) = when (scene) {
     }
     // For the pictures in the README: a drawing of a Mac's desktop in the shape of the phone.
     "demo" -> {
-        val context = LocalContext.current
-        val desktop = remember {
-            val portrait = context.resources.displayMetrics.run { heightPixels > widthPixels }
-            context.assets.open("desktop-${if (portrait) "portrait" else "landscape"}.webp").use(BitmapFactory::decodeStream)
-        }
+        val desktop = rememberDesktop()
         Session(SessionState.Streaming(desktop.width, desktop.height), desktop = desktop)
     }
-    "helper-offer", "helper-copy", "helper-open", "helper-pair", "helper-no-code", "helper-ask", "helper-update", "helper-refused" ->
-        Session(SessionState.Streaming(1920, 1080), rememberHelperSetup(scene), desktop = if (scene == "helper-ask") remember(::desktopWithCode) else null)
+    "helper-offer", "helper-copy", "helper-open", "helper-pair", "helper-no-code", "helper-ask", "helper-update", "helper-refused" -> {
+            val desktop = rememberDesktop()
+            val picture = remember { if (scene == "helper-ask") desktopWithCode(desktop) else desktop }
+            Session(SessionState.Streaming(picture.width, picture.height), rememberHelperSetup(scene), desktop = picture)
+        }
     // From connecting to the picture, to see the curtain go up.
     "curtain" -> {
         var state by remember { mutableStateOf<SessionState>(SessionState.StartingVideo) }
@@ -200,6 +204,16 @@ private fun Scene(scene: String) = when (scene) {
 @Composable
 private fun MacList(state: MacListState, shared: SharedFilesHint? = null) =
     MacListScreen(state, onConnect = {}, onAdd = {}, onEdit = {}, onRemove = {}, onPickFound = {}, onSettings = {}, shared = shared)
+
+/** A drawing of a Mac's desktop, in the shape of the phone. */
+@Composable
+private fun rememberDesktop(): Bitmap {
+    val context = LocalContext.current
+    return remember {
+        val portrait = context.resources.displayMetrics.run { heightPixels > widthPixels }
+        context.assets.open("desktop-${if (portrait) "portrait" else "landscape"}.webp").use(BitmapFactory::decodeStream)
+    }
+}
 
 @Composable
 private fun Settings() {
@@ -274,12 +288,13 @@ private fun sampleApp(): ByteArray = java.io.ByteArrayOutputStream().also { out 
 }.toByteArray()
 
 /** A Mac's picture with the QR code of the helper that wants to pair, for Geppetto to read. */
-private fun desktopWithCode(): Bitmap {
+private fun desktopWithCode(desktop: Bitmap): Bitmap {
     val text = """{"geppetto":1,"name":"Mac Studio","user":"maria","id":"id","code":"271828","addresses":[{"address":"192.0.2.1","vpn":false}]}"""
     val code = com.google.zxing.qrcode.QRCodeWriter().encode(text, com.google.zxing.BarcodeFormat.QR_CODE, 440, 440)
-    return Bitmap.createBitmap(1920, 1080, Bitmap.Config.ARGB_8888).apply {
-        eraseColor(Color.rgb(40, 80, 140))
-        for (y in 0 until 440) for (x in 0 until 440) setPixel(740 + x, 200 + y, if (code[x, y]) Color.BLACK else Color.WHITE)
+    val left = (desktop.width - 440) / 2
+    val top = desktop.height / 3
+    return desktop.copy(Bitmap.Config.ARGB_8888, true).apply {
+        for (y in 0 until 440) for (x in 0 until 440) setPixel(left + x, top + y, if (code[x, y]) Color.BLACK else Color.WHITE)
     }
 }
 
@@ -289,7 +304,7 @@ private fun rememberHelperSetup(scene: String): HelperSetup {
     val scope = rememberCoroutineScope()
     return remember {
         val status = when (scene) {
-            "helper-update", "helper-refused" -> HelperStatus.Connected(studio.name, true, "0.1.0", updatesItself = true)
+            "helper-update", "helper-refused" -> HelperStatus.Connected(studio.name, true, "0.2.0", updatesItself = true)
             else -> HelperStatus.NotFound
         }
         val link = object : HelperConnection {
@@ -300,7 +315,7 @@ private fun rememberHelperSetup(scene: String): HelperSetup {
                 override suspend fun lookNow(): String? = null
         }
         HelperSetup(
-            link, HelperBundle("0.2.0", ::sampleApp), scope, mayOffer = { true }, stopOffering = {}, mayAskToPair = { true }, stopAskingToPair = {},
+            link, HelperBundle("0.3.0", ::sampleApp), scope, mayOffer = { true }, stopOffering = {}, mayAskToPair = { true }, stopAskingToPair = {},
             uploadApp = { app, progress ->
                 progress(0.4f)
                 if (scene == "helper-copy") awaitCancellation()
