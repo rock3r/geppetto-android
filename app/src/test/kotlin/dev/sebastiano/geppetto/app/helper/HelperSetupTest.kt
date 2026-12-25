@@ -131,6 +131,35 @@ class HelperSetupTest {
     }
 
     @Test
+    fun aHelperWithoutACodeAsksOnceToPair() = runTest {
+        // It was found while the session signed in.
+        link.status.value = canPair
+        val setup = setup()
+        assertEquals(Step.Pair(canPair), setup.step.value)
+        val withCode = canPair.copy(showsCode = true)
+        link.status.value = withCode
+        runCurrent()
+        assertEquals("the card follows the Mac", Step.Pair(withCode), setup.step.value)
+        link.status.value = canPair
+        runCurrent()
+        setup.dismiss()
+        link.status.value = HelperStatus.NotFound
+        runCurrent()
+        link.status.value = canPair
+        advanceTimeBy(20_000)
+        assertNull("after Not now it does not nag", setup.step.value)
+    }
+
+    @Test
+    fun theCardGoesAwayWhenThePairedHelperCannotBeReached() = runTest {
+        link.status.value = canPair.copy(showsCode = true)
+        val setup = setup()
+        link.status.value = HelperStatus.Failed("Could not connect to the helper on Coso.")
+        runCurrent()
+        assertNull(setup.step.value)
+    }
+
+    @Test
     fun noOfferWhenRuledOutOrAlreadyThereOrNothingToInstall() = runTest {
         mayOffer = false
         val ruledOut = setup()
@@ -142,10 +171,6 @@ class HelperSetupTest {
         advanceTimeBy(20_000)
         assertNull(nothing.step.value)
 
-        link.status.value = canPair
-        val there = setup()
-        advanceTimeBy(20_000)
-        assertNull("another phone's helper does not nag", there.step.value)
     }
 
     @Test

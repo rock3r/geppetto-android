@@ -91,8 +91,12 @@ fun HelperSetupCard(macName: String, step: Step, actions: HelperSetupActions, mo
                 }
                 is Step.Pair -> {
                     Title("Pair with Geppetto Helper")
-                    PairForm(step.helper, actions.onPair)
-                    Buttons { TextButton(onClick = actions.onDismiss) { Text("Not now") } }
+                    PairForm(step.helper, actions.onPair, fieldWithoutCode = false)
+                    Buttons {
+                        // Someone who opened the code on the Mac wants to pair.
+                        if (!step.helper.showsCode) TextButton(onClick = actions.onNeverOffer) { Text("Don’t ask again") }
+                        TextButton(onClick = actions.onDismiss) { Text("Not now") }
+                    }
                 }
                 is Step.OfferUpdate -> {
                     Title("Update Geppetto Helper on $macName?")

@@ -138,7 +138,8 @@ Since version 0.2.0, Geppetto also asks the address that the session uses.
   the port can ask.
 - The answer is not proof of anything. Pairing and the key exchange work as on the local network, and
   prove who is there.
-- When the pairing window opens, the phone shows the code field by itself. "Pair with the helper" in
+- When the pairing window opens, the phone shows the code field by itself. If the helper runs without a code and
+  is not paired, the phone says so once in each session, with the two ways to get a code. "Pair with the helper" in
   the helper's sheet looks at once, and says what to check if nothing answers.
 
 ## The Mac's other addresses

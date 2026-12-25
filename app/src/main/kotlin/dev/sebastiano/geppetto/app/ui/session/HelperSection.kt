@@ -12,13 +12,16 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -26,6 +29,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -127,7 +131,7 @@ internal fun HelperSheetState.needsUser() = status is HelperStatus.CanPair || st
 /** One word or two on the helper, for the button in the controls. */
 internal fun HelperStatus.summary() = when (this) {
     HelperStatus.NotFound -> "Not found"
-    is HelperStatus.CanPair -> "Ready to pair"
+    is HelperStatus.CanPair -> if (showsCode) "Ready to pair" else "Not paired"
     is HelperStatus.Connected -> "Connected"
     is HelperStatus.Failed -> "Not connected"
 }
@@ -155,7 +159,7 @@ fun HelperSheet(state: HelperSheetState, onDismiss: () -> Unit) = ModalBottomShe
                 LookForHelper(state.onLook)
                 state.onInstall?.let { TextButton(onClick = it) { Text("Add the helper to this Mac") } }
             }
-            is HelperStatus.CanPair -> PairForm(status, state.onPair)
+            is HelperStatus.CanPair -> PairForm(status, state.onPair, fieldWithoutCode = true)
             is HelperStatus.Connected -> {
                 Note(
                     if (status.focusWatched) {
@@ -194,26 +198,47 @@ private fun LookForHelper(onLook: suspend () -> String?) {
 }
 
 @Composable
-internal fun PairForm(status: HelperStatus.CanPair, onPair: suspend (String) -> String?) {
+internal fun PairForm(
+    status: HelperStatus.CanPair,
+    onPair: suspend (String) -> String?,
+    /** Offers the field even if the Mac says that it shows no code: a helper from before 0.2.0 cannot tell. */
+    fieldWithoutCode: Boolean,
+) {
     var code by remember { mutableStateOf("") }
     var problem by remember { mutableStateOf<String?>(null) }
     var pairing by remember { mutableStateOf(false) }
+    var showsCode by remember { mutableStateOf(status.showsCode) }
+    // The Mac hides the code as soon as it accepts it, a moment before the helper is connected.
+    LaunchedEffect(status.showsCode, pairing) { if (!pairing) showsCode = status.showsCode }
     val scope = rememberCoroutineScope()
     fun submit() {
         if (code.length != 6 || pairing) return
         pairing = true
+        problem = null
         scope.launch {
             problem = onPair(code)
-            pairing = false
-            if (problem != null) code = ""
+            // After a success this form goes away: leave it as it is until then.
+            if (problem != null) {
+                pairing = false
+                code = ""
+            }
         }
     }
     val user = status.helper.userName.takeIf { it.isNotBlank() }?.let { " for $it" }.orEmpty()
-    Note("The helper on ${status.helper.computerName}$user is ready to pair. Type the six-digit code it shows on the Mac.")
+    Note(
+        if (showsCode) {
+            "The helper on ${status.helper.computerName}$user is ready to pair. Type the six-digit code it shows on the Mac."
+        } else {
+            "The helper on ${status.helper.computerName}$user is not paired with this phone. To get a code, open Geppetto Helper " +
+                "on the Mac again, or choose Pair a Phone in its menu. " + if (fieldWithoutCode) "Then type the code here." else "Geppetto then asks for the code."
+        },
+    )
+    if (!showsCode && !fieldWithoutCode) return
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         OutlinedTextField(
             value = code,
-            onValueChange = { text -> code = text.filter(Char::isDigit).take(6) },
+            // Not readOnly: that closes the keyboard, and the card jumps.
+            onValueChange = { text -> if (!pairing) code = text.filter(Char::isDigit).take(6) },
             label = { Text("Code") },
             singleLine = true,
             isError = problem != null,
@@ -224,8 +249,13 @@ internal fun PairForm(status: HelperStatus.CanPair, onPair: suspend (String) -> 
         )
         Button(
             onClick = ::submit,
-            enabled = code.length == 6 && !pairing,
-        ) { Text(if (pairing) "Pairing…" else "Pair") }
+            enabled = code.length == 6,
+        ) {
+            if (pairing) {
+                CircularProgressIndicator(Modifier.padding(end = 8.dp).size(18.dp), color = LocalContentColor.current, strokeWidth = 2.dp)
+            }
+            Text(if (pairing) "Pairing…" else "Pair")
+        }
     }
     problem?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
 }

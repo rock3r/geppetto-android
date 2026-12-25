@@ -177,7 +177,7 @@ private fun Scene(scene: String) = when (scene) {
         }
         Session(SessionState.Streaming(desktop.width, desktop.height), desktop = desktop)
     }
-    "helper-offer", "helper-copy", "helper-open", "helper-pair", "helper-update", "helper-refused" ->
+    "helper-offer", "helper-copy", "helper-open", "helper-pair", "helper-no-code", "helper-update", "helper-refused" ->
         Session(SessionState.Streaming(1920, 1080), rememberHelperSetup(scene))
     // From connecting to the picture, to see the curtain go up.
     "curtain" -> {
@@ -298,7 +298,9 @@ private fun rememberHelperSetup(scene: String): HelperSetup {
                 if (scene in setOf("helper-copy", "helper-open", "helper-pair")) it.install()
                 if (scene == "helper-refused") it.update()
                 delay(500)
-                if (scene == "helper-pair") link.status.value = HelperStatus.CanPair(ResolvedHelper("192.0.2.1", 1, studio.name, "maria", "id"))
+                if (scene == "helper-pair" || scene == "helper-no-code") {
+                    link.status.value = HelperStatus.CanPair(ResolvedHelper("192.0.2.1", 1, studio.name, "maria", "id"), showsCode = scene == "helper-pair")
+                }
             }
         }
     }

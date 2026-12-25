@@ -39,6 +39,9 @@ notes are the section for that version, followed by the list of commits since th
 
 ### Fixed
 
+- If the helper ran on the Mac but showed no code, Geppetto said that it was ready to pair, and only in the helper's
+  sheet. Geppetto now asks to pair by itself, and says how to get a code.
+- The code field turned red for a moment after the helper had paired. Pairing now also shows that it is working.
 - The keyboard no longer closes and opens again when you move to another field, for example while you edit a Mac.
 - "Open at Login" in Geppetto Helper could do nothing and not say why. The switch is now in the settings
   window, which says when macOS has the login item switched off, and opens the right page.

@@ -182,7 +182,8 @@ fun SessionScreen(
     val imeOpen = WindowInsets.isImeVisible
     val helperStatus = helper?.status?.collectAsStateWithLifecycle()?.value ?: HelperStatus.NotFound
     val setupStep = helperSetup?.step?.collectAsStateWithLifecycle()?.value
-    val typingCode = setupStep is HelperSetup.Step.Pair
+    // Without a code there is no field for it yet, and the user may need the keyboard to get one on the Mac.
+    val typingCode = (setupStep as? HelperSetup.Step.Pair)?.helper?.showsCode == true
     val helperFocus = helper?.focus?.collectAsStateWithLifecycle()?.value
     val helperDisplays = helper?.displays?.collectAsStateWithLifecycle()?.value.orEmpty()
     val helperSpaces = helper?.spaces?.collectAsStateWithLifecycle()?.value.orEmpty()
@@ -202,6 +203,8 @@ fun SessionScreen(
         }
     }
     LaunchedEffect(imeOpen) { if (!imeOpen) keyboardOpenedForField = false }
+    // The keyboard was open for the code. Without this it stays, and types on the Mac.
+    if (typingCode) DisposableEffect(Unit) { onDispose { ime.hide() } }
     // Keep the field being typed into in sight: the one the helper reports, or else the place the
     // pointer was put last. The keyboard slides in over the picture, so follow it while it moves.
     // After a resize the helper reports the new displays a little later, so wait for those too.
@@ -224,7 +227,7 @@ fun SessionScreen(
         status = helperStatus,
         displays = helperDisplays,
         spaces = helperSpaces,
-        onPair = { code -> helper?.pair(code) ?: "The helper is not available." },
+        onPair = { code -> if (helper == null) "The helper is not available." else helper.pair(code) },
         onRetry = { helper?.retry() },
         onLook = { if (helper != null) helper.lookNow() else "The helper is not available." },
         onInstall = helperSetup?.takeIf { it.bundledVersion != null && session.canTransferFiles }?.let {
@@ -407,7 +410,7 @@ fun SessionScreen(
                 HelperSetupActions(
                     onInstall = helperSetup::install,
                     onUpdate = helperSetup::update,
-                    onPair = { code -> helper?.pair(code) ?: "The helper is not available." },
+                    onPair = { code -> if (helper == null) "The helper is not available." else helper.pair(code) },
                     onDismiss = helperSetup::dismiss,
                     onNeverOffer = helperSetup::neverOffer,
                 ),

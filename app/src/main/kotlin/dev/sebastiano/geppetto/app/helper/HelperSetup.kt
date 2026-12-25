@@ -58,7 +58,7 @@ class HelperSetup(
         /** The app is in the Mac's Applications folder, or its zip is in Downloads. Only the user can open it. */
         data class OpenOnMac(val fileName: String, val inApplications: Boolean) : Step
 
-        /** The helper runs and shows a code. */
+        /** The helper runs and is not paired. Its status says whether it shows a code. */
         data class Pair(val helper: HelperStatus.CanPair) : Step
 
         data class OfferUpdate(val from: String?, val to: String) : Step
@@ -81,6 +81,7 @@ class HelperSetup(
     private var offered = false
     private var updateOffered = false
     private var codeShown = false
+    private var askedToPair = false
 
     /** Call once the Mac's screen shows. */
     fun start() {
@@ -105,12 +106,15 @@ class HelperSetup(
                 // A code on the Mac's screen means that someone wants to pair: ask for it, once for each code.
                 val newCode = status.showsCode && !codeShown
                 codeShown = status.showsCode
+                // It can run without a code, and then nothing on the Mac says that it waits. Say so once.
+                val firstTime = !askedToPair && mayOffer()
                 when (step) {
-                    // Without that, pairing waits in the helper's sheet.
+                    // After "Not now", pairing waits in the helper's sheet.
                     Step.Offer, is Step.OpenOnMac, is Step.Pair -> _step.value = Step.Pair(status)
-                    null -> if (newCode) _step.value = Step.Pair(status)
+                    null -> if (newCode || firstTime) _step.value = Step.Pair(status)
                     else -> Unit
                 }
+                if (_step.value is Step.Pair) askedToPair = true
             }
             is HelperStatus.Connected -> {
                 // This Mac has the helper. If it is removed later, that was the user's choice.
@@ -127,9 +131,14 @@ class HelperSetup(
                 }
             }
             // An old helper quits when the user replaces it. Look for the new one.
-            is HelperStatus.Failed -> if (step is Step.OpenOnMac) scope.launch {
-                delay(RESTART_PAUSE)
-                if (_step.value is Step.OpenOnMac && link.status.value is HelperStatus.Failed) link.retry()
+            is HelperStatus.Failed -> when (step) {
+                is Step.OpenOnMac -> scope.launch {
+                    delay(RESTART_PAUSE)
+                    if (_step.value is Step.OpenOnMac && link.status.value is HelperStatus.Failed) link.retry()
+                }
+                // Paired, but not connected. The helper's sheet says why and can try again.
+                is Step.Pair -> _step.value = null
+                else -> Unit
             }
             HelperStatus.NotFound -> Unit
         }
