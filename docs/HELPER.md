@@ -50,7 +50,7 @@ first. Without one, Geppetto offers nothing.
 1. If no helper answers in the first seconds of a session, Geppetto offers it once, in a card over
    the Mac's picture. The user can say "Not now" (until the next session) or "Don't ask again" (for
    this Mac). Geppetto also stops offering it once this phone has connected to a helper on that Mac.
-   The Shortcuts sheet always has a button for it.
+   The helper's sheet always has a button for it.
 2. If the user accepts, Geppetto copies `Geppetto Helper.app` to the Mac's Applications folder with
    the protocol's file transfer. If the Mac refuses, because the account may not write there, Geppetto
    copies the zipped app to Downloads instead.
@@ -139,7 +139,7 @@ Since version 0.2.0, Geppetto also asks the address that the session uses.
 - The answer is not proof of anything. Pairing and the key exchange work as on the local network, and
   prove who is there.
 - When the pairing window opens, the phone shows the code field by itself. "Pair with the helper" in
-  the Shortcuts sheet looks at once, and says what to check if nothing answers.
+  the helper's sheet looks at once, and says what to check if nothing answers.
 
 ## The Mac's other addresses
 
@@ -172,13 +172,18 @@ An address can belong to another computer on another network. Three checks prote
 - Geppetto accepts only the login that proves the Mac knows the password and never reveals it (SRP, with
   an encrypted session). It also does not read the shortcuts over SSH there.
 
+The user can also type a VPN address for a saved Mac. This works without the helper, and for a Mac whose
+helper cannot see its own VPN address (for example, Tailscale in userspace networking mode has no network
+port on the Mac). Such an address only has to answer. The third check above still protects the password.
+
 Limits:
 
-- The Mac must be on, and the user signed in, because the helper runs in the user's session.
+- For addresses from the helper, the Mac must be on, and the user signed in, because the helper runs in the user's session.
 - If another computer answers at the usual address on the network where the phone is, Geppetto tries
   that one. The other addresses are not used then.
 
-The Mac list says "Over VPN" when the phone uses a VPN and the Mac's helper answers at a VPN address.
+The Mac list says "Over VPN" when the phone uses a VPN and the Mac answers at a VPN address: the helper at
+an address that it told, or Screen Sharing at the address that the user typed.
 The list asks every 15 seconds while it shows. This is only a hint, and the checks above still run.
 
 ## Connection
@@ -417,7 +422,11 @@ app does with each call:
 
 - `HelperLink` looks for the helper for the whole session. It matches by computer name, then by
   the Mac's address, and uses the user name when several users run a helper on one Mac.
-- An unpaired helper with its pairing window open shows a code field in the Shortcuts sheet.
+- An unpaired helper with its pairing window open shows a code field in the helper's sheet, which the Helper button
+  in the session's controls opens. The button has a dot when the helper waits for the user.
+- When the helper connects or disconnects during a session, a black pill grows out of the camera hole and
+  says so for a few seconds (`HelperIsland`). A tap opens the helper's sheet. Geppetto draws the pill
+  itself, inside its own window, so it needs no permission.
 - Shortcuts from the helper win over SSH and the macOS defaults, and are read again when the Mac
   says they changed.
 - A focused text field opens the phone's keyboard. Geppetto closes it again only if Geppetto

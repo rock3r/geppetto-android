@@ -145,7 +145,7 @@ fun SettingsScreen(
                     },
                 )
                 if (pairedHelpers.isEmpty()) {
-                    SettingsGroup("Geppetto Helper", { Note("Not paired with any Mac. Pair from the Shortcuts sheet during a session.") })
+                    SettingsGroup("Geppetto Helper", { Note("Not paired with any Mac. To pair, open the controls during a session and tap Helper.") })
                 } else {
                     SettingsGroup(
                         "Geppetto Helper",

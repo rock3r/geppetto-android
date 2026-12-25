@@ -22,13 +22,23 @@ notes are the section for that version, followed by the list of commits since th
 - A saved Mac also opens when you are away and use a VPN such as Tailscale, with the same tap. Geppetto
   Helper tells the phone the Mac's other addresses, so connect once at home with version 0.3.0 of both.
   Before it uses another address, Geppetto checks that it reached the same Mac.
+- A saved Mac can have a VPN address that you type, for a Mac without the helper. Geppetto uses it when the
+  usual address does not answer, so one entry works at home and away.
 - The Mac list says "Over VPN" for a Mac that answers there.
 - Geppetto puts Geppetto Helper straight into the Mac's Applications folder. There is no zip file to
   unpack any more, unless the account on the Mac may not add apps there.
 - Geppetto Helper has a settings window, with its version, the paired phones and its permissions.
+- When the helper connects or disconnects during a session, a small pill around the camera says so. Tap it
+  to open the helper's sheet.
+
+### Changed
+
+- The session's controls have a Helper button, with a dot when the helper needs you. Its state, pairing and
+  updates were at the end of the Shortcuts sheet before.
 
 ### Fixed
 
+- The keyboard no longer closes and opens again when you move to another field, for example while you edit a Mac.
 - "Open at Login" in Geppetto Helper could do nothing and not say why. The switch is now in the settings
   window, which says when macOS has the login item switched off, and opens the right page.
 

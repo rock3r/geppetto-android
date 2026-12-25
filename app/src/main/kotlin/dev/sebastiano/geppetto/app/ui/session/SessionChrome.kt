@@ -28,6 +28,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -47,6 +49,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -55,6 +58,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import dev.sebastiano.geppetto.app.R
 import dev.sebastiano.geppetto.app.ui.stage.StageIcons
 import kotlin.math.roundToInt
 
@@ -70,6 +74,11 @@ fun ControlStrip(
     onKeyboard: () -> Unit,
     onShortcuts: () -> Unit,
     onFiles: () -> Unit,
+    onHelper: () -> Unit,
+    /** What the helper's state is, in a word or two. */
+    helperState: String,
+    /** The helper waits for the user. */
+    helperNeedsUser: Boolean,
     trackpad: Boolean,
     onTrackpad: (Boolean) -> Unit,
     externalScreenName: String?,
@@ -123,6 +132,7 @@ fun ControlStrip(
                         )
                         StripButton(StageIcons.Command, "Shortcuts", onShortcuts)
                         StripButton(StageIcons.Files, "Files", onFiles)
+                        StripButton(ImageVector.vectorResource(R.drawable.ic_session), "Helper", onHelper, state = helperState, dot = helperNeedsUser)
                         // Says the mode the touch is in now; a tap switches to the other one.
                         StripButton(
                             if (trackpad) StageIcons.Trackpad else StageIcons.Direct,
@@ -178,6 +188,8 @@ private fun StripButton(
     modifier: Modifier = Modifier,
     active: Boolean = false,
     state: String? = null,
+    /** A dot on the icon: there is something to do here. */
+    dot: Boolean = false,
 ) {
     val colors = MaterialTheme.colorScheme
     // Larger text gets wider buttons, so that the names stay in one piece.
@@ -197,7 +209,7 @@ private fun StripButton(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
         ) {
-            Icon(icon, contentDescription = null)
+            BadgedBox(badge = { if (dot) Badge(containerColor = colors.primary) }) { Icon(icon, contentDescription = null) }
             Text(label, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center)
         }
     }

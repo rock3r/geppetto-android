@@ -125,6 +125,7 @@ rows, so that none of them is out of sight. The open strip holds, in this order:
 |---|---|---|
 | Keyboard | Opens or closes the on-screen keyboard | 1 |
 | Shortcuts | Opens the Mac shortcuts sheet | 1 |
+| Helper | Opens Geppetto Helper's sheet: its state, pairing, installing and updating | 1 |
 | Files | Sends files to the Mac and gets files from it | Built, and checked with a Mac |
 | Direct / Trackpad | Shows the current mode; a tap switches to the other one. Geppetto remembers the choice. | Built |
 | Show on external screen / Show on phone | Moves the Mac's display to a second screen, and back. Shown only when one is connected | Built, not tried |

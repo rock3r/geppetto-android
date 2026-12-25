@@ -13,35 +13,38 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.Dispatchers
-import java.io.DataInputStream
-import dev.sebastiano.geppetto.app.audio.SoundPlayer
-import androidx.compose.ui.platform.LocalContext
 import android.view.Surface
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import dev.sebastiano.geppetto.app.audio.SoundPlayer
 import dev.sebastiano.geppetto.app.data.FoundMac
 import dev.sebastiano.geppetto.app.data.PointerMode
 import dev.sebastiano.geppetto.app.data.SavedMac
+import dev.sebastiano.geppetto.app.graph
 import dev.sebastiano.geppetto.app.helper.HelperBundle
 import dev.sebastiano.geppetto.app.helper.HelperConnection
-import dev.sebastiano.geppetto.app.helper.HelperException
 import dev.sebastiano.geppetto.app.helper.HelperDiscovery
+import dev.sebastiano.geppetto.app.helper.HelperException
 import dev.sebastiano.geppetto.app.helper.HelperLink
 import dev.sebastiano.geppetto.app.helper.HelperPairingStore
 import dev.sebastiano.geppetto.app.helper.HelperSetup
-import java.io.File
 import dev.sebastiano.geppetto.app.helper.HelperStatus
 import dev.sebastiano.geppetto.app.helper.ResolvedHelper
+import dev.sebastiano.geppetto.app.report.ProblemReport
+import dev.sebastiano.geppetto.app.report.ReportCollector
 import dev.sebastiano.geppetto.app.session.PointerButton
 import dev.sebastiano.geppetto.app.session.RemoteSession
 import dev.sebastiano.geppetto.app.session.SessionState
@@ -54,22 +57,23 @@ import dev.sebastiano.geppetto.app.ui.maclist.MacListScreen
 import dev.sebastiano.geppetto.app.ui.maclist.MacListState
 import dev.sebastiano.geppetto.app.ui.maclist.SharedFilesHint
 import dev.sebastiano.geppetto.app.ui.maclist.SignInSheet
+import dev.sebastiano.geppetto.app.ui.report.ReportScreen
 import dev.sebastiano.geppetto.app.ui.session.DisplaySize
+import dev.sebastiano.geppetto.app.ui.session.HelperIsland
 import dev.sebastiano.geppetto.app.ui.session.KeyboardInput
 import dev.sebastiano.geppetto.app.ui.session.SessionScreen
 import dev.sebastiano.geppetto.app.ui.session.TypedText
 import dev.sebastiano.geppetto.app.ui.settings.SettingsScreen
-import dev.sebastiano.geppetto.app.ui.report.ReportScreen
-import dev.sebastiano.geppetto.app.report.ProblemReport
-import dev.sebastiano.geppetto.app.report.ReportCollector
-import dev.sebastiano.geppetto.app.graph
-import androidx.compose.runtime.produceState
 import dev.sebastiano.geppetto.app.ui.theme.GeppettoTheme
+import java.io.DataInputStream
+import java.io.File
 import kotlin.time.Duration.Companion.milliseconds
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Debug builds only: shows one screen with made-up Macs, so its look can be checked without a Mac.
@@ -105,7 +109,7 @@ private fun Scene(scene: String) = when (scene) {
     }
     "edit" -> {
         MacList(MacListState(macs, emptyList(), nearby = setOf("1")))
-        MacEditorSheet(MacDraft(), {}, {}, {})
+        MacEditorSheet(MacDraft.of(studio.copy(vpnHost = "mac-studio.example.ts.net")), {}, {}, {})
     }
     "settings" -> Settings()
     // The real report of this phone.
@@ -118,6 +122,23 @@ private fun Scene(scene: String) = when (scene) {
     "ended" -> Session(SessionState.Ended("The connection to the Mac was lost.", canRetry = true))
     "someone" -> Session(SessionState.SomeoneElseSignedIn("Maria"))
     "sound" -> ToneTest()
+    // The pill around the camera: connected, then disconnected, then connected again.
+    "island" -> {
+        var status by remember { mutableStateOf<HelperStatus>(HelperStatus.NotFound) }
+        LaunchedEffect(Unit) {
+            while (true) {
+                delay(2_000)
+                status = HelperStatus.Connected(studio.name, true, "0.3.0")
+                delay(7_000)
+                status = HelperStatus.Failed("The helper disconnected.")
+                delay(5_000)
+            }
+        }
+        Box(Modifier.fillMaxSize()) {
+            Session(SessionState.Streaming(1920, 1080))
+            GeppettoTheme(darkTheme = true) { HelperIsland(status, quiet = false, controlsOpen = false, onClick = {}) }
+        }
+    }
     "session" -> Session(SessionState.Streaming(1920, 1080))
     // A real helper that Bonjour does not reach, as over a VPN. On the computer that runs the emulator:
     // GeppettoHelper --headless --state-dir DIR --port 43788 --pair-code 123456

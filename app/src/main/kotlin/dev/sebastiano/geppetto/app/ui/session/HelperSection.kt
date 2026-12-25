@@ -6,16 +6,25 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -25,6 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -35,9 +45,10 @@ import dev.sebastiano.geppetto.app.helper.HelperSpace
 import dev.sebastiano.geppetto.app.helper.HelperStatus
 import dev.sebastiano.geppetto.app.shortcuts.KeyCombo
 import dev.sebastiano.geppetto.app.shortcuts.MacAction
+import dev.sebastiano.geppetto.app.ui.closeOnEscape
 import kotlinx.coroutines.launch
 
-/** What the Shortcuts sheet shows about Geppetto Helper. */
+/** What the session's sheets show about Geppetto Helper and what it told. */
 class HelperSheetState(
     val status: HelperStatus,
     val displays: List<HelperDisplay>,
@@ -110,11 +121,31 @@ fun DesktopsSection(state: HelperSheetState, comboFor: (MacAction) -> KeyCombo?,
     }
 }
 
-/** Geppetto Helper's state, and pairing when the Mac offers it. */
+/** Whether the helper waits for the user: to pair, to try again or to update. */
+internal fun HelperSheetState.needsUser() = status is HelperStatus.CanPair || status is HelperStatus.Failed || onUpdate != null
+
+/** One word or two on the helper, for the button in the controls. */
+internal fun HelperStatus.summary() = when (this) {
+    HelperStatus.NotFound -> "Not found"
+    is HelperStatus.CanPair -> "Ready to pair"
+    is HelperStatus.Connected -> "Connected"
+    is HelperStatus.Failed -> "Not connected"
+}
+
+/** Geppetto Helper's own sheet: its state, and everything the user can do about it. */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun HelperPanel(state: HelperSheetState) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Geppetto Helper", style = MaterialTheme.typography.titleSmall)
+fun HelperSheet(state: HelperSheetState, onDismiss: () -> Unit) = ModalBottomSheet(
+    onDismissRequest = onDismiss,
+    modifier = Modifier.closeOnEscape(onDismiss),
+    sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    contentWindowInsets = { WindowInsets.navigationBarsIgnoringVisibility.only(WindowInsetsSides.Bottom) },
+) {
+    Column(
+        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text("Geppetto Helper", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
         when (val status = state.status) {
             HelperStatus.NotFound -> {
                 Note(

@@ -181,7 +181,6 @@ fun ShortcutsSheet(
                         KeyCaps(combo, Modifier.padding(start = 16.dp))
                     }
                 }
-                if (helper != null) item(key = "helper") { HelperPanel(helper) }
             }
         }
     }

@@ -104,7 +104,7 @@ class HelperSetupTest {
         assertEquals(Step.Pair(canPair), setup.step.value)
         link.status.value = connected("0.2.0")
         runCurrent()
-        assertTrue(setup.step.value is Step.Done)
+        assertNull(setup.step.value)
         assertFalse("a Mac with the helper is not offered it again", mayOffer)
     }
 
@@ -207,7 +207,7 @@ class HelperSetupTest {
         link.status.value = HelperStatus.Failed("The helper disconnected.")
         advanceUntilIdle()
         advanceTimeBy(5_000)
-        assertTrue(setup.step.value is Step.Done)
+        assertNull(setup.step.value)
     }
 
     @Test

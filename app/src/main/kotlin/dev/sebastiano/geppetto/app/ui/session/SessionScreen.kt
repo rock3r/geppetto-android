@@ -216,9 +216,30 @@ fun SessionScreen(
     var controlsOpen by rememberSaveable { mutableStateOf(false) }
     var shortcutsOpen by rememberSaveable { mutableStateOf(false) }
     var filesOpen by rememberSaveable { mutableStateOf(false) }
+    var helperOpen by rememberSaveable { mutableStateOf(false) }
     val transfers = remember { FileTransferController(context.applicationContext, scope) }
     // Files shared from another app: the Files sheet opens to offer them once the Mac is on screen.
     LaunchedEffect(streaming, sharedFiles) { if (streaming && sharedFiles.isNotEmpty()) filesOpen = true }
+    val helperSheet = HelperSheetState(
+        status = helperStatus,
+        displays = helperDisplays,
+        spaces = helperSpaces,
+        onPair = { code -> helper?.pair(code) ?: "The helper is not available." },
+        onRetry = { helper?.retry() },
+        onLook = { if (helper != null) helper.lookNow() else "The helper is not available." },
+        onInstall = helperSetup?.takeIf { it.bundledVersion != null && session.canTransferFiles }?.let {
+            {
+                helperOpen = false
+                it.install()
+            }
+        },
+        onUpdate = helperSetup?.takeIf { it.canUpdate(helperStatus) }?.let {
+            {
+                helperOpen = false
+                it.update()
+            }
+        },
+    )
     LightStatusIcons()
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         // Holds the window's focus, so a hardware keyboard always reaches the Mac, and is what the
@@ -300,6 +321,12 @@ fun SessionScreen(
                     controlsOpen = false
                     filesOpen = true
                 },
+                onHelper = {
+                    controlsOpen = false
+                    helperOpen = true
+                },
+                helperState = helperStatus.summary(),
+                helperNeedsUser = helperSheet.needsUser(),
                 trackpad = pointerMode == PointerMode.Trackpad || showOnExternal,
                 onTrackpad = { on -> if (!showOnExternal) onPointerMode(if (on) PointerMode.Trackpad else PointerMode.Direct) },
                 externalScreenName = externalScreen?.name,
@@ -373,7 +400,7 @@ fun SessionScreen(
                 }
             }
         }
-        if (streaming && setupStep != null && !shortcutsOpen && !filesOpen) {
+        if (streaming && setupStep != null && !shortcutsOpen && !filesOpen && !helperOpen) {
             HelperSetupCard(
                 macName,
                 setupStep,
@@ -387,6 +414,18 @@ fun SessionScreen(
                 Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing).padding(12.dp),
             )
         }
+        if (streaming) {
+            HelperIsland(
+                helperStatus,
+                quiet = setupStep is HelperSetup.Step.Working || helperOpen,
+                controlsOpen = controlsOpen,
+                onClick = {
+                    controlsOpen = false
+                    helperOpen = true
+                },
+            )
+        }
+        if (streaming && helperOpen) HelperSheet(helperSheet, onDismiss = { helperOpen = false })
         if (streaming && filesOpen) {
             FilesSheet(
                 session,
@@ -402,26 +441,7 @@ fun SessionScreen(
                 shortcuts,
                 shortcutEdits,
                 onShortcutEditsChange,
-                helper = HelperSheetState(
-                    status = helperStatus,
-                    displays = helperDisplays,
-                    spaces = helperSpaces,
-                    onPair = { code -> helper?.pair(code) ?: "The helper is not available." },
-                    onRetry = { helper?.retry() },
-                    onLook = { if (helper != null) helper.lookNow() else "The helper is not available." },
-                    onInstall = helperSetup?.takeIf { it.bundledVersion != null && session.canTransferFiles }?.let {
-                        {
-                            shortcutsOpen = false
-                            it.install()
-                        }
-                    },
-                    onUpdate = helperSetup?.takeIf { it.canUpdate(helperStatus) }?.let {
-                        {
-                            shortcutsOpen = false
-                            it.update()
-                        }
-                    },
-                ),
+                helper = helperSheet,
                 onPick = {
                     it.send(currentSession)
                     keyboard.cursorMoved()

@@ -106,7 +106,7 @@ class HelperSetup(
                 val newCode = status.showsCode && !codeShown
                 codeShown = status.showsCode
                 when (step) {
-                    // Without that, pairing waits in the Shortcuts sheet.
+                    // Without that, pairing waits in the helper's sheet.
                     Step.Offer, is Step.OpenOnMac, is Step.Pair -> _step.value = Step.Pair(status)
                     null -> if (newCode) _step.value = Step.Pair(status)
                     else -> Unit
@@ -122,8 +122,8 @@ class HelperSetup(
                         updateOffered = true
                         _step.value = Step.OfferUpdate(status.version, bundle!!.version)
                     }
-                    step is Step.Pair || step is Step.OpenOnMac -> _step.value = Step.Done("Geppetto Helper is connected.")
-                    step == Step.Offer -> _step.value = null
+                    // The session says by itself that the helper is connected.
+                    step is Step.Pair || step is Step.OpenOnMac || step == Step.Offer -> _step.value = null
                 }
             }
             // An old helper quits when the user replaces it. Look for the new one.
