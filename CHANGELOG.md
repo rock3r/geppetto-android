@@ -12,6 +12,10 @@ notes are the section for that version, followed by the list of commits since th
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-25
+
+Problem reports, Macs that also open when you are away, and easier pairing.
+
 ### Added
 
 - Report a problem, from Settings or from the screen that shows when a session fails. Geppetto makes a
@@ -63,6 +67,12 @@ notes are the section for that version, followed by the list of commits since th
 - The keyboard no longer closes and opens again when you move to another field, for example while you edit a Mac.
 - "Open at Login" in Geppetto Helper could do nothing and not say why. The switch is now in the settings
   window, which says when macOS has the login item switched off, and opens the right page.
+
+### Known issues
+
+- While Jump Desktop shows the same Mac with a Fluid connection, Geppetto may show no picture, or clicks may do
+  nothing. Close that connection first.
+- After a lost connection, macOS can refuse new connections for some seconds. Geppetto keeps trying.
 
 ## [0.2.0] - 2026-12-24
 

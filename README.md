@@ -15,7 +15,7 @@ an HEVC video stream. The Mac needs no extra software.
 The app in these pictures is real. The Macs and the desktop are made up.
 
 Status: early. Tested on a Pixel 7 Pro and a Pixel 11 Pro, both with Android 17, and a MacBook Pro
-(M1 Max) with macOS 27. Other phones and Macs have not been tested yet.
+(M1 Max) and a Mac Studio with macOS 27. Other phones and Macs have not been tested yet.
 
 ## Install
 
@@ -52,6 +52,7 @@ Then set up the Mac as described below.
   the session.
 - **Background.** The session stays open for a while when Geppetto goes to the background. The
   stream pauses until Geppetto comes back.
+- **Reconnecting.** When the phone loses the network during a session, Geppetto connects again by itself.
 
 Showing the Mac on an external screen is built but has not been tested.
 
