@@ -3,7 +3,10 @@ package dev.sebastiano.geppetto.app.ui.session
 
 import android.graphics.RectF
 import android.view.View
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -194,12 +197,13 @@ private fun Pill(shape: IslandShape, notice: HelperNotice, stage: IslandStage, o
     // The first frame is the hole itself; the stage opens it a frame later.
     val grow by animateFloatAsState(if (stage == IslandStage.Closed) 0f else 1f, motion.defaultSpatialSpec(), label = "island grow")
     val content by animateFloatAsState(if (stage == IslandStage.Showing) 1f else 0f, motion.defaultEffectsSpec(), label = "island content")
-    // Like the Mac on the connecting screen: the puppet hangs on its strings, or falls off them.
-    val fall by animateFloatAsState(
-        if (notice == HelperNotice.Disconnected && stage == IslandStage.Showing) 1f else 0f,
-        motion.slowSpatialSpec(),
-        label = "puppet",
-    )
+    // The puppet hangs on its strings, or falls off them once there is something to see.
+    val fall = remember(notice) { Animatable(0f) }
+    LaunchedEffect(notice, stage) {
+        if (notice == HelperNotice.Disconnected && stage == IslandStage.Showing) {
+            fall.animateTo(1f, tween(FALL, delayMillis = FALL_AFTER, easing = LinearEasing))
+        }
+    }
     val currentOnDismiss by rememberUpdatedState(onDismiss)
     Box(
         Modifier
@@ -233,16 +237,11 @@ private fun Pill(shape: IslandShape, notice: HelperNotice, stage: IslandStage, o
                 horizontalArrangement = Arrangement.spacedBy(ICON_GAP),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(
-                    painterResource(R.drawable.ic_session),
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(ICON).graphicsLayer {
-                        rotationZ = fall * 70f
-                        translationY = fall * 3.dp.toPx()
-                        alpha = 1f - 0.4f * fall.coerceIn(0f, 1f)
-                    },
-                )
+                if (notice == HelperNotice.Disconnected) {
+                    FallenPuppet({ fall.value }, Color.White, Modifier.size(ICON))
+                } else {
+                    Icon(painterResource(R.drawable.ic_session), contentDescription = null, tint = Color.White, modifier = Modifier.size(ICON))
+                }
                 Text(NAME, style = MaterialTheme.typography.labelLarge, color = Color.White, maxLines = 1, softWrap = false)
             }
             Spacer(Modifier.weight(1f))
@@ -265,6 +264,8 @@ private const val GROW = 420L
 private const val HOLD = 3_200L
 private const val FADE_OUT = 180L
 private const val SHRINK = 420L
+private const val FALL = 700
+private const val FALL_AFTER = 350
 private val PAD = 6.dp
 private val MIN_HEIGHT = 36.dp
 private val DOT = 16.dp
