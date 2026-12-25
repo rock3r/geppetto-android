@@ -41,18 +41,18 @@ class MacListViewModel(private val graph: AppGraph) : ViewModel() {
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MacListState(graph.macStore.macs.value, emptyList()))
 
     /**
-     * The saved Macs whose helper answers at a VPN address, asked again while the list shows. Only a
-     * hint for the list: before a session uses such an address, the helper has to prove itself there.
+     * The saved Macs that answer at a VPN address, asked again while the list shows. Only a hint for
+     * the list: a session checks for itself what is there.
      */
     private fun overVpn(): Flow<Set<String>> = flow {
         emit(emptySet())
         while (true) {
-            val macs = if (graph.isOnVpn()) graph.macStore.macs.value.filter { mac -> mac.helperId?.let(graph.helperStore::helper) != null } else emptyList()
+            val macs = if (graph.isOnVpn()) graph.macStore.macs.value.filter { it.worksOverVpn } else emptyList()
             emit(
                 coroutineScope {
                     macs.map { mac ->
                         async {
-                            mac.id.takeIf { mac.otherAddresses.any { it.vpn && HelperProbe.findById(it.address, checkNotNull(mac.helperId)) != null } }
+                            mac.id.takeIf { answersOverVpn(mac) }
                         }
                     }.awaitAll().filterNotNull().toSet()
                 },
@@ -60,6 +60,13 @@ class MacListViewModel(private val graph: AppGraph) : ViewModel() {
             delay(VPN_PAUSE)
         }
     }.distinctUntilChanged()
+
+    private suspend fun answersOverVpn(mac: SavedMac): Boolean {
+        val helperId = mac.helperId?.takeIf { graph.helperStore.helper(it) != null }
+        if (helperId != null && mac.otherAddresses.any { it.vpn && HelperProbe.findById(it.address, helperId) != null }) return true
+        val byHand = mac.vpnHost ?: return false
+        return graph.macRoute.answers(byHand, mac.port)
+    }
 
     fun hasPassword(mac: SavedMac): Boolean = graph.vault.hasPassword(mac.id)
 

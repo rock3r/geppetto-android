@@ -98,4 +98,20 @@ class MacRouteTest {
         assertEquals("without a paired helper nothing else is tried", "localhost", route.find(mac.copy(helperId = "forgotten")))
         assertEquals("localhost", route.find(mac.copy(otherAddresses = emptyList())))
     }
+
+    @Test
+    fun anAddressFromTheUserNeedsNoHelper() = runBlocking {
+        ServerSocket(0, 5, InetAddress.getByName("127.0.0.1")).use { mac ->
+            // Nothing listens at the usual address on this port.
+            val saved = SavedMac(name = "Coso", host = "::1", port = mac.localPort, vpnHost = "127.0.0.1")
+            assertEquals("127.0.0.1", route.find(saved))
+            assertEquals("the usual address wins when both answer", "localhost", route.find(saved.copy(host = "localhost", vpnHost = "127.0.0.1")))
+            // Next to addresses that a helper told, which do not answer here.
+            val paired = pair()
+            val learned = listOf(MacAddress("127.0.0.9", vpn = true))
+            assertEquals("127.0.0.1", route.find(saved.copy(helperId = paired.id, otherAddresses = learned)))
+        }
+        val gone = ServerSocket(0, 1, InetAddress.getLoopbackAddress()).use { it.localPort }
+        assertNull(route.find(SavedMac(name = "Coso", host = "::1", port = gone, vpnHost = "127.0.0.1")))
+    }
 }

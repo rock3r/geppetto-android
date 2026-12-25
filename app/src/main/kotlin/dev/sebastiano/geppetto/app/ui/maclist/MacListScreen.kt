@@ -329,18 +329,23 @@ data class MacDraft(
     val host: String = "",
     val port: String = SavedMac.DEFAULT_PORT.toString(),
     val username: String = "",
+    val vpnHost: String = "",
 ) {
     val portNumber: Int? get() = port.toIntOrNull()?.takeIf { it in 1..65535 }
     val isValid: Boolean get() = host.isNotBlank() && portNumber != null
 
     fun toSavedMac(): SavedMac {
         val trimmedHost = host.trim()
-        val base = SavedMac(name = name.trim().ifBlank { trimmedHost }, host = trimmedHost, port = portNumber ?: SavedMac.DEFAULT_PORT, username = username.trim())
+        val base = SavedMac(
+            name = name.trim().ifBlank { trimmedHost }, host = trimmedHost, port = portNumber ?: SavedMac.DEFAULT_PORT, username = username.trim(),
+            // The same address twice would only be asked twice.
+            vpnHost = vpnHost.trim().takeIf { it.isNotEmpty() && !it.equals(trimmedHost, ignoreCase = true) },
+        )
         return if (id != null) base.copy(id = id) else base
     }
 
     companion object {
-        fun of(mac: SavedMac) = MacDraft(mac.id, mac.name, mac.host, mac.port.toString(), mac.username)
+        fun of(mac: SavedMac) = MacDraft(mac.id, mac.name, mac.host, mac.port.toString(), mac.username, mac.vpnHost.orEmpty())
     }
 }
 
@@ -350,6 +355,6 @@ fun rememberDraftHolder(): androidx.compose.runtime.MutableState<MacDraft?> =
     rememberSaveable(saver = DraftSaver) { mutableStateOf<MacDraft?>(null) }
 
 private val DraftSaver = androidx.compose.runtime.saveable.Saver<androidx.compose.runtime.MutableState<MacDraft?>, List<String?>>(
-    save = { state -> state.value?.let { listOf(it.id, it.name, it.host, it.port, it.username) } ?: emptyList() },
-    restore = { list -> mutableStateOf(if (list.isEmpty()) null else MacDraft(list[0], list[1]!!, list[2]!!, list[3]!!, list[4]!!)) },
+    save = { state -> state.value?.let { listOf(it.id, it.name, it.host, it.port, it.username, it.vpnHost) } ?: emptyList() },
+    restore = { list -> mutableStateOf(if (list.isEmpty()) null else MacDraft(list[0], list[1]!!, list[2]!!, list[3]!!, list[4]!!, list[5]!!)) },
 )

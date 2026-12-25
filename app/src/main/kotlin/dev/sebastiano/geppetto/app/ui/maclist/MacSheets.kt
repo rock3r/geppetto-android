@@ -65,6 +65,16 @@ fun MacEditorSheet(
                 modifier = Modifier.fillMaxWidth(),
             )
             OutlinedTextField(
+                value = draft.vpnHost,
+                onValueChange = { onChange(draft.copy(vpnHost = it)) },
+                label = { Text("VPN address (optional)") },
+                supportingText = { Text("Geppetto uses this address when the first one doesn’t answer. For example, the Mac’s Tailscale name or IP address.") },
+                singleLine = true,
+                shape = RoundedCornerShape(16.dp),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
                 value = draft.name,
                 onValueChange = { onChange(draft.copy(name = it)) },
                 label = { Text("Name (optional)") },

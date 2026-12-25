@@ -22,6 +22,8 @@ data class SavedMac(
     val host: String,
     val port: Int = DEFAULT_PORT,
     val username: String = "",
+    /** Where the user says this Mac also is, for when [host] does not answer: usually its address on a VPN. */
+    val vpnHost: String? = null,
     /**
      * This Mac once signed in with SRP (which proves it knows the password) and encrypted the
      * session. From then on a weaker login is refused: a Mac does not lose SRP, but something
@@ -30,7 +32,7 @@ data class SavedMac(
     val provedItself: Boolean = false,
     /** The paired helper that told [otherAddresses], and has to prove itself at one before it is used. */
     val helperId: String? = null,
-    /** Where to look when [host] does not answer. */
+    /** What the helper told: also where to look when [host] does not answer. */
     val otherAddresses: List<MacAddress> = emptyList(),
 ) {
     /** Whether [other] is at the same place. What was learned about a Mac belongs to its address. */
@@ -41,6 +43,12 @@ data class SavedMac(
         if (before == null || !isAt(before)) copy(provedItself = false, helperId = null, otherAddresses = emptyList())
         else copy(provedItself = before.provedItself, helperId = before.helperId, otherAddresses = before.otherAddresses)
 
+    /** Every address but the usual one. */
+    val otherHosts: List<String> get() = (listOfNotNull(vpnHost) + otherAddresses.map { it.address }).distinctBy { it.lowercase() }
+
+    /** Whether this Mac has an address that a VPN can reach. */
+    val worksOverVpn: Boolean get() = vpnHost != null || otherAddresses.any { it.vpn }
+
     val address: String get() = if (port == DEFAULT_PORT) host else "$host:$port"
 
     fun toJson(): JSONObject = JSONObject()
@@ -50,6 +58,7 @@ data class SavedMac(
         .put("port", port)
         .put("username", username)
         .put("provedItself", provedItself)
+        .putOpt("vpnHost", vpnHost)
         .putOpt("helperId", helperId)
         .put("otherAddresses", JSONArray(otherAddresses.map { it.toJson() }))
 
@@ -62,6 +71,7 @@ data class SavedMac(
             host = json.getString("host"),
             port = json.optInt("port", DEFAULT_PORT),
             username = json.optString("username"),
+            vpnHost = json.optString("vpnHost").ifBlank { null },
             provedItself = json.optBoolean("provedItself", false),
             helperId = json.optString("helperId").ifBlank { null },
             otherAddresses = json.optJSONArray("otherAddresses")?.let(MacAddress::listFromJson).orEmpty(),

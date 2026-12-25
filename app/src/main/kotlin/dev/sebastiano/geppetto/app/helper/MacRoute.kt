@@ -20,13 +20,18 @@ import kotlinx.coroutines.withTimeoutOrNull
  * Finds the address that reaches a saved Mac from the phone's network of now (docs/HELPER.md, "The
  * Mac's other addresses"). The usual address comes first. Another one counts only if the Mac's paired
  * helper proves itself there, because on another network the address can belong to another computer.
+ * An address that the user gave only has to answer: the login there still has to prove that it is the Mac.
  */
 class MacRoute(private val store: HelperPairingStore, private val ports: List<Int> = HelperProbe.PORTS) {
     /** The address to connect to, or `null` if none answered. */
     suspend fun find(mac: SavedMac): String? {
-        val helper = mac.helperId?.let(store::helper) ?: return mac.host
-        if (mac.otherAddresses.isEmpty()) return mac.host
-        return chooseRoute(mac.host, mac.otherAddresses.map { it.address }, { answers(mac.host, mac.port) }, { isThisMac(it, helper) })
+        val helper = mac.helperId?.let(store::helper)
+        val others = if (helper != null) mac.otherHosts else listOfNotNull(mac.vpnHost)
+        if (others.isEmpty()) return mac.host
+        return chooseRoute(
+            mac.host, others, { answers(mac.host, mac.port) },
+            { address -> if (address == mac.vpnHost) answers(address, mac.port) else helper != null && isThisMac(address, helper) },
+        )
     }
 
     /** Whether the helper with [helper]'s key runs at [address], and says that the address is its Mac's. */
@@ -43,7 +48,8 @@ class MacRoute(private val store: HelperPairingStore, private val ports: List<In
         }
     }
 
-    private suspend fun answers(host: String, port: Int): Boolean = withContext(Dispatchers.IO) {
+    /** Whether something accepts connections there. It says nothing about what it is. */
+    suspend fun answers(host: String, port: Int): Boolean = withContext(Dispatchers.IO) {
         runCatching { Socket().use { it.connect(InetSocketAddress(host, port), CONNECT_TIMEOUT_MS) } }.isSuccess
     }
 

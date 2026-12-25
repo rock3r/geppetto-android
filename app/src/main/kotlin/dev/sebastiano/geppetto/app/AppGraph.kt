@@ -65,7 +65,7 @@ class AppGraph(private val context: Context) {
         scrubber.learn(request.host, "address of the Mac")
         scrubber.learn(request.username, "user of the Mac")
         val number = macStore.macs.value.indexOfFirst { mac ->
-            mac.port == request.port && (mac.host == request.host || mac.otherAddresses.any { it.address == request.host })
+            mac.port == request.port && (mac.host == request.host || request.host in mac.otherHosts)
         } + 1
         val entry = sessionLog.open(
             "Geppetto ${BuildConfig.VERSION_NAME}, session with ${if (number > 0) "Mac $number" else "a Mac"} " +
@@ -87,7 +87,7 @@ class AppGraph(private val context: Context) {
         macStore.macs.value.forEachIndexed { index, mac ->
             add(PrivateName(mac.name, "Mac ${index + 1}"))
             add(PrivateName(mac.host, "address of Mac ${index + 1}, ${addressKind(mac.host)}"))
-            for (other in mac.otherAddresses) add(PrivateName(other.address, "other address of Mac ${index + 1}, ${addressKind(other.address)}"))
+            for (other in mac.otherHosts) add(PrivateName(other, "other address of Mac ${index + 1}, ${addressKind(other)}"))
             add(PrivateName(mac.username, "user of Mac ${index + 1}"))
         }
         helperStore.helpers().forEachIndexed { index, helper ->

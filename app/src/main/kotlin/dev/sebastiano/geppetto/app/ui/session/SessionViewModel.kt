@@ -46,7 +46,7 @@ class SessionViewModel(
     private var password: String? = null
     private var passwordTaken = false
 
-    /** The address in use: the Mac's usual one, or another where its helper proved itself. */
+    /** The address in use: the Mac's usual one, or another; see [MacRoute][dev.sebastiano.geppetto.app.helper.MacRoute]. */
     private var host = mac.host
     private var helperHost: String? = null
     private var opening: Job? = null
@@ -172,9 +172,10 @@ class SessionViewModel(
         )
         when {
             found == null -> graph.sessionLog.note("route: no address answered; trying the usual one")
+            host != mac.host && host == saved.vpnHost -> graph.sessionLog.note("route: the usual address did not answer; the VPN address that the user gave did")
             host != mac.host -> graph.sessionLog.note("route: the usual address did not answer; the helper proved itself at another")
         }
-        val needsVpn = found == null && saved.otherAddresses.any { it.vpn } && !graph.isOnVpn()
+        val needsVpn = found == null && saved.worksOverVpn && !graph.isOnVpn()
         return if (needsVpn) HintedSession(session, "If you are away from its network, turn on the VPN on this phone.", viewModelScope) else session
     }
 
