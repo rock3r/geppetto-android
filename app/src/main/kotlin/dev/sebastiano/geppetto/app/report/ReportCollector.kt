@@ -90,7 +90,7 @@ class ReportCollector(private val context: Context, private val graph: AppGraph)
 
     private fun phone(time: ZonedDateTime) = buildString {
         appendLine("Geppetto ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}, ${BuildConfig.BUILD_TYPE})")
-        appendLine("Helper in this app: ${graph.helperBundle?.version ?: "none"}")
+        appendLine("Helper in this app: ${graph.helperBundle?.version?.let { "version $it" } ?: "none"}")
         appendLine("Report made: ${time.format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss xxx"))}")
         appendLine("Phone: ${Build.MANUFACTURER} ${Build.MODEL} (${Build.DEVICE}, ${Build.SUPPORTED_ABIS.firstOrNull()})")
         appendLine("Android: ${Build.VERSION.RELEASE}, API ${Build.VERSION.SDK_INT}, patch ${Build.VERSION.SECURITY_PATCH}, build ${Build.DISPLAY}")

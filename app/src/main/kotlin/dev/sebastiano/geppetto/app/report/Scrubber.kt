@@ -51,7 +51,7 @@ class Scrubber(
 
     /** The same address gets the same label. What kind it is helps to find network problems, and names nobody. */
     private fun label(address: String): String {
-        if (address == "127.0.0.1" || address == "0.0.0.0" || address == "::1" || address == "::") return address
+        if (address == "127.0.0.1" || address == "::1" || address == "::") return address
         return addresses.getOrPut(address.lowercase()) { "[address ${addresses.size + 1}, ${addressKind(address)}]" }
     }
 
@@ -61,7 +61,8 @@ class Scrubber(
         val EMAIL = Regex("[\\w.+-]+@[\\w-]+(?:\\.[\\w-]+)+")
         val HOME = Regex("(/(?:Users|home)/)(?!\\[)[^/\\s\"':,)]+")
         val LOCAL_NAME = Regex("(?<![\\w.-])[\\w-]+(?:\\.[\\w-]+)*\\.(?:local|lan|home|internal|ts\\.net|fritz\\.box)(?![\\w-]|\\.\\w)", RegexOption.IGNORE_CASE)
-        val IPV4 = Regex("(?<![\\d.])(?:\\d{1,3}\\.){3}\\d{1,3}(?!\\.?\\d)")
+        /** Not a version of Geppetto Helper, which has four parts too. No computer has an address that starts with 0. */
+        val IPV4 = Regex("(?<!version )(?!0\\.)(?<![\\d.])(?:\\d{1,3}\\.){3}\\d{1,3}(?!\\.?\\d)")
 
         /** Eight groups, or fewer with a "::" in place of the missing ones. A time such as 12:30:05 has neither. */
         val IPV6 = Regex(

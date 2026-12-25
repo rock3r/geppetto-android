@@ -27,6 +27,14 @@ class ScrubberTest {
     }
 
     @Test
+    fun aVersionIsNotAnAddress() {
+        for (text in listOf("Geppetto Helper: 0.3.0.18", "helper: connected, version 0.3.0.18, sees focus: true", "version 1.0.0.25", "0.0.0.0:5900")) {
+            assertEquals(text, scrubber.scrub(text))
+        }
+        assertEquals("[address 1, local network]", scrubber.scrub("10.0.0.25"))
+    }
+
+    @Test
     fun addressesKeepTheirKindAndTheSameLabel() {
         val text = scrubber.scrub("from 192.168.1.22 to /100.95.1.2:43788, again 192.168.1.22.")
         assertEquals("from [address 1, local network] to /[address 2, Tailscale or carrier network]:43788, again [address 1, local network].", text)

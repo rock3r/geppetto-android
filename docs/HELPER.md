@@ -373,7 +373,7 @@ Events are `{"type":"event","event":…,"data":{…}}`. The helper's `hello` als
 | `displays.list` | `{"displays":[{"id","name","uuid","frame":{"x","y","width","height"},"pixelWidth","pixelHeight","scale","builtIn","main","virtual","vendor","model"}]}` |
 | `spaces.list` | `{"displays":[{"display": display UUID or "Main","current": space id,"spaces":[{"id","uuid","type":"desktop"\|"fullscreen"\|"other","index"}]}]}` |
 | `addresses.list` | `{"addresses":[{"address","vpn"}]}`, at most 16, the VPN ones first |
-| `report.get` | `{"ready":false}` until it is collected; the phone asks again. Then `{"ready":true,"about","log"}`, two texts. The log is at most 400 KiB. Without an administrator account the log says why it is missing. |
+| `report.get` | `{"ready":false}` until it is collected; the phone asks again. Then `{"ready":true,"about","log"}`, two texts. The log is about 400 KiB at most. If it is longer, errors and Screen Sharing's own lines are kept first. Without an administrator account the log says why it is missing. |
 | `focus.watch` | `{"active":true}`, or `false` while the Accessibility permission is missing. Events start by themselves once it is granted. |
 | `focus.unwatch` | `{}` |
 | `update.begin` | Params `{"size","sha256"}`, at most 64 MiB. `{}`. Drops an update that was under way. |

@@ -17,7 +17,8 @@ notes are the section for that version, followed by the list of commits since th
 - Report a problem, from Settings or from the screen that shows when a session fails. Geppetto makes a
   zip file that you can read first, and then send by email or share. Nothing is sent by itself.
 - A report also has the Mac's side when Geppetto Helper is paired: the macOS version, the displays, other
-  remote desktop apps that run, and what macOS logged about Screen Sharing in the last 20 minutes.
+  remote desktop apps that run, and what macOS logged about Screen Sharing in the last 20 minutes. If that
+  is too much, errors and Screen Sharing's own lines are kept first.
 - Geppetto keeps a small log of the last eight sessions on the phone, for these reports. It hides the
   names and addresses it knows, and never holds passwords, typed text or the clipboard. On Wi-Fi it
   notes the signal and the link speed, because a weak network is a common cause of a missing picture.

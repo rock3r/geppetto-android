@@ -15,7 +15,7 @@ public enum MacReport {
         clock.locale = Locale(identifier: "en_US_POSIX")
         clock.dateFormat = "yyyy-MM-dd HH:mm:ss xxx"
         var lines = [
-            "Geppetto Helper: \(version)",
+            "Geppetto Helper: version \(version)",
             "macOS: \(system.operatingSystemVersionString)",
             "Model: \(HelperInfo.macModel)",
             "The Mac's clock: \(clock.string(from: Date()))",
@@ -65,7 +65,7 @@ public enum MacReport {
         guard let output = result.output else {
             return "The Mac's system log could not be read. macOS shows it only to administrators.\n\(result.problem)\n"
         }
-        return newest(withoutAccounts(output), limit: maxLog)
+        return shortened(withoutAccounts(output), limit: maxLog)
     }
 
     /// Screen Sharing logs who signed in, which can be anyone with an account on this Mac.
@@ -73,11 +73,43 @@ public enum MacReport {
         log.replacingOccurrences(of: "User Name: .*? ::", with: "User Name: [user] ::", options: .regularExpression)
     }
 
-    /// The end of `text`, from the start of a line.
-    static func newest(_ text: String, limit: Int) -> String {
-        guard text.utf8.count > limit else { return text }
-        let end = String(decoding: text.utf8.suffix(limit), as: UTF8.self)
-        return "(older lines are left out)\n" + end.drop { $0 != "\n" }.dropFirst()
+    /// At most `limit` bytes of a log. The media engine writes most of it, up to 400 KiB in a minute. So the
+    /// errors and what Screen Sharing itself says come first, and the newest of the rest fills what is left.
+    static func shortened(_ log: String, limit: Int) -> String {
+        guard log.utf8.count > limit else { return log }
+        // An entry can have several lines. Only its first one starts with the time.
+        var entries: [(text: String, weight: Weight)] = []
+        for line in log.split(separator: "\n", omittingEmptySubsequences: false) {
+            if line.range(of: #"^\d{4}-\d\d-\d\d "#, options: .regularExpression) != nil || entries.isEmpty {
+                entries.append((String(line), weight(of: line)))
+            } else {
+                entries[entries.count - 1].text += "\n" + line
+            }
+        }
+        var kept = Set<Int>()
+        var room = limit
+        for (weight, share) in [(Weight.error, limit / 2), (.own, limit / 2), (.rest, limit)] {
+            var left = min(room, share)
+            for index in entries.indices.reversed() where entries[index].weight == weight {
+                let size = entries[index].text.utf8.count + 1
+                guard size <= left else { break }
+                left -= size
+                room -= size
+                kept.insert(index)
+            }
+        }
+        return "(too long: less important lines are left out)\n" + entries.indices.filter(kept.contains).map { entries[$0].text }.joined(separator: "\n") + "\n"
+    }
+
+    private enum Weight { case error, own, rest }
+
+    /// `own` is a line of Screen Sharing or the helper itself: those name no subsystem in brackets.
+    private static func weight(of line: Substring) -> Weight {
+        // Such as "2026-12-25 13:16:53.243 E  ScreensharingAgent[12269:30ef96] [com.apple.x:y] text".
+        let parts = line.split(separator: " ", maxSplits: 4, omittingEmptySubsequences: true)
+        guard parts.count == 5 else { return .rest }
+        if parts[2] == "E" || parts[2] == "F" { return .error }
+        return parts[3].hasPrefix("avconferenced") || ["[", "("].contains { parts[4].hasPrefix($0) } ? .rest : .own
     }
 
     /// Runs a tool of macOS. `output` is `nil` if it failed or took too long.
