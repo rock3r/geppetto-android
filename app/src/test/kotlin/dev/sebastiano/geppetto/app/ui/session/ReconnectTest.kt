@@ -42,6 +42,12 @@ class ReconnectTest {
     }
 
     @Test
+    fun thePausesAreShortAgainOnAnotherNetwork() = runTest {
+        getBack(network = { if (tries.size == 4) delay(500) else awaitCancellation() }) { if (it == 7) back else noAnswer }
+        assertEquals(listOf(0L, 1_000L, 3_000L, 7_000L, 7_500L, 8_500L, 10_500L), tries)
+    }
+
+    @Test
     fun stopsAfterAWhile() = runTest {
         getBack(takes = 5.seconds) { noAnswer }
         assertTrue("$currentTime", currentTime in RECONNECT_FOR.inWholeMilliseconds..(RECONNECT_FOR + 15.seconds).inWholeMilliseconds)

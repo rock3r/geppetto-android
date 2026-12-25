@@ -44,9 +44,10 @@ internal suspend fun reconnect(
         val result = attempt()
         if (result !is SessionState.Ended || !result.canRetry) return
         if (spent + started.elapsedNow() >= RECONNECT_FOR) return
-        withTimeoutOrNull(pause) { otherNetwork() }
+        val networkCame = withTimeoutOrNull(pause) { otherNetwork(); true } == true
         spent += started.elapsedNow()
-        pause = minOf(pause * 2, 8.seconds)
+        // On a new network the Mac can refuse at first, because it still counts the lost session as a viewer.
+        pause = if (networkCame) 1.seconds else minOf(pause * 2, 8.seconds)
     }
 }
 
