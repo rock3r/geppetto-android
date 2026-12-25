@@ -56,11 +56,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.delegate = self
         statusItem.menu = menu
 
-        let firstRun = registerLoginItemOnFirstRun()
+        let startedAtLogin = Self.startedAtLogin
+        registerLoginItemOnFirstRun()
         server.update()
         refresh()
-        // A new helper is of no use until a phone is paired, so show the code at once.
-        if state.phones.isEmpty, firstRun || CommandLine.arguments.contains(Mover.movedArgument) { startPairing() }
+        // The helper is of no use until a phone is paired, so show the code at once. Not at each login, though.
+        if state.phones.isEmpty, !startedAtLogin { startPairing() }
     }
 
     /// The pointer on its strings. macOS tints a template image to suit the menu bar. The symbol is
@@ -205,12 +206,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// Adds the login item once, on the first run from an app bundle. The user can turn it off in
     /// the settings window, and macOS shows it in System Settings › General › Login Items.
-    /// Returns whether this was the first run.
-    private func registerLoginItemOnFirstRun() -> Bool {
+    private func registerLoginItemOnFirstRun() {
         let key = "loginItemOffered"
-        guard Bundle.main.bundleURL.pathExtension == "app", !UserDefaults.standard.bool(forKey: key) else { return false }
+        guard Bundle.main.bundleURL.pathExtension == "app", !UserDefaults.standard.bool(forKey: key) else { return }
         UserDefaults.standard.set(true, forKey: key)
         _ = LoginItem.set(true)
-        return true
+    }
+
+    /// Whether macOS opened the app as a login item, and not the user. Only known while the app starts.
+    private static var startedAtLogin: Bool {
+        guard let event = NSAppleEventManager.shared().currentAppleEvent, event.eventID == kAEOpenApplication else { return false }
+        return event.paramDescriptor(forKeyword: keyAEPropData)?.enumCodeValue == keyAELaunchedAsLogInItem
     }
 }

@@ -79,7 +79,8 @@ first. Without one, Geppetto offers nothing.
    Since macOS 27.3 the user can allow all apps or only some. The helper asks for all apps, with
    `kAXTrustedCheckTargetAllApplications`. If the user allows only some, focus reporting should work
    in those apps only. That case has not been tested.
-6. Pairing starts by itself if no phone is paired yet (next section). Geppetto's card then asks for
+6. Pairing starts by itself each time the user opens the helper and no phone is paired yet (next
+   section). It does not when macOS opens the helper at login. Geppetto's card then asks for
    the code.
 
 ## Updates

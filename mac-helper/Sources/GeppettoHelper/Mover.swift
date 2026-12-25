@@ -6,8 +6,6 @@ import HelperCore
 /// updates and the login item need a fixed place, and Vanilla 3 on macOS 27 hides the menu bar icons
 /// of apps that run from anywhere else.
 enum Mover {
-    /// Given to the copy in /Applications, so that it starts pairing.
-    static let movedArgument = "--moved"
     private static let declinedKey = "moveDeclined"
 
     /// Returns true when another copy takes over; this one then quits.
@@ -36,7 +34,7 @@ enum Mover {
         if exists, let installed = AppSignature.version(of: destination), let mine = AppVersion(version), installed > mine {
             say("A newer Geppetto Helper is already installed", "Version \(installed) opens now. You can delete this copy.")
             stopOthers()
-            start(destination, arguments: [movedArgument])
+            start(destination, arguments: [])
             return true
         }
 
@@ -58,7 +56,7 @@ enum Mover {
             say("Geppetto Helper could not move", "\(error.localizedDescription) You can drag it to the Applications folder in Finder instead.")
             return false
         }
-        start(destination, arguments: [movedArgument])
+        start(destination, arguments: [])
         return true
     }
 
@@ -69,7 +67,7 @@ enum Mover {
         // With the mark still there, macOS would start a hidden copy again, without end.
         guard getxattr(original.path, "com.apple.quarantine", nil, 0, 0, XATTR_NOFOLLOW) < 0 else { return false }
         stopOthers()
-        start(original, arguments: [movedArgument])
+        start(original, arguments: [])
         return true
     }
 
@@ -93,7 +91,7 @@ enum Mover {
             }
         }
         try? FileManager.default.trashItem(at: source, resultingItemURL: nil)
-        start(destination, arguments: [movedArgument])
+        start(destination, arguments: [])
         return true
     }
 

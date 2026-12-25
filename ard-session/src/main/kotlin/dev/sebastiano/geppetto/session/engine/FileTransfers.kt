@@ -53,7 +53,13 @@ interface UploadSource {
 }
 
 /** A folder to send to the Mac with everything in it. */
-class UploadFolder(val name: String, val files: List<File>, val folders: List<UploadFolder>) {
+class UploadFolder(
+    val name: String,
+    val files: List<File>,
+    val folders: List<UploadFolder>,
+    /** When the folder was last changed, if known. */
+    val modified: Instant? = null,
+) {
     /** An [executable] file is a program that the Mac may run. */
     class File(val source: UploadSource, val executable: Boolean = false)
 }
@@ -195,11 +201,17 @@ class FileTransfers(
         turn.withLock { performUpload(folder.outgoing(), directory, progress) }
 
     /** One item to send. [source] is `null` for a folder. */
-    private class Outgoing(val name: String, val depth: Int, val source: UploadSource?, val mode: UShort) {
+    private class Outgoing(
+        val name: String,
+        val depth: Int,
+        val source: UploadSource?,
+        val mode: UShort,
+        val changed: Instant? = source?.modified,
+    ) {
         val size: Long get() = source?.size ?: 0
 
         fun item(): FileTransferItem {
-            val modified = source?.modified?.let(FileTransferDate::of) ?: FileTransferDate.zero
+            val modified = changed?.let(FileTransferDate::of) ?: FileTransferDate.zero
             return FileTransferItem(
                 kind = if (source == null) FileTransferItem.Kind.Folder else FileTransferItem.Kind.File,
                 name = name, depth = depth.toUShort(), mode = mode, dataSize = size.toULong(),
@@ -210,7 +222,7 @@ class FileTransfers(
 
     /** The folder, then what it holds, each folder before its own items. */
     private fun UploadFolder.outgoing(depth: Int = 0): List<Outgoing> =
-        listOf(Outgoing(name, depth, null, FOLDER_MODE)) +
+        listOf(Outgoing(name, depth, null, FOLDER_MODE, modified)) +
             files.map { Outgoing(it.source.name, depth + 1, it.source, if (it.executable) PROGRAM_MODE else FILE_MODE) } +
             folders.flatMap { it.outgoing(depth + 1) }
 

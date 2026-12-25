@@ -7,6 +7,7 @@ import dev.sebastiano.geppetto.session.engine.UploadSource
 import java.io.FileNotFoundException
 import java.io.IOException
 import java.io.InputStream
+import java.time.Instant
 import java.util.zip.ZipInputStream
 
 /**
@@ -33,7 +34,7 @@ class HelperBundle(val version: String, private val read: () -> ByteArray) {
                 val entry = zip.nextEntry ?: break
                 val path = entry.name.trimEnd('/').split('/')
                 val folder = (if (entry.isDirectory) path else path.dropLast(1)).fold(root) { node, name -> node.folders.getOrPut(name, ::Node) }
-                if (!entry.isDirectory) folder.files[path.last()] = zip.readBytes()
+                if (!entry.isDirectory) folder.files[path.last()] = BytesSource(path.last(), zip.readBytes(), entry.lastModifiedTime?.toInstant())
             }
         }
         val (name, app) = root.folders.entries.singleOrNull() ?: throw IOException("the app in Geppetto is damaged")
@@ -41,19 +42,23 @@ class HelperBundle(val version: String, private val read: () -> ByteArray) {
     }
 
     private class Node {
-        val files = sortedMapOf<String, ByteArray>()
+        val files = sortedMapOf<String, BytesSource>()
         val folders = sortedMapOf<String, Node>()
+
+        /** The app has the date of its newest file. Without one, Finder would show 1970. */
+        val modified: Instant? get() = (files.values.map { it.modified } + folders.values.map { it.modified }).filterNotNull().maxOrNull()
 
         // Files come first, so Info.plist is there early. If the copy breaks off, it still says whose app that is.
         fun asFolder(name: String): UploadFolder = UploadFolder(
             name,
             // Zip files are read here without their Unix permissions. In a Mac app, the programs are in this folder.
-            files.map { (file, bytes) -> UploadFolder.File(BytesSource(file, bytes), executable = name == "MacOS") },
+            files.values.map { UploadFolder.File(it, executable = name == "MacOS") },
             folders.map { (folder, node) -> node.asFolder(folder) },
+            modified,
         )
     }
 
-    private class BytesSource(override val name: String, private val bytes: ByteArray) : UploadSource {
+    private class BytesSource(override val name: String, private val bytes: ByteArray, override val modified: Instant? = null) : UploadSource {
         override val size = bytes.size.toLong()
         override fun open(): InputStream = bytes.inputStream()
     }

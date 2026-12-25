@@ -8,6 +8,8 @@ import dev.sebastiano.geppetto.session.engine.UploadSource
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.file.Files
+import java.nio.file.attribute.FileTime
+import java.time.Instant
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import kotlin.coroutines.EmptyCoroutineContext
@@ -25,6 +27,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 
+private val BUILT = Instant.parse("2026-12-25T08:00:00Z")
+
 /** In the order that `ditto` writes: Info.plist comes after the folders. */
 private fun zippedApp(): ByteArray = ByteArrayOutputStream().also { out ->
     ZipOutputStream(out).use { zip ->
@@ -32,7 +36,7 @@ private fun zippedApp(): ByteArray = ByteArrayOutputStream().also { out ->
             "" to null, "Contents/" to null, "Contents/MacOS/" to null, "Contents/MacOS/GeppettoHelper" to "program",
             "Contents/Resources/" to null, "Contents/Resources/icon" to "icon", "Contents/Info.plist" to "plist",
         )) {
-            zip.putNextEntry(ZipEntry("Geppetto Helper.app/$name"))
+            zip.putNextEntry(ZipEntry("Geppetto Helper.app/$name").setLastModifiedTime(FileTime.from(BUILT)))
             content?.let { zip.write(it.encodeToByteArray()) }
         }
     }
@@ -238,7 +242,9 @@ class HelperSetupTest {
     fun theAppIsUnpackedWithItsProgramMarked() {
         val app = HelperBundle("0.2.0", ::zippedApp).asApp()
         assertEquals("Geppetto Helper.app", app.name)
+        assertEquals(BUILT, app.modified)
         val contents = app.folders.single()
+        assertEquals(BUILT, contents.files.single().source.modified)
         assertEquals(listOf("Info.plist"), contents.files.map { it.source.name })
         assertEquals(listOf("MacOS", "Resources"), contents.folders.map { it.name })
         val program = contents.folders.first().files.single()
