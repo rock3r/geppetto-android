@@ -73,6 +73,8 @@ class SessionViewModel(
         scope = viewModelScope,
         mayOffer = { graph.settings.mayOfferHelper(mac.id) },
         stopOffering = { graph.settings.stopOfferingHelper(mac.id) },
+        mayAskToPair = { graph.settings.mayAskToPair(mac.id) },
+        stopAskingToPair = { graph.settings.stopAskingToPair(mac.id) },
         uploadApp = { app, progress ->
             _session.value.uploadFolder(app, "/Applications") { sent -> progress(sent.transferred.toFloat() / (sent.total ?: 1)) }
         },

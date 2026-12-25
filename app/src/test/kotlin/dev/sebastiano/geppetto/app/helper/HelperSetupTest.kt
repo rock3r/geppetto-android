@@ -67,6 +67,7 @@ class HelperSetupTest {
 
     private val link = FakeLink()
     private var mayOffer = true
+    private var mayAsk = true
     private val uploads = mutableListOf<UploadSource>()
     private var uploadError: Exception? = null
     private val apps = mutableListOf<UploadFolder>()
@@ -82,6 +83,8 @@ class HelperSetupTest {
         link, bundle, backgroundScope,
         mayOffer = { mayOffer },
         stopOffering = { mayOffer = false },
+        mayAskToPair = { mayAsk },
+        stopAskingToPair = { mayAsk = false },
         uploadApp = { app, _ ->
             appError?.let { throw it }
             apps += app
@@ -122,7 +125,7 @@ class HelperSetupTest {
 
     @Test
     fun aCodeOnTheMacAsksForItOncePerCode() = runTest {
-        mayOffer = false
+        mayAsk = false
         val setup = setup()
         link.status.value = canPair
         runCurrent()
@@ -200,8 +203,20 @@ class HelperSetupTest {
     }
 
     @Test
-    fun aMacThatTheUserRuledOutIsNotAsked() = runTest {
+    fun aMacThatLostItsPairingIsAskedAgain() = runTest {
+        // It had the helper before, so there is nothing to install.
         mayOffer = false
+        link.status.value = canPair.copy(takesRequests = true)
+        val setup = setup()
+        assertEquals(1, codeRequests)
+        setup.neverOffer()
+        assertFalse(mayAsk)
+        assertNull(setup.step.value)
+    }
+
+    @Test
+    fun aMacThatTheUserRuledOutIsNotAsked() = runTest {
+        mayAsk = false
         link.status.value = canPair.copy(takesRequests = true)
         setup()
         advanceTimeBy(20_000)

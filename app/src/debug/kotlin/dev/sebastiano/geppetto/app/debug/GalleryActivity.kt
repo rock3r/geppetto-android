@@ -162,7 +162,7 @@ private fun Scene(scene: String) = when (scene) {
         }
         val setup = remember {
             HelperSetup(
-                link, null, scope, mayOffer = { true }, stopOffering = {}, uploadApp = { app, _ -> app.name }, upload = { file, _ -> file.name },
+                link, null, scope, mayOffer = { true }, stopOffering = {}, mayAskToPair = { true }, stopAskingToPair = {}, uploadApp = { app, _ -> app.name }, upload = { file, _ -> file.name },
                 // There is no session to copy it: whoever runs this puts the file into DIR/Requests.
                 requestCode = { android.util.Log.i("GalleryHelper", "request a code") },
             ).also {
@@ -288,7 +288,7 @@ private fun rememberHelperSetup(scene: String): HelperSetup {
                 override suspend fun lookNow(): String? = null
         }
         HelperSetup(
-            link, HelperBundle("0.2.0", ::sampleApp), scope, mayOffer = { true }, stopOffering = {},
+            link, HelperBundle("0.2.0", ::sampleApp), scope, mayOffer = { true }, stopOffering = {}, mayAskToPair = { true }, stopAskingToPair = {},
             uploadApp = { app, progress ->
                 progress(0.4f)
                 if (scene == "helper-copy") awaitCancellation()

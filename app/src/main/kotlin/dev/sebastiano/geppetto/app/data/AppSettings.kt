@@ -73,13 +73,22 @@ class AppSettings(private val context: Context) {
         _displaySize.value = size
     }
 
-    /** Whether to offer Geppetto Helper by itself in a session with this Mac. */
-    fun mayOfferHelper(macId: String): Boolean = macId !in preferences.getStringSet(NO_HELPER_OFFER, null).orEmpty()
+    /** Whether to offer to install Geppetto Helper by itself in a session with this Mac. */
+    fun mayOfferHelper(macId: String): Boolean = macId !in ids(NO_HELPER_OFFER)
 
     /** The user said no for good, or this Mac has the helper already. */
-    fun stopOfferingHelper(macId: String) {
-        if (!mayOfferHelper(macId)) return
-        preferences.edit().putStringSet(NO_HELPER_OFFER, preferences.getStringSet(NO_HELPER_OFFER, null).orEmpty() + macId).apply()
+    fun stopOfferingHelper(macId: String) = add(NO_HELPER_OFFER, macId)
+
+    /** Whether to ask by itself to pair with a helper that runs on this Mac. */
+    fun mayAskToPair(macId: String): Boolean = macId !in ids(NO_PAIRING_QUESTION)
+
+    /** The user said no for good. A Mac that was paired before may still ask. */
+    fun stopAskingToPair(macId: String) = add(NO_PAIRING_QUESTION, macId)
+
+    private fun ids(key: String): Set<String> = preferences.getStringSet(key, null).orEmpty()
+
+    private fun add(key: String, macId: String) {
+        if (macId !in ids(key)) preferences.edit().putStringSet(key, ids(key) + macId).apply()
     }
 
     /** Whether this phone has a fingerprint, face or screen lock to confirm with. */
@@ -95,6 +104,7 @@ class AppSettings(private val context: Context) {
         private const val PLAY_SOUND = "play-sound"
         private const val AUTOCORRECT = "autocorrect"
         private const val NO_HELPER_OFFER = "no-helper-offer"
+        private const val NO_PAIRING_QUESTION = "no-pairing-question"
         private const val DISPLAY_SIZE = "display-size"
     }
 }

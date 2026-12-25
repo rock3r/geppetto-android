@@ -45,6 +45,9 @@ class HelperSetup(
     /** Whether the user, or an earlier pairing, ruled out the offer to install for this Mac. */
     private val mayOffer: () -> Boolean,
     private val stopOffering: () -> Unit,
+    /** Whether the user ruled out the question to pair for this Mac. Not the same: a paired Mac can lose its pairing. */
+    private val mayAskToPair: () -> Boolean,
+    private val stopAskingToPair: () -> Unit,
     /** Copies the app to the Mac's Applications folder and returns the name it got there. */
     private val uploadApp: suspend (UploadFolder, (Float) -> Unit) -> String,
     /** Copies a file to the Mac's Downloads folder and returns the name it got there. */
@@ -122,7 +125,7 @@ class HelperSetup(
                 val newCode = status.showsCode && !codeShown
                 codeShown = status.showsCode
                 // It can run without a code, and then nothing on the Mac says that it waits. Say so once.
-                val firstTime = !askedToPair && mayOffer()
+                val firstTime = !askedToPair && mayAskToPair()
                 when (step) {
                     // After "Not now", pairing waits in the helper's sheet.
                     Step.Offer, is Step.OpenOnMac, is Step.Pair -> _step.value = Step.Pair(status)
@@ -132,7 +135,7 @@ class HelperSetup(
                 if (_step.value is Step.Pair) {
                     askedToPair = true
                     // Once by itself: a code that ran out, or that someone closed on the Mac, stays away.
-                    if (!askedForCode && status.takesRequests && !status.showsCode && mayOffer()) showCode()
+                    if (!askedForCode && status.takesRequests && !status.showsCode && mayAskToPair()) showCode()
                 }
             }
             is HelperStatus.Connected -> {
@@ -257,8 +260,9 @@ class HelperSetup(
         _step.value = null
     }
 
+    /** "Don't ask again", about what the card asks. */
     fun neverOffer() {
-        stopOffering()
+        if (_step.value is Step.Pair) stopAskingToPair() else stopOffering()
         dismiss()
     }
 
