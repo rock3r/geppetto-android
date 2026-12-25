@@ -82,7 +82,7 @@ fun HelperSetupCard(macName: String, step: Step, actions: HelperSetupActions, mo
                     Title("Now open it on the Mac")
                     Body(
                         if (step.inApplications) {
-                            "Open “${step.fileName.removeSuffix(".app")}” in the Applications folder. Then type the code it shows here."
+                            "Open “${step.fileName.removeSuffix(".app")}” in the Applications folder. It shows a code to type on this phone."
                         } else {
                             "This account can’t add apps to Applications. Open “${step.fileName}” in the Downloads folder, then open Geppetto Helper."
                         },
