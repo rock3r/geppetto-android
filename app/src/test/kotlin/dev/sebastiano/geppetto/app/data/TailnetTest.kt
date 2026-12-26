@@ -8,8 +8,10 @@ import java.util.concurrent.CountDownLatch
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.measureTime
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
@@ -260,6 +262,17 @@ class TailnetTest {
         first.await()
         second.join()
         assertEquals(KEY, store.saved)
+    }
+
+    @Test
+    fun cancellingAtAnyMomentOnlyCancels() = runBlocking {
+        repeat(150) { round ->
+            val request = async(Dispatchers.Default + SupervisorJob()) { TailnetClient(KEY, tailscale.url).macs() }
+            delay((round % 15).milliseconds)
+            request.cancelAndJoin()
+            val error = request.getCompletionExceptionOrNull()
+            assertTrue("$error", error == null || error is CancellationException)
+        }
     }
 
     @Test

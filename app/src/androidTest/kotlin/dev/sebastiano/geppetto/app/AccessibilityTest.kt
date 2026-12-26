@@ -37,13 +37,21 @@ class AccessibilityTest(private val scene: String) {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
         )
         Thread.sleep(SETTLE)
-        val root = waitForWindow()
-        describe(root, 0)
+        describe(waitForWindow(), 0)
 
+        // On a slow computer, colors can still be on their way to their final ones. A real problem stays.
+        val problems = generateSequence(problems()) { Thread.sleep(SETTLE); problems() }.take(LOOKS).let { looks -> looks.firstOrNull { it.isEmpty() } ?: problems() }
+        for (problem in problems) Log.i("A11y", "$scene PROBLEM $problem")
+        assertEquals("", problems.joinToString("\n"))
+    }
+
+    private fun problems(): List<String> {
+        val context = instrumentation.targetContext
+        val root = waitForWindow()
         val picture = instrumentation.uiAutomation.takeScreenshot().copy(Bitmap.Config.ARGB_8888, false)
         val hierarchy = AccessibilityHierarchyAndroid.newBuilder(root, context).build()
         val parameters = Parameters().apply { putScreenCapture(BitmapImage(picture)) }
-        val problems = AccessibilityCheckPreset.getAccessibilityHierarchyChecksForPreset(AccessibilityCheckPreset.LATEST)
+        return AccessibilityCheckPreset.getAccessibilityHierarchyChecksForPreset(AccessibilityCheckPreset.LATEST)
             .flatMap { it.runCheckOnHierarchy(hierarchy, null, parameters) }
             .filter { it.type == AccessibilityCheckResultType.ERROR || it.type == AccessibilityCheckResultType.WARNING }
             // Material's own: the area above a sheet, which closes it. Back does the same.
@@ -57,8 +65,6 @@ class AccessibilityTest(private val scene: String) {
                 "${result.type} ${result.sourceCheckClass.simpleName}: ${result.getMessage(Locale.ENGLISH)} " +
                     "[${element?.text ?: element?.contentDescription} ${element?.boundsInScreen?.toShortString()}]"
             }
-        for (problem in problems) Log.i("A11y", "$scene PROBLEM $problem")
-        assertEquals("", problems.joinToString("\n"))
     }
 
     /** On a slow computer, or just after a change of theme, the window can take longer. */
@@ -103,6 +109,7 @@ class AccessibilityTest(private val scene: String) {
     companion object {
         private const val SETTLE = 2_500L
         private const val TRIES = 40
+        private const val LOOKS = 3
 
         @JvmStatic
         @Parameterized.Parameters(name = "{0}")

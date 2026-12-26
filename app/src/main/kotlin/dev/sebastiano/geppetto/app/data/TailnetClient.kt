@@ -187,6 +187,9 @@ class TailnetClient(private val secret: String, private val server: String = "ht
                 val closer = launch(start = CoroutineStart.UNDISPATCHED) { try { awaitCancellation() } finally { connection.disconnect() } }
                 try {
                     connection.exchange(authorization, form)
+                } catch (error: RuntimeException) {
+                    // What reading can throw when the connection closes under it.
+                    throw IOException(error)
                 } finally {
                     closer.cancel()
                 }
