@@ -27,6 +27,11 @@ notes are the section for that version, and then a closed list of the commits si
   a report.
 - On phones with a small video decoder, the Mac gets a display without Retina, instead of no picture.
 - When the phone cannot play the Mac's sound, the session goes on without it.
+- When a Mac at a Tailscale address does not answer and Tailscale is off on the phone, Geppetto says to turn it on.
+
+### Fixed
+
+- Fast typing with capitals on a hardware keyboard no longer loses letters.
 
 ### Security
 

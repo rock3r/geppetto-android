@@ -282,7 +282,7 @@ fun SessionScreen(
                     keyboardOnControls = true
                     true
                 } else {
-                    (streaming && HardwareKeys.send(currentSession, KeyEvent(event))).also { if (it) keyboard.cursorMoved() }
+                    (streaming && HardwareKeys.send(currentSession, KeyEvent(event))).also { if (it && HardwareKeys.movesCursor(event)) keyboard.cursorMoved() }
                 }
             },
             modifier = Modifier.size(1.dp),

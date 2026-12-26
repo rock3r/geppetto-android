@@ -50,6 +50,8 @@ class AccessibilityTest(private val scene: String) {
             .filterNot { it.element?.contentDescription?.toString() == closeSheet }
             // Buttons that cannot be used now are pale on purpose.
             .filterNot { it.sourceCheckClass == TextContrastCheck::class.java && isDisabled(it.element) }
+            // Text that scrolls and is cut off at the bottom of the screen, behind Android's own buttons.
+            .filterNot { it.sourceCheckClass == TextContrastCheck::class.java && isCutOff(it.element, picture.height) }
             .map { result ->
                 val element = result.element
                 "${result.type} ${result.sourceCheckClass.simpleName}: ${result.getMessage(Locale.ENGLISH)} " +
@@ -81,6 +83,9 @@ class AccessibilityTest(private val scene: String) {
 
     private fun isDisabled(element: ViewHierarchyElement?): Boolean =
         generateSequence(element) { it.parentView }.any { !it.isEnabled }
+
+    private fun isCutOff(element: ViewHierarchyElement?, screenHeight: Int): Boolean =
+        element != null && element.boundsInScreen.bottom >= screenHeight && generateSequence(element) { it.parentView }.any { it.isScrollable == true }
 
     private fun describe(node: AccessibilityNodeInfo, depth: Int) {
         val said = listOfNotNull(node.contentDescription ?: node.text, node.stateDescription, node.extras.getCharSequence("AccessibilityNodeInfo.roleDescription"))

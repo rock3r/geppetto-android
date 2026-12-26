@@ -147,6 +147,27 @@ class MainFlowsTest {
         assertEquals("keys still held on the Mac", emptySet<UInt>(), keys.toMap().filterValues { it }.keys)
     }
 
+    /** Letters go through the phone's keyboard, which takes a moment. A capital must not lose those on their way. */
+    @Test
+    fun fastTypingWithCapitalsLosesNothing() {
+        stage.startMac()
+        stage.saveMac()
+        signIn()
+        seePicture()
+        val typed = "Geppetto Helper Geppetto Helper"
+        InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("input text ${typed.replace(" ", "%s")}").close()
+        waitFor("the text on the Mac") { textOnTheMac().equals(typed, ignoreCase = true) }
+    }
+
+    /** What the keys that went down leave in an empty document. */
+    private fun textOnTheMac(): String = keysOnTheMac().filter { it.second }.fold("") { text, (keysym, _) ->
+        when (keysym.toInt()) {
+            0xff08 -> text.dropLast(1)
+            in 0x20..0x7e -> text + keysym.toInt().toChar()
+            else -> text
+        }
+    }
+
     /** With TalkBack, a touch does not reach the Mac's picture. What TalkBack does there instead has to. */
     @Test
     fun aScreenReaderCanClickAndOpenTheControls() {

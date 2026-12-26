@@ -24,6 +24,16 @@ object HardwareKeys {
         event.action == AndroidKeyEvent.ACTION_DOWN && event.keyCode == AndroidKeyEvent.KEYCODE_ESCAPE &&
             event.isCtrlPressed && event.isShiftPressed && !event.isAltPressed && !event.isMetaPressed
 
+    /**
+     * Whether the Mac's cursor or text may have changed, so that the phone's keyboard has to start again. That drops the
+     * letters that are still on their way through it. So Shift alone, or letting a key go, must not count: people press
+     * Shift, and the next letter, before the last one is through.
+     *
+     * Command, Control and Option do count: a letter that arrives late would become a shortcut.
+     */
+    fun movesCursor(event: AndroidKeyEvent): Boolean =
+        event.action == AndroidKeyEvent.ACTION_DOWN && event.keyCode !in CAPITALS
+
     /** Whether the phone's keyboard must not see this key first: it types nothing, or it is part of a shortcut. */
     fun skipsPhoneKeyboard(event: AndroidKeyEvent): Boolean =
         event.isCtrlPressed || event.isAltPressed || event.isMetaPressed || (event.keyCode in SPECIAL && event.keyCode !in TYPING)
@@ -48,6 +58,8 @@ object HardwareKeys {
         if (character <= 0) return null
         return if (character in 0x20..0x7e || character in 0xa0..0xff) character else 0x0100_0000 or character
     }
+
+    private val CAPITALS = setOf(AndroidKeyEvent.KEYCODE_SHIFT_LEFT, AndroidKeyEvent.KEYCODE_SHIFT_RIGHT, AndroidKeyEvent.KEYCODE_CAPS_LOCK)
 
     /** Keys that the phone's keyboard needs to see, to know which word is being typed. */
     private val TYPING = setOf(AndroidKeyEvent.KEYCODE_SPACE, AndroidKeyEvent.KEYCODE_ENTER, AndroidKeyEvent.KEYCODE_NUMPAD_ENTER, AndroidKeyEvent.KEYCODE_DEL)
