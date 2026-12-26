@@ -128,9 +128,8 @@ class TailnetClient(private val secret: String, private val server: String = "ht
     }
 
     /** The Macs in the tailnet now. Throws a [TailnetException]. */
-    suspend fun macs(): List<TailnetMac> = turn.withLock {
-        withTimeoutOrNull(limit) { ask() } ?: throw TailnetException(TailnetProblem.NoAnswer, "Tailscale took too long")
-    }
+    suspend fun macs(): List<TailnetMac> =
+        withTimeoutOrNull(limit) { turn.withLock { ask() } } ?: throw TailnetException(TailnetProblem.NoAnswer, "Tailscale took too long")
 
     private suspend fun ask(): List<TailnetMac> {
         return withContext(Dispatchers.IO) {

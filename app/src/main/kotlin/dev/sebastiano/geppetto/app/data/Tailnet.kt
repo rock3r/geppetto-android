@@ -66,24 +66,24 @@ class Tailnet(
             return error.problem
         }
         // Not cancellable: what is stored and what is shown must stay the same.
-        return withContext(Dispatchers.IO + NonCancellable) {
-            storing.withLock {
-                if (synchronized(lock) { attempt <= settled }) return@withLock null
-                if (!store.save(key)) return@withLock TailnetProblem.NotSaved
-                synchronized(lock) {
-                    if (attempt <= settled) {
-                        // Forgotten while it was being saved.
-                        store.forget()
-                    } else {
-                        settled = attempt
-                        client?.stop()
-                        client = tried
-                        _state.value = TailnetState(hasKey = true, macs)
-                    }
-                }
-                null
+        return storing.withLock { withContext(Dispatchers.IO + NonCancellable) { keep(key, attempt, tried, macs) } }
+    }
+
+    private fun keep(key: String, attempt: Int, tried: TailnetClient, macs: List<TailnetMac>): TailnetProblem? {
+        if (synchronized(lock) { attempt <= settled }) return null
+        if (!store.save(key)) return TailnetProblem.NotSaved
+        synchronized(lock) {
+            if (attempt <= settled) {
+                // Forgotten while it was being saved.
+                store.forget()
+            } else {
+                settled = attempt
+                client?.stop()
+                client = tried
+                _state.value = TailnetState(hasKey = true, macs)
             }
         }
+        return null
     }
 
     fun forget() = synchronized(lock) {

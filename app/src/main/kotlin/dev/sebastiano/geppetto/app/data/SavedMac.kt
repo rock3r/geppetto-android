@@ -40,10 +40,13 @@ data class SavedMac(
     /** Whether [other] is at the same place. What was learned about a Mac belongs to its address. */
     fun isAt(other: SavedMac): Boolean = host.equals(other.host, ignoreCase = true) && port == other.port
 
-    /** This Mac as the user edited it, with what Geppetto learned [before] if the address is still the same. */
+    /**
+     * This Mac as the user edited it, with what Geppetto learned [before] if the address is still the same. With only
+     * another port it still has to prove itself, as every Mac that Geppetto can use is able to.
+     */
     fun keepingLearned(before: SavedMac?): SavedMac =
         if (before == null) this
-        else if (!isAt(before)) copy(provedItself = false, helperId = null, otherAddresses = emptyList(), model = null)
+        else if (!isAt(before)) copy(provedItself = before.provedItself && host.equals(before.host, ignoreCase = true), helperId = null, otherAddresses = emptyList(), model = null)
         else copy(provedItself = before.provedItself, helperId = before.helperId, otherAddresses = before.otherAddresses, model = before.model)
 
     /** Every address but the usual one. */

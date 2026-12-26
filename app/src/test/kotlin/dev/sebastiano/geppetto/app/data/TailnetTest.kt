@@ -12,6 +12,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -203,6 +204,9 @@ class TailnetTest {
         val mac = draft.toSavedMac().keepingLearned(null)
         assertEquals("100.64.0.1", mac.host)
         assertTrue(mac.provedItself)
+        val otherPort = mac.copy(port = 5901, provedItself = false).keepingLearned(mac)
+        assertTrue("another port changes nothing", otherPort.provedItself)
+        assertFalse(mac.copy(host = "10.0.0.1", provedItself = false).keepingLearned(mac).provedItself)
         assertFalse("the user typed another address", draft.copy(host = "10.0.0.1").toSavedMac().keepingLearned(null).provedItself)
         assertFalse(MacDraft(host = "10.0.0.1").toSavedMac().keepingLearned(null).provedItself)
     }
@@ -240,6 +244,24 @@ class TailnetTest {
     }
 
     @Test
+    fun aCancelledKeyIsNotSaved() = runBlocking {
+        val saving = CompletableDeferred<Unit>()
+        val go = CountDownLatch(1)
+        store.beforeSave = { saving.complete(Unit); go.await() }
+        val first = async(Dispatchers.Default) { tailnet.connect(KEY) }
+        saving.await()
+        // This one waits for its turn to save.
+        val second = async(Dispatchers.Default) { tailnet.connect(KEY + "2") }
+        while (tailscale.requests.size < 4) delay(10)
+        delay(100)
+        second.cancel()
+        go.countDown()
+        first.await()
+        second.join()
+        assertEquals(KEY, store.saved)
+    }
+
+    @Test
     fun aRequestEndsWhenItIsCancelledOrTakesTooLong() = runBlocking {
         val asked = CompletableDeferred<Unit>()
         val answer = CountDownLatch(1)
@@ -265,6 +287,7 @@ class TailnetTest {
     @Test
     fun theKeyIsRecognisedOnTheClipboard() {
         assertTrue(SharedClip(text = " $KEY\n").hasTailnetKey)
+        assertTrue(SharedClip(text = "tskey-cli\nent-kTest1CNTRL-secretPart").hasTailnetKey)
         assertTrue(SharedClip(text = null, html = "<code>$KEY</code>").hasTailnetKey)
         assertFalse(SharedClip(text = "about tskey keys").hasTailnetKey)
     }
@@ -272,10 +295,16 @@ class TailnetTest {
     private class MemoryStore : TailnetKeyStore {
         var saved: String? = null
         var readable = true
+        var beforeSave: () -> Unit = {}
 
         override fun hasKey() = saved != null
         override fun key() = saved.takeIf { readable }
-        override fun save(key: String) = true.also { saved = key }
+        override fun save(key: String): Boolean {
+            beforeSave()
+            saved = key
+            return true
+        }
+
         override fun forget() {
             saved = null
         }

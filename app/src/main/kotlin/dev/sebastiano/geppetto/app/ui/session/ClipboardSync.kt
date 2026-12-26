@@ -234,7 +234,8 @@ private fun readImage(context: Context, uri: Uri, description: ClipDescription):
     null
 }
 
-internal val SharedClip.hasTailnetKey: Boolean get() = listOfNotNull(text, html).any { TailnetKeyKind.PREFIX in it }
+/** Whether the clip has a key for Geppetto. Settings accepts one with spaces and line breaks in it, so this finds it too. */
+internal val SharedClip.hasTailnetKey: Boolean get() = listOfNotNull(text, html).any { TailnetKeyKind.PREFIX in it.filterNot(Char::isWhitespace) }
 
 private fun ClipDescription.isSensitive(): Boolean {
     val extras: PersistableBundle = extras ?: return false
