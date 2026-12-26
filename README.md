@@ -67,8 +67,9 @@ The [user guide](docs/USER-GUIDE.md#control-the-mac) lists the gestures and butt
 1. On the Mac, open System Settings › General › Sharing, and turn on Screen Sharing.
 2. Under the (i) button next to it, allow access for your user account.
 
-High Performance mode needs a Mac with Apple silicon and macOS 14 Sonoma or later. Geppetto was tested only with
-macOS 27. Then open Geppetto on the phone and tap your Mac. The [user guide](docs/USER-GUIDE.md) has the next steps.
+Geppetto uses only High Performance mode, which needs a Mac with Apple silicon and macOS 14 Sonoma or later. We tested
+macOS 27 and Pixel phones. Other phones and macOS versions should work: if yours has a problem, please
+[send a report](#report-a-problem). Then open Geppetto on the phone and tap your Mac. The [user guide](docs/USER-GUIDE.md) has the next steps.
 
 ## Optional: Geppetto Helper
 

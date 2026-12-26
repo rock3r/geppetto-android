@@ -54,7 +54,7 @@ class RendererCheckActivity : Activity() {
         }
         Thread.sleep(1_000)
         val elapsed = SystemClock.elapsedRealtime() - started
-        Log.i(TAG, "RESULT units=${units.size} keyframes=${units.count { it.isKeyframe }} fed=$fed decoded=${decoded.get()} ms=$elapsed failure=$failure decoder=${HevcRenderer.decoderName(android.media.MediaFormat.createVideoFormat("video/hevc", 2880, 1800))} supports444=${HevcRenderer.supportsHevc444()}")
+        Log.i(TAG, "RESULT units=${units.size} keyframes=${units.count { it.isKeyframe }} fed=$fed decoded=${decoded.get()} ms=$elapsed failure=$failure decoder=${HevcRenderer.decoderNames(android.media.MediaFormat.createVideoFormat("video/hevc", 2880, 1800))} supports444=${HevcRenderer.supportsHevc444()}")
         renderer.close()
     }
 

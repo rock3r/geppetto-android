@@ -64,13 +64,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.sebastiano.geppetto.app.data.FoundMac
+import dev.sebastiano.geppetto.app.R
 import dev.sebastiano.geppetto.app.data.MacKind
+import dev.sebastiano.geppetto.app.data.isIntelMac
 import dev.sebastiano.geppetto.app.data.SavedMac
 import dev.sebastiano.geppetto.app.ui.stage.HangingMac
 import dev.sebastiano.geppetto.app.ui.stage.Puppet
@@ -181,7 +184,7 @@ fun MacListScreen(
                     )
                 }
                 items(state.found, key = { "found-" + it.name }) { mac ->
-                    FoundMacCard(mac.name, MacKind.of(state.models[mac.name]), resolving = state.resolving == mac.name, onClick = { onPickFound(mac) }, modifier = Modifier.animateItem())
+                    FoundMacCard(mac.name, state.models[mac.name], resolving = state.resolving == mac.name, onClick = { onPickFound(mac) }, modifier = Modifier.animateItem())
                 }
             }
         }
@@ -240,6 +243,7 @@ internal fun SavedMacCard(
                 val address = mac.address.takeIf { it != mac.name }
                 val detail = listOfNotNull(mac.username.ifBlank { null }, address).joinToString(" · ")
                 if (detail.isNotEmpty()) Text(detail, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (isIntelMac(mac.model)) Text(stringResource(R.string.mac_is_intel), style = MaterialTheme.typography.bodyMedium)
             }
             Column(
                 Modifier.fillMaxHeight().padding(start = 8.dp),
@@ -277,14 +281,19 @@ private fun MacMenu(mac: SavedMac, onEdit: () -> Unit, onRemove: () -> Unit) {
 
 /** A Mac Geppetto found but does not know yet. It has no strings: nobody has picked it up. */
 @Composable
-internal fun FoundMacCard(name: String, kind: MacKind?, resolving: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+internal fun FoundMacCard(name: String, model: String?, resolving: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val kind = MacKind.of(model)
     OutlinedCard(onClick = onClick, enabled = !resolving, shape = RoundedCornerShape(28.dp), modifier = modifier.fillMaxWidth()) {
         Row(Modifier.padding(start = 24.dp, top = 16.dp, bottom = 16.dp, end = 24.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(kind.icon, contentDescription = kind?.words)
             Column(Modifier.weight(1f)) {
                 Text(name, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
-                    if (resolving) "Looking up its address…" else "Tap to add it",
+                    when {
+                        resolving -> "Looking up its address…"
+                        isIntelMac(model) -> stringResource(R.string.mac_is_intel)
+                        else -> "Tap to add it"
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

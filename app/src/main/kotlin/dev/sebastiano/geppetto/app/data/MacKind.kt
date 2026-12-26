@@ -37,3 +37,15 @@ enum class MacKind(/** For people who do not see the icon. */ val words: String)
         private val PROS = setOf("14,8")
     }
 }
+
+/** Whether [model] is a Mac with an Intel processor, which has no High Performance mode. An unknown model is not. */
+fun isIntelMac(model: String?): Boolean {
+    val name = model?.trim() ?: return false
+    return INTEL_ERA_NAMES.any(name::startsWith) && name !in OLD_NAMES_WITH_APPLE_SILICON
+}
+
+// Since 2022 every new Mac is a "Mac14,2" and the like. Only these older names can have an Intel processor.
+private val INTEL_ERA_NAMES = listOf("MacBook", "iMac", "Macmini", "MacPro")
+private val OLD_NAMES_WITH_APPLE_SILICON = setOf(
+    "MacBookAir10,1", "MacBookPro17,1", "MacBookPro18,1", "MacBookPro18,2", "MacBookPro18,3", "MacBookPro18,4", "Macmini9,1", "iMac21,1", "iMac21,2",
+)

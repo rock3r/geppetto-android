@@ -11,7 +11,7 @@ import kotlin.math.roundToInt
  * it fills the screen; the user pans and zooms to read it.
  *
  * [decoderFits] says whether the hardware decoder can show a picture of the given size in pixels.
- * When it cannot, the display shrinks, but never below the minimum.
+ * When it cannot, the display shrinks, but never below the minimum. If that is still too much, the display is not Retina.
  */
 fun displayRequestFor(windowWidth: Int, windowHeight: Int, decoderFits: (Int, Int) -> Boolean): DisplayRequest {
     val landscape = windowWidth >= windowHeight
@@ -33,10 +33,12 @@ fun displayRequestFor(windowWidth: Int, windowHeight: Int, decoderFits: (Int, In
         longPoints = even(maxOf(MIN_LONG, (longPoints * SHRINK_STEP).toInt()))
         shortPoints = even(maxOf(MIN_SHORT, (shortPoints * SHRINK_STEP).toInt()))
     }
+    // Not even the smallest display fits at Retina sharpness: ask for a quarter of the pixels.
+    val scale = if (decoderFits(longPoints * SCALE, shortPoints * SCALE)) SCALE else 1
     return if (landscape) {
-        DisplayRequest(longPoints, shortPoints, SCALE)
+        DisplayRequest(longPoints, shortPoints, scale)
     } else {
-        DisplayRequest(shortPoints, longPoints, SCALE)
+        DisplayRequest(shortPoints, longPoints, scale)
     }
 }
 

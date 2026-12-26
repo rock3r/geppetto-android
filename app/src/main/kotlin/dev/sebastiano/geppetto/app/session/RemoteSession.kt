@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package dev.sebastiano.geppetto.app.session
 
+import dev.sebastiano.geppetto.app.ui.UiText
 import dev.sebastiano.geppetto.ard.core.CursorState
 import android.view.Surface
 import kotlinx.coroutines.flow.Flow
@@ -31,13 +32,16 @@ sealed interface SessionState {
 
     /**
      * The connection ended. [canRetry] is false when retrying cannot help, e.g. a wrong password.
-     * [connectionLost] is true when the session worked and then the network failed.
+     * [connectionLost] is true when the session worked and then the network failed. [offerReport] is true
+     * when a bug report is the most useful thing the user can do. [hint] is one more thing to try.
      */
     data class Ended(
-        val reason: String,
+        val reason: UiText,
         val canRetry: Boolean,
         val credentialsRejected: Boolean = false,
         val connectionLost: Boolean = false,
+        val offerReport: Boolean = false,
+        val hint: UiText? = null,
     ) : SessionState
 }
 

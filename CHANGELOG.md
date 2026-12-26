@@ -12,6 +12,16 @@ notes are the section for that version, and then a closed list of the commits si
 
 ## [Unreleased]
 
+### Changed
+
+- Geppetto says clearly when it cannot use a computer: a Mac with an Intel processor or an old macOS, a Mac whose one High
+  Performance session is in use, or a computer that is not a Mac. A Mac that is known to have an Intel processor says so
+  in the list already.
+- When the phone cannot decode the Mac's picture, Geppetto tries another decoder before it gives up. Then it offers to send
+  a report.
+- On phones with a small video decoder, the Mac gets a display without Retina, instead of no picture.
+- When the phone cannot play the Mac's sound, the session goes on without it.
+
 ## [0.3.0] - 2026-12-25
 
 Your Macs now open when you are away from home, with the same tap. Pairing takes one tap, and Geppetto

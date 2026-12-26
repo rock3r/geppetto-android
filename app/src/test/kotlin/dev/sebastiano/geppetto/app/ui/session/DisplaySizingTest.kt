@@ -53,6 +53,13 @@ class DisplaySizingTest {
     }
 
     @Test
+    fun aSmallDecoderGetsTheSmallestDisplayWithoutRetina() {
+        val request = displayRequestFor(411, 891) { w, h -> maxOf(w, h) <= 1920 && minOf(w, h) <= 1088 }
+        assertEquals(DisplayRequest(720, 1280, 1), request)
+        assertEquals(2, displayRequestFor(411, 891, anySize).scale)
+    }
+
+    @Test
     fun sidesAreEven() {
         val request = displayRequestFor(413, 917, anySize)
         assertEquals(0, request.widthPoints % 2)

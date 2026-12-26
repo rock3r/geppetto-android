@@ -226,7 +226,9 @@ Tap the gear in the Mac list.
 | The Mac is not in the list | Make sure that Screen Sharing is on, and that both devices are on the same network. Or add the Mac by its address. |
 | "… does not answer" | Make sure that the Mac is awake. Away from home, make sure that the VPN is connected on both devices. |
 | "The Mac did not accept that user name and password" | Use the name and password of an account on the Mac, not your Apple Account. Make sure that the account is allowed under Screen Sharing. |
-| "Another viewer is using this Mac's High Performance stream" | Close the other connection. A Mac allows only one High Performance session at a time. |
+| "Another device is using this Mac's High Performance session" | Disconnect the other device. A Mac allows only one High Performance session at a time. |
+| "This Mac does not offer High Performance mode" | Geppetto cannot use this Mac. It needs Apple silicon (M1 or later) and macOS 14 or later. |
+| "This phone could not decode the Mac's picture" | [Send a report](#send-a-report), so that we can fix it. Restart the phone and try again. |
 | "No picture arrived from the Mac" | Close other remote desktop apps that show this Mac, such as Jump Desktop. Then try again. |
 | Clicks do nothing | Close other remote desktop apps that are connected to the Mac. |
 | The picture is slow or not sharp | Move closer to the Wi-Fi access point. Or choose **Fixed size** in Settings and turn **Retina** off. |

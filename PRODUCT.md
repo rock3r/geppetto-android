@@ -19,7 +19,7 @@ including High Performance mode (HEVC video and sound over UDP), so the Mac need
 ## Positioning
 Other Android apps reach a Mac through generic VNC, which is slow and has no sound. This app uses the
 Mac's High Performance mode, as Apple's own Screen Sharing app does (inferred). Sound is part of that
-mode, but the app does not play it yet.
+mode, and the app plays it.
 
 ## Operating Context
 - The Mac may be on the same network, or reached over a VPN or SSH tunnel (inferred).
@@ -30,7 +30,10 @@ mode, but the app does not play it yet.
 ## Capabilities and Constraints
 - Macs only. No VNC fallback.
 - No GPL code. The app is a Kotlin port of the Apache-2.0 parts of Marionette.
-- High Performance mode first. Standard mode is an open decision.
+- High Performance mode only, up to and including 1.0 (decided 2026-12-26). Standard mode may come later. Macs without
+  High Performance mode get a clear message.
+- No test on every phone and macOS version. Geppetto recovers from hardware problems where it can, and asks for a bug
+  report where it cannot (decided 2026-12-26).
 - Video is HEVC 4:2:0 (pixel format `420f`). Measured: the Pixel 7 Pro hardware HEVC decoder has no
   4:4:4 support, and a Mac streams 4:2:0 when asked.
 - Sign-in uses the Mac account's user name and password. Passwords are stored only with the user's
@@ -66,7 +69,7 @@ Read from CHANGELOG.md and the code on 2026-12-15. Design must keep room for all
 - **Settings:** clipboard sharing, display size, Geppetto Helper, and an About section with the
   open-source licences.
 
-Not done yet: sound.
+- **Sound:** the phone plays the Mac's sound. A switch in Settings turns it off.
 
 ## Evidence on Hand
 - A real High Performance stream captured from a Mac, and frames decoded from it:

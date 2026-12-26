@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 package dev.sebastiano.geppetto.app.session
 
+import dev.sebastiano.geppetto.app.R
+import dev.sebastiano.geppetto.app.ui.UiText
 import dev.sebastiano.geppetto.ard.protocol.ClipboardItem
 import dev.sebastiano.geppetto.ard.protocol.DragPasteboard
 import dev.sebastiano.geppetto.session.engine.PicturePause
@@ -100,15 +102,17 @@ class HighPerformanceRemoteSession(
             Log.w(TAG, "the decoder keeps failing; ending the session", error)
             log("the decoder keeps failing; ending the session: $error")
             failed = SessionState.Ended(
-                "This phone could not decode the Mac's picture. Try again; if it keeps happening, restart the phone.",
+                UiText(R.string.ended_decoder_failed),
                 canRetry = true,
+                offerReport = true,
             )
             _state.value = failed!!
             close()
         },
+        log = log,
     )
 
-    private val sound = SoundPlayer()
+    private val sound = SoundPlayer(onFailure = { error, gaveUp -> log("the sound failed${if (gaveUp) " again and again; going on without it" else ""}: $error") })
 
     /** Set when this side ended the session; the engine's own ending does not replace it. */
     @Volatile
@@ -166,8 +170,8 @@ class HighPerformanceRemoteSession(
             val background = synchronized(lock) { inBackground }
             // Android cuts the network of an app in the background. The connection then ends however
             // it ends, often looking as if the Mac closed it, so say what really happened.
-            val reason = if (background && state.canRetry && !keepsNetworkInBackground()) BACKGROUND_CUT_REASON else state.reason
-            SessionState.Ended(reason, state.canRetry, state.credentialsRejected, state.connectionLost || reason == BACKGROUND_CUT_REASON)
+            val reason = if (background && state.canRetry && !keepsNetworkInBackground()) BACKGROUND_CUT_REASON else state.reason.text()
+            SessionState.Ended(reason, state.canRetry, state.credentialsRejected, state.connectionLost || reason == BACKGROUND_CUT_REASON, offerReport = state.reason.wantsReport)
         }
     }
 
@@ -211,9 +215,8 @@ class HighPerformanceRemoteSession(
         }
         if (stalled) {
             Log.w(TAG, "the decoder took pictures for a second and gave nothing back; restarting it")
-            log("the decoder took pictures for a second and gave nothing back; restarting it")
-            renderer.resetChain()
-            engine.requestKeyframe()
+            // Counts as a failure, so that a decoder that never gives a picture does not go on for ever.
+            renderer.restartStalled()
         }
     }
 
@@ -392,10 +395,8 @@ class HighPerformanceRemoteSession(
         const val MAX_IN_FLIGHT = 64
         val PAUSE_AFTER = 2.seconds
         val BACKGROUND_LIMIT = 3.minutes
-        const val BACKGROUND_LIMIT_REASON =
-            "The session ended after 3 minutes in the background, so the Mac's screen is free again."
-        const val BACKGROUND_CUT_REASON =
-            "Android cut Geppetto's network while it was in the background, so the session ended."
+        val BACKGROUND_LIMIT_REASON = UiText(R.string.ended_background_limit)
+        val BACKGROUND_CUT_REASON = UiText(R.string.ended_background_cut)
     }
 }
 

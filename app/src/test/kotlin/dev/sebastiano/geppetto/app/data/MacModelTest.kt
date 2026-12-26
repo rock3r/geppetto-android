@@ -26,6 +26,14 @@ class MacModelTest {
     }
 
     @Test
+    fun knowsIntelMacs() {
+        for (model in listOf("MacBookPro16,1", "MacBookAir9,1", "iMac20,2", "iMacPro1,1", "Macmini8,1", "MacPro7,1")) assertTrue(model, isIntelMac(model))
+        for (model in listOf("MacBookAir10,1", "MacBookPro17,1", "MacBookPro18,4", "Macmini9,1", "iMac21,2", "Mac13,1", "Mac18,1", "VirtualMac2,1", "", null)) {
+            assertFalse("$model", isIntelMac(model))
+        }
+    }
+
+    @Test
     fun readsTheModelFromAnAnswer() {
         assertEquals("Mac13,1", MacModelQuery.model(answer("Seb’s Mac", "osxvers=27", "model=Mac13,1"), "Seb’s Mac"))
         assertNull("another Mac", MacModelQuery.model(answer("Other", "model=Mac13,1"), "Seb’s Mac"))

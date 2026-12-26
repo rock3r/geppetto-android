@@ -28,7 +28,11 @@ import kotlin.time.Duration.Companion.nanoseconds
  *
  * @param onPcm Sees the decoded sound before it is played. For tests.
  */
-class SoundPlayer(private val onPcm: ((ByteBuffer) -> Unit)? = null) {
+class SoundPlayer(
+    /** Called for the first failure, and for the one after which it stops trying ([MAX_FAILURES] with no sound in between). */
+    private val onFailure: (error: Exception, gaveUp: Boolean) -> Unit = { _, _ -> },
+    private val onPcm: ((ByteBuffer) -> Unit)? = null,
+) {
     private val thread = HandlerThread("geppetto-sound", Process.THREAD_PRIORITY_AUDIO).apply { start() }
     private val handler = Handler(thread.looper)
 
@@ -42,6 +46,7 @@ class SoundPlayer(private val onPcm: ((ByteBuffer) -> Unit)? = null) {
     private var expectedTimestamp: UInt? = null
     private var packets = 0L
     private var retryAt = 0L
+    private var failures = 0
 
     @Volatile
     private var isMuted = false
@@ -57,7 +62,8 @@ class SoundPlayer(private val onPcm: ((ByteBuffer) -> Unit)? = null) {
 
     fun setMuted(muted: Boolean) {
         isMuted = muted
-        if (muted) stop()
+        // Turning the sound off and on again is a new try after it gave up.
+        if (muted) stop() else handler.post { failures = 0 }
     }
 
     /** Lets go of the decoder and the output. The next packet makes new ones. */
@@ -73,7 +79,7 @@ class SoundPlayer(private val onPcm: ((ByteBuffer) -> Unit)? = null) {
     }
 
     private fun take(packet: ByteArray, timestamp: UInt) {
-        if (packet.isEmpty() || SystemClock.elapsedRealtime() < retryAt) return
+        if (packet.isEmpty() || failures >= MAX_FAILURES || SystemClock.elapsedRealtime() < retryAt) return
         try {
             val jump = expectedTimestamp?.let { (timestamp - it).toInt() } ?: 0
             if (abs(jump.toLong()) > JUMP_FRAMES) {
@@ -97,6 +103,7 @@ class SoundPlayer(private val onPcm: ((ByteBuffer) -> Unit)? = null) {
                         pcm.position(info.offset).limit(info.offset + info.size)
                         onPcm?.invoke(pcm.duplicate().order(pcm.order()))
                         write(pcm)
+                        failures = 0
                     }
                     codec.releaseOutputBuffer(output, false)
                 }
@@ -105,6 +112,8 @@ class SoundPlayer(private val onPcm: ((ByteBuffer) -> Unit)? = null) {
         } catch (error: Exception) {
             // No sound is no reason to end the session. Not at once again, or it fails 100 times a second.
             Log.w(TAG, "the sound failed; trying again in a second", error)
+            failures += 1
+            if (failures == 1 || failures == MAX_FAILURES) onFailure(error, failures == MAX_FAILURES)
             release()
             retryAt = SystemClock.elapsedRealtime() + RETRY_MS
         }
@@ -209,6 +218,7 @@ class SoundPlayer(private val onPcm: ((ByteBuffer) -> Unit)? = null) {
         const val JUMP_FRAMES = SAMPLE_RATE / 4L
         const val WAIT_US = 5_000L
         const val RETRY_MS = 1_000L
+        const val MAX_FAILURES = 5
 
         /**
          * The AudioSpecificConfig (ISO/IEC 14496-3): object type 39 (AAC-ELD), 48 kHz, two channels,

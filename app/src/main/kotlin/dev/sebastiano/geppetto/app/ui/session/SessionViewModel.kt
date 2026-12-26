@@ -4,11 +4,14 @@ package dev.sebastiano.geppetto.app.ui.session
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.sebastiano.geppetto.app.AppGraph
+import dev.sebastiano.geppetto.app.R
 import dev.sebastiano.geppetto.app.data.SavedMac
 import dev.sebastiano.geppetto.app.session.ConnectionRequest
 import dev.sebastiano.geppetto.app.session.RemoteSession
 import dev.sebastiano.geppetto.app.session.SessionState
 import dev.sebastiano.geppetto.app.session.UnavailableSession
+import dev.sebastiano.geppetto.app.ui.UiText
+import dev.sebastiano.geppetto.app.video.HevcRenderer
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.Dispatchers
@@ -182,18 +185,22 @@ class SessionViewModel(
         if (_session.value.state.value is SessionState.Ended && !_reconnecting.value) return
         stopOpening()
         _session.value.close()
-        _session.value = EndedSession(SessionState.Ended("You disconnected from ${mac.name}.", canRetry = true))
+        _session.value = EndedSession(SessionState.Ended(UiText(R.string.ended_you_disconnected, mac.name), canRetry = true))
     }
 
     private suspend fun open(): RemoteSession {
         val password = password
-            ?: return EndedSession(SessionState.Ended("Sign in to connect.", canRetry = false, credentialsRejected = true))
+            ?: return EndedSession(SessionState.Ended(UiText(R.string.ended_sign_in), canRetry = false, credentialsRejected = true))
+        if (!HevcRenderer.canDecode) {
+            graph.sessionLog.note("this phone has no HEVC decoder")
+            return EndedSession(SessionState.Ended(UiText(R.string.ended_no_decoder), canRetry = false, offerReport = true))
+        }
         val saved = graph.macStore.find(mac.id) ?: mac
         val found = graph.macRoute.find(saved)
         if (found == null && _reconnecting.value) {
             // Every address had its time to answer. Opening a session would wait for the usual one much longer.
             graph.sessionLog.note("route: no address answered")
-            return EndedSession(SessionState.Ended("${mac.name} does not answer.", canRetry = true))
+            return EndedSession(SessionState.Ended(UiText(R.string.ended_named_mac_no_answer, mac.name), canRetry = true))
         }
         host = found ?: mac.host
         graph.lastSession = AppGraph.LastSession(mac.id, host)
@@ -214,7 +221,7 @@ class SessionViewModel(
             host != mac.host -> graph.sessionLog.note("route: the usual address did not answer; the helper proved itself at another")
         }
         val needsVpn = found == null && saved.worksOverVpn && graph.vpn() == null
-        return if (needsVpn) HintedSession(session, "If you are away from its network, turn on the VPN on this phone.", viewModelScope) else session
+        return if (needsVpn) HintedSession(session, UiText(R.string.ended_hint_vpn), viewModelScope) else session
     }
 
     /** The window changed shape (a rotation, a fold, a resize): ask the Mac for a matching display. */
@@ -297,12 +304,12 @@ private class StartingSession : RemoteSession by UnavailableSession() {
 }
 
 /** Adds [hint] to the reason when [session] ends before the Mac answered. */
-internal class HintedSession(session: RemoteSession, hint: String, scope: CoroutineScope) : RemoteSession by session {
+internal class HintedSession(session: RemoteSession, hint: UiText, scope: CoroutineScope) : RemoteSession by session {
     override val state: StateFlow<SessionState> = session.state
         .runningFold(false to session.state.value) { (answered, _), state ->
             (answered || state !is SessionState.Connecting && state !is SessionState.Ended) to state
         }
-        .map { (answered, state) -> if (state is SessionState.Ended && !answered) state.copy(reason = "${state.reason} $hint") else state }
+        .map { (answered, state) -> if (state is SessionState.Ended && !answered) state.copy(hint = hint) else state }
         .stateIn(scope, SharingStarted.Eagerly, session.state.value)
 }
 

@@ -75,6 +75,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -93,6 +94,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.sebastiano.geppetto.app.R
 import dev.sebastiano.geppetto.app.data.PointerMode
 import dev.sebastiano.geppetto.app.helper.HelperDisplay
 import dev.sebastiano.geppetto.app.helper.HelperLink
@@ -104,6 +106,7 @@ import dev.sebastiano.geppetto.app.session.SessionState
 import dev.sebastiano.geppetto.app.shortcuts.MacAction
 import dev.sebastiano.geppetto.app.shortcuts.ShortcutEdits
 import dev.sebastiano.geppetto.app.shortcuts.ShortcutSet
+import dev.sebastiano.geppetto.app.ui.UiText
 import dev.sebastiano.geppetto.app.ui.stage.Puppet
 import dev.sebastiano.geppetto.app.ui.stage.Stage
 import dev.sebastiano.geppetto.session.engine.PicturePause
@@ -607,7 +610,7 @@ private fun PicturePauseOverlay(session: RemoteSession, visible: Boolean) {
 
 /** What the screen says while there is no picture from the Mac. */
 internal data class StageScene(
-    val message: String,
+    val message: UiText,
     val ended: SessionState.Ended? = null,
     /** Geppetto is busy, and the user only has to wait. */
     val working: Boolean = ended == null,
@@ -615,11 +618,11 @@ internal data class StageScene(
 
 internal fun stageSceneFor(state: SessionState, reconnecting: Boolean = false): StageScene? = when (state) {
     is SessionState.Streaming -> null
-    is SessionState.SomeoneElseSignedIn -> StageScene("Waiting for your answer…", working = false)
-    else if reconnecting -> StageScene("The connection was lost. Reconnecting…")
-    SessionState.Connecting -> StageScene("Connecting…")
-    SessionState.SigningIn -> StageScene("Signing in… A Mac that was asleep can take a few seconds to answer.")
-    SessionState.StartingVideo -> StageScene("Signed in. Waiting for the screen…")
+    is SessionState.SomeoneElseSignedIn -> StageScene(UiText(R.string.stage_waiting_for_choice), working = false)
+    else if reconnecting -> StageScene(UiText(R.string.stage_reconnecting))
+    SessionState.Connecting -> StageScene(UiText(R.string.stage_connecting))
+    SessionState.SigningIn -> StageScene(UiText(R.string.stage_signing_in))
+    SessionState.StartingVideo -> StageScene(UiText(R.string.stage_starting_video))
     is SessionState.Ended -> StageScene(state.reason, state)
 }
 
@@ -655,7 +658,7 @@ internal fun SessionStage(macName: String, scene: StageScene?, onLeave: () -> Un
                 // The text says the same to a screen reader.
                 if (shown.working) LoadingIndicator(Modifier.size(40.dp).clearAndSetSemantics {})
                 Text(
-                    shown.message,
+                    listOfNotNull(shown.message.text(), ended?.hint?.text()).joinToString(" "),
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
@@ -664,14 +667,19 @@ internal fun SessionStage(macName: String, scene: StageScene?, onLeave: () -> Un
             FlowRow(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 val tall = Modifier.heightIn(min = 56.dp)
                 when {
-                    ended == null -> OutlinedButton(onClick = onLeave, shapes = ButtonDefaults.shapes(), modifier = tall) { Text("Cancel") }
+                    ended == null -> OutlinedButton(onClick = onLeave, shapes = ButtonDefaults.shapes(), modifier = tall) { Text(stringResource(R.string.action_cancel)) }
+                    ended.offerReport -> {
+                        Button(onClick = onReport, shapes = ButtonDefaults.shapes(), modifier = tall) { Text(stringResource(R.string.action_report_problem)) }
+                        if (ended.canRetry) OutlinedButton(onClick = onRetry, shapes = ButtonDefaults.shapes(), modifier = tall) { Text(stringResource(R.string.action_try_again)) }
+                        TextButton(onClick = onLeave, shapes = ButtonDefaults.shapes(), modifier = tall) { Text(stringResource(R.string.action_back_to_macs)) }
+                    }
                     else -> {
                         when {
-                            ended.credentialsRejected -> Button(onClick = onSignInAgain, shapes = ButtonDefaults.shapes(), modifier = tall) { Text("Sign in again") }
-                            ended.canRetry -> Button(onClick = onRetry, shapes = ButtonDefaults.shapes(), modifier = tall) { Text("Try again") }
+                            ended.credentialsRejected -> Button(onClick = onSignInAgain, shapes = ButtonDefaults.shapes(), modifier = tall) { Text(stringResource(R.string.action_sign_in_again)) }
+                            ended.canRetry -> Button(onClick = onRetry, shapes = ButtonDefaults.shapes(), modifier = tall) { Text(stringResource(R.string.action_try_again)) }
                         }
-                        OutlinedButton(onClick = onLeave, shapes = ButtonDefaults.shapes(), modifier = tall) { Text("Back to Macs") }
-                        if (!ended.credentialsRejected) TextButton(onClick = onReport, shapes = ButtonDefaults.shapes(), modifier = tall) { Text("Report a problem") }
+                        OutlinedButton(onClick = onLeave, shapes = ButtonDefaults.shapes(), modifier = tall) { Text(stringResource(R.string.action_back_to_macs)) }
+                        if (!ended.credentialsRejected) TextButton(onClick = onReport, shapes = ButtonDefaults.shapes(), modifier = tall) { Text(stringResource(R.string.action_report_problem)) }
                     }
                 }
             }

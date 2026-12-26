@@ -273,7 +273,7 @@ class HighPerformanceSessionTest {
         harness.media.stopMedia()
         val ended = harness.ended()
         assertTrue(ended.connectionLost, "$ended")
-        assertEquals("The Mac's pictures stopped.", ended.reason)
+        assertEquals(EndReason.PicturesStopped, ended.reason)
     }
 
     /**
@@ -330,7 +330,7 @@ class HighPerformanceSessionTest {
         for (ports in listOf(listOf(5900, 5900, 5902), listOf(0, 5901, 5902), listOf(5900, 80, 5902))) {
             val harness = Harness(script = { it.copy(ports = ports) }).start()
             val ended = harness.ended()
-            assertTrue(ended.reason.startsWith("The Mac named media ports this device cannot use"), ended.reason)
+            assertIs<EndReason.UnusablePorts>(ended.reason)
             assertFalse(ended.canRetry)
         }
     }
@@ -364,12 +364,12 @@ class HighPerformanceSessionTest {
     @Test
     fun aRefusedFirstOfferFailsTheAttempt() {
         val busy = Harness(script = { it.copy(refusedOffers = mapOf(0 to (1u to 1u))) }).start()
-        assertEquals("Another viewer is using this Mac's High Performance stream.", busy.ended().reason)
+        assertEquals(EndReason.HeldByAnotherViewer, busy.ended().reason)
         val unavailable = Harness(script = { it.copy(refusedOffers = mapOf(0 to (2u to 0u))) }).start()
-        assertTrue("check the Mac's VPN address" in unavailable.ended().reason, unavailable.ended().reason)
+        assertEquals(EndReason.MacPortsTaken, unavailable.ended().reason)
         assertTrue(unavailable.notes.any { "NoConfiguration" in it }, "the log says which failure")
         val unknown = Harness(script = { it.copy(refusedOffers = mapOf(0 to (7u to 3u))) }).start()
-        assertTrue(unknown.ended().reason.startsWith("The Mac could not start the media stream"))
+        assertIs<EndReason.MediaRefused>(unknown.ended().reason)
     }
 
     /** A login or logout moves the session to another user's displays; the session's own is asked for again. */
@@ -498,7 +498,7 @@ class HighPerformanceSessionTest {
         val harness = Harness(sendsMedia = false, timing = quick.copy(mediaArrivalLimit = 1.seconds, healthCheckInterval = 100.milliseconds)).start()
         val ended = harness.ended()
         assertFalse(ended.connectionLost, "$ended")
-        assertTrue(ended.reason.startsWith("The Mac's pictures do not reach this device"), ended.reason)
+        assertEquals(EndReason.PicturesBlocked, ended.reason)
         assertTrue(started.elapsedNow() < 8.seconds)
     }
 
@@ -571,10 +571,25 @@ class HighPerformanceSessionTest {
         assertIs<State.StartingVideo>(harness.session.state.value)
     }
 
-    @Test fun heavyLossIsNamedWithItsShare() {
-        assertEquals(
-            "About 29% of the Mac's picture packets never reached this device, so no whole picture could be shown.",
-            lossReason(0.286),
+    /** Computers that cannot hold a High Performance session end at once, with a reason that says so. */
+    @Test
+    fun aComputerThatCannotDoItIsNamed() {
+        val reasons = mapOf(
+            ScriptedMac.Options(version = "RFB 003.008\n") to EndReason.NotAMac,
+            ScriptedMac.Options(virtualDisplays = 0) to EndReason.NoHighPerformance,
+            ScriptedMac.Options(refusal = "Too many viewers") to EndReason.RefusedByMac("Too many viewers"),
         )
+        for ((options, reason) in reasons) {
+            val ended = Harness(macOptions = options).start().ended()
+            assertEquals(reason, ended.reason)
+            assertEquals(reason is EndReason.RefusedByMac, ended.canRetry)
+        }
+        val plain = Harness(macOptions = ScriptedMac.Options(answersInPlainForm = true)).start().ended()
+        assertIs<EndReason.UnsupportedServer>(plain.reason)
+        assertFalse(plain.canRetry)
+    }
+
+    @Test fun heavyLossIsNamedWithItsShare() {
+        assertEquals(EndReason.HeavyLoss(29), lossReason(0.286))
     }
 }

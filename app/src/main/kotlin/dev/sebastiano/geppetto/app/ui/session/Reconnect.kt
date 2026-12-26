@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 package dev.sebastiano.geppetto.app.ui.session
 
+import dev.sebastiano.geppetto.app.R
 import dev.sebastiano.geppetto.app.session.SessionState
+import dev.sebastiano.geppetto.app.ui.UiText
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
@@ -69,5 +71,5 @@ internal suspend fun attemptOnThisNetwork(isStuck: () -> Boolean, otherNetwork: 
         watching.cancel()
         if (!changed) return@coroutineScope trying.await()
         trying.cancelAndJoin()
-        SessionState.Ended("The network changed.", canRetry = true)
+        SessionState.Ended(UiText(R.string.ended_network_changed), canRetry = true)
     }

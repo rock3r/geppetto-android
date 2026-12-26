@@ -2,4 +2,67 @@
 <resources>
     <string name="app_name">Geppetto</string>
     <string name="send_to_mac">Send to Mac</string>
+
+    <!-- What the session screen says while it connects -->
+    <string name="stage_waiting_for_choice">Waiting for your answer…</string>
+    <string name="stage_reconnecting">The connection was lost. Reconnecting…</string>
+    <string name="stage_connecting">Connecting…</string>
+    <string name="stage_signing_in">Signing in… A Mac that was asleep can take a few seconds to answer.</string>
+    <string name="stage_starting_video">Signed in. Waiting for the screen…</string>
+
+    <!-- Why a session ended -->
+    <string name="ended_no_answer">The Mac did not answer.</string>
+    <!-- %1$s: the name of the Mac -->
+    <string name="ended_named_mac_no_answer">%1$s does not answer.</string>
+    <string name="ended_closed_by_mac">The Mac closed the connection.</string>
+    <string name="ended_took_too_long">The Mac took too long to answer.</string>
+    <string name="ended_not_a_mac">This computer is not a Mac with Screen Sharing. Geppetto works only with Macs.</string>
+    <string name="ended_unsupported_server">Geppetto cannot use the Screen Sharing of this computer. It needs a Mac with Apple silicon and macOS 14 or later.</string>
+    <string name="ended_no_high_performance">This Mac does not offer High Performance mode, which Geppetto needs. It works on Macs with Apple silicon and macOS 14 or later.</string>
+    <string name="ended_bad_credentials">The user name or password is incorrect, or this account is not allowed to share the screen.</string>
+    <string name="ended_credentials_too_long">The user name and password must each be shorter than 64 bytes.</string>
+    <!-- %1$s: the reason, in the Mac's own words -->
+    <string name="ended_refused_by_mac">The Mac refused the connection: %1$s</string>
+    <string name="ended_lost_proof">This Mac proved who it was before, but not this time. Something on the network may be pretending to be it, so your password was not sent. If you reinstalled or replaced the Mac, edit its address or remove it and add it again.</string>
+    <string name="ended_not_proved">The computer accepted the password but could not prove it is the Mac it claims to be. It may not be the computer you meant to reach.</string>
+    <!-- %1$s: the name of the person who is signed in at the Mac -->
+    <string name="ended_someone_else">%1$s is using this Mac, and it offers no session of this account’s own.</string>
+    <string name="ended_own_session_declined">The Mac declined a session of this account’s own.</string>
+    <string name="ended_held_by_another_viewer">Another device is using this Mac’s High Performance session. A Mac has only one. Disconnect the other device, then try again.</string>
+    <string name="ended_mac_ports_taken">The Mac could not start sound and picture. Another app on the Mac may be using the ports for them. If you connect over a VPN, check the Mac’s VPN address.</string>
+    <string name="ended_media_refused">The Mac could not start the picture in a way that Geppetto understands. Please send a report, so that we can fix it.</string>
+    <string name="ended_ports_in_use_here">Another session from this phone to this Mac is still open.</string>
+    <string name="ended_stream_not_started">The Mac did not start the picture. Try again. If it keeps happening, please send a report.</string>
+    <string name="ended_pictures_blocked">The Mac’s pictures do not reach this phone. A firewall or VPN may block them.</string>
+    <string name="ended_no_picture">No picture arrived from the Mac. If another remote desktop app is connected to it, close that app and try again.</string>
+    <string name="ended_pictures_stopped">The Mac’s pictures stopped.</string>
+    <!-- %1$d: a percentage from 1 to 100 -->
+    <string name="ended_heavy_loss">About %1$d%% of the Mac’s picture data never reached this phone, so no whole picture could be shown.</string>
+    <string name="ended_stopped_responding">The Mac stopped responding.</string>
+    <string name="ended_unreachable">The Mac cannot be reached. Check its address, and that both devices are on the same network or VPN.</string>
+    <string name="ended_connection_lost">The connection to the Mac was lost.</string>
+    <string name="ended_local_network_denied">Local network access is off.</string>
+    <string name="ended_connection_failed">The connection failed.</string>
+    <string name="ended_unexpected">Something went wrong in Geppetto. Try again. If it keeps happening, please send a report.</string>
+    <string name="ended_disconnected">Disconnected.</string>
+    <!-- %1$s: the name of the Mac -->
+    <string name="ended_you_disconnected">You disconnected from %1$s.</string>
+    <string name="ended_sign_in">Sign in to connect.</string>
+    <string name="ended_network_changed">The network changed.</string>
+    <string name="ended_background_limit">The session ended after 3 minutes in the background, so the Mac’s screen is free again.</string>
+    <string name="ended_background_cut">Android cut Geppetto’s network while it was in the background, so the session ended.</string>
+    <string name="ended_decoder_failed">This phone could not decode the Mac’s picture. Please send a report, so that we can fix it. A restart of the phone can also help.</string>
+    <string name="ended_no_decoder">This phone has no HEVC video decoder, which Geppetto needs to show the Mac.</string>
+    <string name="ended_not_available">This build cannot connect.</string>
+    <string name="ended_hint_vpn">If you are away from its network, turn on the VPN on this phone.</string>
+
+    <!-- Buttons on the session screen while there is no picture -->
+    <string name="action_cancel">Cancel</string>
+    <string name="action_sign_in_again">Sign in again</string>
+    <string name="action_try_again">Try again</string>
+    <string name="action_back_to_macs">Back to Macs</string>
+    <string name="action_report_problem">Report a problem</string>
+
+    <!-- On the card of a Mac that Geppetto cannot use -->
+    <string name="mac_is_intel">Intel Mac. Geppetto needs Apple silicon.</string>
 </resources>

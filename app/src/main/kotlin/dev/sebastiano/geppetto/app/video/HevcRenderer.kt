@@ -28,6 +28,7 @@ class HevcRenderer(
     private val onFailure: (Exception) -> Unit,
     /** The decoder failed [MAX_FAILURES] times in a row without showing a picture: trying again will not help. */
     private val onGaveUp: (Exception) -> Unit,
+    private val log: (String) -> Unit = {},
 ) {
     private val thread = HandlerThread("hevc-decoder").apply { start() }
     private val handler = Handler(thread.looper)
@@ -131,6 +132,12 @@ class HevcRenderer(
         dispose(old)
     }
 
+    /** The decoder took pictures and gave nothing back. Builds a new one, or gives up after a few times. */
+    fun restartStalled() {
+        resetChain()
+        fail(IllegalStateException("the decoder took pictures and gave nothing back"))
+    }
+
     fun close() {
         val old = synchronized(lock) {
             closed = true
@@ -150,8 +157,10 @@ class HevcRenderer(
             // Keyframes of a Retina desktop can be several hundred kilobytes.
             setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, maxOf(width * height, 2 * 1024 * 1024))
         }
-        val name = decoderName(format)
-            ?: return IllegalStateException("This device has no HEVC decoder for ${width}x$height.")
+        val names = decoderNames(format)
+        if (names.isEmpty()) return IllegalStateException("This device has no HEVC decoder for ${width}x$height.")
+        // Two failures in a row: maybe another decoder can do it, if only in software.
+        val name = names[failures / TRIES_PER_DECODER % names.size]
         var created: MediaCodec? = null
         return try {
             created = MediaCodec.createByCodecName(name)
@@ -159,6 +168,7 @@ class HevcRenderer(
             created.configure(format, target, null, 0)
             created.start()
             codec = created
+            log("decoding ${width} × $height with $name")
             null
         } catch (failure: Exception) {
             created?.let { runCatching { it.release() } }
@@ -256,6 +266,7 @@ class HevcRenderer(
     companion object {
         private const val MAX_QUEUED = 8
         private const val MAX_FAILURES = 5
+        private const val TRIES_PER_DECODER = 2
 
         /** The device's HEVC decoders, listed once: building the list takes long enough to drop frames on the main thread. */
         private val hevcDecoders: List<MediaCodecInfo> by lazy {
@@ -264,12 +275,18 @@ class HevcRenderer(
             }
         }
 
-        /** A hardware HEVC decoder that supports [format], or a software one if there is no other. */
-        fun decoderName(format: MediaFormat): String? {
-            val decoders = hevcDecoders.filter { info ->
+        /** Whether this device can decode HEVC at all. */
+        val canDecode: Boolean get() = hevcDecoders.isNotEmpty()
+
+        /**
+         * The HEVC decoders that support [format], hardware ones first. When none says that it does, all of
+         * them: some phones list lower limits than they have, so trying is better than giving up.
+         */
+        internal fun decoderNames(format: MediaFormat): List<String> {
+            val fitting = hevcDecoders.filter { info ->
                 runCatching { info.getCapabilitiesForType(MediaFormat.MIMETYPE_VIDEO_HEVC).isFormatSupported(format) }.getOrDefault(false)
             }
-            return (decoders.firstOrNull { it.isHardwareAccelerated } ?: decoders.firstOrNull())?.name
+            return fitting.ifEmpty { hevcDecoders }.sortedByDescending { it.isHardwareAccelerated }.map { it.name }
         }
 
         /**

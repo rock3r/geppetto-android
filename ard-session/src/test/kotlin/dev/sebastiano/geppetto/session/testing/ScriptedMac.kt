@@ -98,6 +98,8 @@ class ScriptedMac(private val stream: PipeStream, val options: Options = Options
         val refusal: String? = null,
         /** Answers ClientInit with a plain RFB name instead of Apple's extended initialisation. */
         val answersInPlainForm: Boolean = false,
+        /** How many virtual displays the Mac offers. A Mac without High Performance mode has none. */
+        val virtualDisplays: Int = 2,
         /**
          * Serves as wayshare does on Linux: SRP over RFC 5054's 2048-bit group, message 1 without
          * the type byte again, a flags word that is only the display count, and a bitmap with
@@ -1058,7 +1060,7 @@ class ScriptedMac(private val stream: PipeStream, val options: Options = Options
             nameField.u16(0)
             // May control (or only watch), extended, two virtual displays; and session select
             // follows, if it does.
-            nameField.u32((if (options.isObserveOnly) 0x01 else 0x02) or 0x10 or (2 shl 5) or (if (offersSessionSelect) 0x04 else 0))
+            nameField.u32((if (options.isObserveOnly) 0x01 else 0x02) or 0x10 or (options.virtualDisplays shl 5) or (if (offersSessionSelect) 0x04 else 0))
             // Message 0x10 is the first bit of the third byte.
             // Message 0x12, SetEncryption, is the third bit of the third byte.
             val third = (if (options.takesEncryptedInput) 0xe7 else 0x67) and (if (options.stripsSetEncryption) 0x20.inv() else 0xff)

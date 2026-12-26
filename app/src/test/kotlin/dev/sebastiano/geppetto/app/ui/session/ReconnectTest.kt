@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 package dev.sebastiano.geppetto.app.ui.session
 
+import dev.sebastiano.geppetto.app.R
 import dev.sebastiano.geppetto.app.session.SessionState
+import dev.sebastiano.geppetto.app.ui.UiText
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
@@ -21,7 +23,7 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ReconnectTest {
-    private val noAnswer = SessionState.Ended("No answer.", canRetry = true)
+    private val noAnswer = SessionState.Ended(UiText(R.string.ended_no_answer), canRetry = true)
     private val back = SessionState.Streaming(100, 100)
     private val visible = MutableStateFlow(true)
     private val tries = mutableListOf<Long>()
@@ -62,7 +64,7 @@ class ReconnectTest {
 
     @Test
     fun aWrongPasswordIsNotTriedAgain() = runTest {
-        getBack { SessionState.Ended("Wrong password.", canRetry = false, credentialsRejected = true) }
+        getBack { SessionState.Ended(UiText(R.string.ended_bad_credentials), canRetry = false, credentialsRejected = true) }
         assertEquals(1, tries.size)
     }
 
@@ -102,9 +104,9 @@ class ReconnectTest {
 
     @Test
     fun theScreenSaysThatItReconnects() {
-        val lost = SessionState.Ended("The connection to the Mac was lost.", canRetry = true, connectionLost = true)
+        val lost = SessionState.Ended(UiText(R.string.ended_connection_lost), canRetry = true, connectionLost = true)
         for (state in listOf(lost, SessionState.Connecting, SessionState.SigningIn, SessionState.StartingVideo)) {
-            assertEquals(StageScene("The connection was lost. Reconnecting…"), stageSceneFor(state, reconnecting = true))
+            assertEquals(StageScene(UiText(R.string.stage_reconnecting)), stageSceneFor(state, reconnecting = true))
         }
         assertEquals(StageScene(lost.reason, lost), stageSceneFor(lost))
         assertEquals(null, stageSceneFor(back, reconnecting = true))

@@ -29,6 +29,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import dev.sebastiano.geppetto.app.R
 import dev.sebastiano.geppetto.app.audio.SoundPlayer
 import dev.sebastiano.geppetto.app.data.FoundMac
 import dev.sebastiano.geppetto.app.data.PointerMode
@@ -51,6 +52,7 @@ import dev.sebastiano.geppetto.app.session.SessionState
 import dev.sebastiano.geppetto.app.session.UnavailableSession
 import dev.sebastiano.geppetto.app.shortcuts.ShortcutEdits
 import dev.sebastiano.geppetto.app.shortcuts.ShortcutSet
+import dev.sebastiano.geppetto.app.ui.UiText
 import dev.sebastiano.geppetto.app.ui.maclist.MacDraft
 import dev.sebastiano.geppetto.app.ui.maclist.MacEditorSheet
 import dev.sebastiano.geppetto.app.ui.maclist.MacListScreen
@@ -103,7 +105,7 @@ private fun Scene(scene: String) = when (scene) {
     "empty" -> MacList(MacListState(emptyList(), emptyList()))
     "shared" -> MacList(MacListState(macs, emptyList(), reach = mapOf("1" to Reach.ThisNetwork)), SharedFilesHint(1, "Holiday plans.pdf"))
     "vpn" -> MacList(MacListState(macs, emptyList(), reach = mapOf("1" to Reach.Tailscale, "2" to Reach.Vpn)))
-    "found" -> MacList(MacListState(emptyList(), listOf(found("Mac mini"), found("Office iMac"), found("Render tower"), found("Old Mac")), resolving = "Mac mini", models = mapOf("Mac mini" to "Mac16,10", "Office iMac" to "Mac16,3", "Render tower" to "Mac14,8")))
+    "found" -> MacList(MacListState(emptyList(), listOf(found("Mac mini"), found("Office iMac"), found("Render tower"), found("Old Mac")), resolving = "Mac mini", models = mapOf("Old Mac" to "MacBookPro16,1", "Mac mini" to "Mac16,10", "Office iMac" to "Mac16,3", "Render tower" to "Mac14,8")))
     "sign-in" -> {
         MacList(MacListState(macs, emptyList(), reach = mapOf("1" to Reach.ThisNetwork)))
         SignInSheet(studio.name, studio.username, "The Mac did not accept that user name and password.", { _, _, _ -> }, {})
@@ -125,7 +127,9 @@ private fun Scene(scene: String) = when (scene) {
     }
     "connecting" -> Session(SessionState.SigningIn)
     "reconnecting" -> Session(SessionState.Connecting, reconnecting = true)
-    "ended" -> Session(SessionState.Ended("The connection to the Mac was lost.", canRetry = true))
+    "ended" -> Session(SessionState.Ended(UiText(R.string.ended_connection_lost), canRetry = true))
+    "unsupported" -> Session(SessionState.Ended(UiText(R.string.ended_no_high_performance), canRetry = false))
+    "decoder-failed" -> Session(SessionState.Ended(UiText(R.string.ended_decoder_failed), canRetry = true, offerReport = true))
     "someone" -> Session(SessionState.SomeoneElseSignedIn("Maria"))
     "sound" -> ToneTest()
     // The pill around the camera: connected, then disconnected, then connected again.

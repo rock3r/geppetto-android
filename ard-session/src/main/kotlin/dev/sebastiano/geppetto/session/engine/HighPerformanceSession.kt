@@ -148,7 +148,7 @@ class HighPerformanceSession(
          * [connectionLost] is true when it worked and then the way to the Mac broke.
          */
         data class Ended(
-            val reason: String,
+            val reason: EndReason,
             val canRetry: Boolean,
             val credentialsRejected: Boolean = false,
             val connectionLost: Boolean = false,
@@ -345,7 +345,7 @@ class HighPerformanceSession(
             val connected = try {
                 withTimeout(options.timing.handshakeTimeout) { connector.connect(endpoint).also { opened = it } }
             } catch (error: TimeoutCancellationException) {
-                finish(State.Ended("The Mac at $endpoint did not answer.", canRetry = true))
+                finish(State.Ended(EndReason.NoAnswer, canRetry = true))
                 return
             }
             val connection = ARDConnection(
@@ -372,7 +372,7 @@ class HighPerformanceSession(
                 note("the Mac offers a choice of session (commands 0x${offer.commands.rawValue.toString(16)}): someone else is at the console")
                 detail("${offer.consoleUser} is at the console")
                 if (SessionSelectCommand.logInAsSelf !in offer.commands || loggedIn.usedSecurityType == SecurityType.vncPassword) {
-                    finish(State.Ended("${offer.consoleUser} is using this Mac, and it offers no session of this account's own.", canRetry = false), logged = "someone else uses the Mac, and it offers no session of this account's own")
+                    finish(State.Ended(EndReason.SomeoneElseAtTheMac(offer.consoleUser), canRetry = false))
                     return
                 }
                 setState(State.SomeoneElseSignedIn(offer.consoleUser))
@@ -383,7 +383,7 @@ class HighPerformanceSession(
                 }
                 password = null
                 if (result != SessionSelectResult.Accepted) {
-                    finish(State.Ended("The Mac declined a session of this account's own.", canRetry = true))
+                    finish(State.Ended(EndReason.OwnSessionDeclined, canRetry = true))
                     return
                 }
                 pictureTimeout = maxOf(pictureTimeout, options.timing.sessionLoginTimeout)
@@ -391,7 +391,7 @@ class HighPerformanceSession(
             val established = timed { connection.open() }
             macProvedItself = established.usedSecurityType == SecurityType.srp && established.isEncrypted
             if (!established.serverInit.supportsHighPerformance) {
-                finish(State.Ended("${established.serverInit.name} does not offer High Performance mode.", canRetry = false), logged = "the Mac does not offer High Performance mode")
+                finish(State.Ended(EndReason.NoHighPerformance, canRetry = false))
                 return
             }
             note("signed in with ${established.usedSecurityType.description}, ${if (established.isEncrypted) "encrypted" else "not encrypted"}")
@@ -414,9 +414,9 @@ class HighPerformanceSession(
                 val event = connection.nextEvent() ?: break
                 handle(event)
             }
-            finish(State.Ended("The Mac closed the connection.", canRetry = true))
+            finish(State.Ended(EndReason.ClosedByMac, canRetry = true))
         } catch (error: TimeoutCancellationException) {
-            finish(State.Ended("The Mac took too long to answer.", canRetry = true))
+            finish(State.Ended(EndReason.TookTooLong, canRetry = true))
         } catch (error: CancellationException) {
             throw error
         } catch (error: Throwable) {
@@ -431,32 +431,19 @@ class HighPerformanceSession(
     private suspend fun <T> timed(block: suspend () -> T): T = withTimeout(options.timing.handshakeTimeout) { block() }
 
     /** The way to the Mac broke. Before the first picture that is a failed start, and not a lost connection. */
-    private fun lost(reason: String) = State.Ended(reason, canRetry = true, connectionLost = mediaWatchEpoch != null)
+    private fun lost(reason: EndReason) = State.Ended(reason, canRetry = true, connectionLost = mediaWatchEpoch != null)
 
     private fun ended(error: ARDException): State.Ended = when (error) {
-        is ARDException.Unsupported, is ARDException.NotEncrypted -> if (options.requiresProof) {
-            State.Ended(
-                "This Mac proved who it was before, but not this time. Something on the network may be " +
-                    "pretending to be it, so your password was not sent. If you reinstalled or replaced the Mac, " +
-                    "edit its address or remove it and add it again.",
-                canRetry = false,
-            )
-        } else {
-            State.Ended(error.message ?: "The session failed.", canRetry = false)
-        }
-        ARDException.AuthenticationFailed -> State.Ended(
-            "The user name or password is incorrect, or this account is not allowed to share the screen.",
-            canRetry = false, credentialsRejected = true,
-        )
-        ARDException.CredentialTooLong -> State.Ended(
-            "The user name and password must each be shorter than 64 bytes.",
-            canRetry = false, credentialsRejected = true,
-        )
-        ARDException.ClosedByPeer -> State.Ended("The Mac closed the connection.", canRetry = true)
-        is ARDException.Transport -> lost(error.error.explanation.ifEmpty { "The connection failed." })
-        is ARDException.Refused -> State.Ended(error.reason, canRetry = true)
-        is ARDException.OtherProtocol -> State.Ended(error.detail, canRetry = false)
-        else -> State.Ended(error.message ?: "The session failed.", canRetry = true)
+        is ARDException.Unsupported, is ARDException.NotEncrypted ->
+            State.Ended(if (options.requiresProof) EndReason.LostProof else EndReason.UnsupportedServer(error.message.orEmpty()), canRetry = false)
+        ARDException.AuthenticationFailed -> State.Ended(EndReason.BadCredentials, canRetry = false, credentialsRejected = true)
+        ARDException.CredentialTooLong -> State.Ended(EndReason.CredentialsTooLong, canRetry = false, credentialsRejected = true)
+        ARDException.ClosedByPeer -> State.Ended(EndReason.ClosedByMac, canRetry = true)
+        ARDException.ServerNotAuthenticated -> State.Ended(EndReason.NotProved, canRetry = true)
+        is ARDException.Transport -> lost(EndReason.ConnectionFailed(error.error))
+        is ARDException.Refused -> State.Ended(EndReason.RefusedByMac(error.reason), canRetry = true)
+        is ARDException.OtherProtocol -> State.Ended(EndReason.NotAMac, canRetry = false)
+        is ARDException.ProtocolViolation, ARDException.Cancelled -> State.Ended(EndReason.Unexpected(error.message.orEmpty()), canRetry = true)
     }
 
     // High Performance negotiation (ARDEngine)
@@ -713,7 +700,7 @@ class HighPerformanceSession(
                 // this side can bind, and no two the same.
                 if (!all.all { it.toInt() >= 1024 } || all.toSet().size != all.size) {
                     note("the Mac named unusable media ports: sound ${reply.audio}, pictures $video")
-                    finish(State.Ended("The Mac named media ports this device cannot use (sound ${reply.audio}, pictures $video).", canRetry = false))
+                    finish(State.Ended(EndReason.UnusablePorts("sound ${reply.audio}, pictures $video"), canRetry = false))
                     return
                 }
                 if (state.offerOutstanding) {
@@ -754,12 +741,10 @@ class HighPerformanceSession(
             is MediaReply.Failure -> {
                 note("the Mac refused the media offer: ${reply.failure}")
                 val reason = when (reply.failure) {
-                    MediaFailure.HeldByAnotherViewer -> "Another viewer is using this Mac's High Performance stream."
+                    MediaFailure.HeldByAnotherViewer -> EndReason.HeldByAnotherViewer
                     // Seen when another program held the Mac's UDP port 5900: Tailscale in userspace mode does.
-                    MediaFailure.NoConfiguration ->
-                        "The Mac could not start sound and picture. Another app on the Mac may be using the ports for them. " +
-                            "If you connect over a VPN, check the Mac's VPN address."
-                    is MediaFailure.Other -> "The Mac could not start the media stream (${reply.failure})."
+                    MediaFailure.NoConfiguration -> EndReason.MacPortsTaken
+                    is MediaFailure.Other -> EndReason.MediaRefused(reply.failure.toString())
                 }
                 finish(State.Ended(reason, canRetry = true))
             }
@@ -807,9 +792,9 @@ class HighPerformanceSession(
             } catch (error: TransportException) {
                 state.offerOutstanding = false
                 val reason = if (error is TransportException.AddressInUse) {
-                    "Another High Performance session from this device to this Mac is using its media ports."
+                    EndReason.PortsInUseHere
                 } else {
-                    error.explanation
+                    EndReason.ConnectionFailed(error)
                 }
                 finish(State.Ended(reason, canRetry = true))
                 return false
@@ -939,7 +924,7 @@ class HighPerformanceSession(
                 state.offerOutstanding = false
                 state.unansweredOffers += 1
                 if (state.unansweredOffers > 1 || !state.hasStreamed) {
-                    finish(State.Ended("The Mac did not start the picture stream.", canRetry = true))
+                    finish(State.Ended(EndReason.StreamNotStarted, canRetry = true))
                 } else {
                     // A configuration brings fresh ports, and with them a fresh offer.
                     sendDisplayChange(isReassertion = true)
@@ -1024,7 +1009,7 @@ class HighPerformanceSession(
             is MediaStreamEvent.PictureLoss -> note("packets lost; asked the Mac for a picture to restart from")
             is MediaStreamEvent.Failed -> {
                 note("media stream failed: ${event.error.explanation}")
-                finish(lost(event.error.explanation.ifEmpty { "The picture stream failed." }))
+                finish(lost(EndReason.ConnectionFailed(event.error)))
             }
             is MediaStreamEvent.Audio -> if (!isFinished.get()) onSound?.invoke(event.payload, event.timestamp)
         }
@@ -1075,7 +1060,7 @@ class HighPerformanceSession(
     private suspend fun watchControl(connection: ARDConnection) {
         connection.awaitSilence(limit = options.timing.controlSilenceLimit, since = establishedAt, pollInterval = minOf(1.seconds, options.timing.controlSilenceLimit / 4))
         note("nothing has arrived from the Mac for ${options.timing.controlSilenceLimit}; the connection is gone")
-        finish(lost("The Mac stopped responding."))
+        finish(lost(EndReason.StoppedResponding))
     }
 
     /** Watches the picture leg: blocked at the start, stalled or broken for good later. */
@@ -1112,14 +1097,14 @@ class HighPerformanceSession(
                     val heard = statistics.lastAuthenticPacket
                     if (heard == null || heard <= answered) {
                         note("nothing arrived in ${options.timing.mediaArrivalLimit} after the answer: the media path is blocked")
-                        finish(State.Ended("The Mac's pictures do not reach this device. A firewall or VPN may block them.", canRetry = true))
+                        finish(State.Ended(EndReason.PicturesBlocked, canRetry = true))
                         return
                     }
                 }
                 if (now >= firstPictureDeadline) {
                     note("no picture in time; ${describeStart()}")
                     val lost = statistics?.lostShareSince() ?: 0.0
-                    finish(State.Ended(heavyLossReason(lost) ?: "No picture arrived from the Mac. If another remote desktop app is connected to it, close that app and try again.", canRetry = true))
+                    finish(State.Ended(heavyLossReason(lost) ?: EndReason.NoPicture, canRetry = true))
                     return
                 }
                 continue
@@ -1144,7 +1129,7 @@ class HighPerformanceSession(
                 reassertVirtualDisplays()
             } else {
                 val lost = statistics.lostShareSince(countsAtRestart.first, countsAtRestart.second)
-                finish(lost(heavyLossReason(lost) ?: "The Mac's pictures stopped."))
+                finish(lost(heavyLossReason(lost) ?: EndReason.PicturesStopped))
                 return
             }
         }
@@ -1177,7 +1162,7 @@ class HighPerformanceSession(
      * Why pictures fail on a path that loses [lostShare] of them: a keyframe is sent as dozens of
      * packets and needs every one. `null` when the loss is too small to blame.
      */
-    private fun heavyLossReason(lostShare: Double): String? {
+    private fun heavyLossReason(lostShare: Double): EndReason? {
         if (lostShare < MediaLegStatistics.HEAVY_LOSS) return null
         note("${(lostShare * 100).roundToInt()}% of picture packets were lost")
         return lossReason(lostShare)
@@ -1550,7 +1535,7 @@ class HighPerformanceSession(
 
     /** Ends the session: lets go of held input, stops the stream and closes the connection. */
     fun close() {
-        finish(State.Ended("Disconnected.", canRetry = true))
+        finish(State.Ended(EndReason.Disconnected, canRetry = true))
     }
 
     /** Waits until the connection of a session that has ended is closed. */
@@ -1564,10 +1549,10 @@ class HighPerformanceSession(
     }
 
     /** Ends the session. [logged] replaces the reason in the log when the reason names a person. */
-    private fun finish(reason: State.Ended, logged: String = reason.reason) {
+    private fun finish(ended: State.Ended) {
         if (!isFinished.compareAndSet(false, true)) return
         noteTraffic()
-        note("session ended: $logged")
+        note("session ended: ${ended.reason.log}")
         _picturePause.value = null
         val releases = synchronized(inputLock) {
             val releases = releaseEverything()
@@ -1585,7 +1570,7 @@ class HighPerformanceSession(
         for (waiter in pasteboardWaiters.values) waiter.cancel()
         pasteboardWaiters.clear()
         fileTransfers.close()
-        _state.value = reason
+        _state.value = ended
         ownSessionChosen.cancel()
         // Closing runs outside the session's scope, which is cancelled here.
         CoroutineScope(Dispatchers.IO).launch {
@@ -1609,10 +1594,7 @@ private const val CHECKS_PER_TRAFFIC_NOTE = 30
  * What a viewer is told when [lostShare] of the Mac's picture packets never reach it. It says what
  * was measured and no more: where on the path they are lost is not known from this side.
  */
-internal fun lossReason(lostShare: Double): String {
-    val percent = (lostShare * 100).roundToInt().coerceIn(1, 100)
-    return "About $percent% of the Mac's picture packets never reached this device, so no whole picture could be shown."
-}
+internal fun lossReason(lostShare: Double): EndReason = EndReason.HeavyLoss((lostShare * 100).roundToInt().coerceIn(1, 100))
 
 /** How long a pasteboard fetch waits for the Mac's answer. */
 private val PASTEBOARD_FETCH_LIMIT = 10.seconds

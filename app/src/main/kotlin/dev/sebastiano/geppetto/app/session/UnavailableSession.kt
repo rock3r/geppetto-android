@@ -2,13 +2,15 @@
 package dev.sebastiano.geppetto.app.session
 
 import android.view.Surface
+import dev.sebastiano.geppetto.app.R
+import dev.sebastiano.geppetto.app.ui.UiText
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 /** Stands in for the real session until the protocol layer is connected to the app. */
 class UnavailableSession : RemoteSession {
     override val state: StateFlow<SessionState> =
-        MutableStateFlow(SessionState.Ended("This build cannot connect yet: the protocol layer is not finished.", canRetry = false))
+        MutableStateFlow(SessionState.Ended(UiText(R.string.ended_not_available), canRetry = false))
 
     override val macProvedItself: Boolean = false
     override fun setSurface(surface: Surface?) = Unit
