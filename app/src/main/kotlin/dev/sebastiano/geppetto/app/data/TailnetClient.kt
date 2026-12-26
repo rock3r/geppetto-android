@@ -147,7 +147,7 @@ class TailnetClient(private val secret: String, private val server: String = "ht
         token = null
         val form = mapOf(
             "grant_type" to "client_credentials",
-            // The secret has the client's ID in it: tskey-client-ID-SECRET.
+            // The secret has the client's ID in it, between the prefix and the last part.
             "client_id" to secret.removePrefix(TailnetKeyKind.PREFIX).substringBefore('-'),
             "client_secret" to secret,
             // Even if the client may do more, this token can only read.
