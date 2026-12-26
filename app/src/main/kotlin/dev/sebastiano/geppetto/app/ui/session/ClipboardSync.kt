@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package dev.sebastiano.geppetto.app.ui.session
 
+import dev.sebastiano.geppetto.app.data.TailnetKeyKind
 import dev.sebastiano.geppetto.app.session.SessionState
 import dev.sebastiano.geppetto.app.data.openUnstableInputStream
 import dev.sebastiano.geppetto.app.data.unstableType
@@ -42,7 +43,8 @@ import kotlinx.coroutines.withContext
  * - What the phone copies goes to the Mac when Geppetto next has the window focus. Android lets
  *   only the app with focus read the clipboard, so a copy made in another app is sent when the
  *   user comes back to Geppetto.
- * - Clips marked sensitive (password managers mark theirs) are never sent.
+ * - Clips marked sensitive (password managers mark theirs) are never sent. Neither is the key that the user copies
+ *   from Tailscale for Geppetto: browsers do not mark it.
  *
  * Echoes are dropped both ways: the Mac announces its clipboard again, unchanged, after clicks and
  * copy shortcuts, and Geppetto's own write to the phone's clipboard is not a copy by the user.
@@ -99,7 +101,7 @@ fun ClipboardSync(session: RemoteSession, enabled: Boolean) {
         scope.launch {
             try {
                 val clip = withContext(Dispatchers.IO) { macClip(context, data, description) } ?: return@launch
-                if (clip.signature != state.lastSent && clip.signature != state.lastRemote) {
+                if (clip.signature != state.lastSent && clip.signature != state.lastRemote && !clip.hasTailnetKey) {
                     state.lastSent = clip.signature
                     session.sendClipboard(clip)
                 }
@@ -231,6 +233,8 @@ private fun readImage(context: Context, uri: Uri, description: ClipDescription):
 } catch (_: Exception) {
     null
 }
+
+internal val SharedClip.hasTailnetKey: Boolean get() = listOfNotNull(text, html).any { TailnetKeyKind.PREFIX in it }
 
 private fun ClipDescription.isSensitive(): Boolean {
     val extras: PersistableBundle = extras ?: return false

@@ -426,6 +426,11 @@ data class MacDraft(
     val port: String = SavedMac.DEFAULT_PORT.toString(),
     val username: String = "",
     val vpnHost: String = "",
+    /**
+     * The address that Tailscale gave for a new Mac. Without Tailscale, it can belong to another computer. So the
+     * first login there already has to prove that it is the Mac, as every Mac that Geppetto can use is able to.
+     */
+    val tailnetHost: String? = null,
 ) {
     val portNumber: Int? get() = port.toIntOrNull()?.takeIf { it in 1..65535 }
     val isValid: Boolean get() = host.isNotBlank() && portNumber != null
@@ -436,13 +441,14 @@ data class MacDraft(
             name = name.trim().ifBlank { trimmedHost }, host = trimmedHost, port = portNumber ?: SavedMac.DEFAULT_PORT, username = username.trim(),
             // The same address twice would only be asked twice.
             vpnHost = vpnHost.trim().takeIf { it.isNotEmpty() && !it.equals(trimmedHost, ignoreCase = true) },
+            provedItself = tailnetHost != null && trimmedHost == tailnetHost,
         )
         return if (id != null) base.copy(id = id) else base
     }
 
     companion object {
         /** A new Mac at its address in the tailnet, or the saved one with that address added. */
-        fun of(offer: TailnetOffer) = offer.saved?.let { of(it).copy(vpnHost = offer.mac.host) } ?: MacDraft(name = offer.mac.name, host = offer.mac.host)
+        fun of(offer: TailnetOffer) = offer.saved?.let { of(it).copy(vpnHost = offer.mac.host) } ?: MacDraft(name = offer.mac.name, host = offer.mac.host, tailnetHost = offer.mac.host)
 
         fun of(mac: SavedMac) = MacDraft(mac.id, mac.name, mac.host, mac.port.toString(), mac.username, mac.vpnHost.orEmpty())
     }
@@ -454,6 +460,6 @@ fun rememberDraftHolder(): androidx.compose.runtime.MutableState<MacDraft?> =
     rememberSaveable(saver = DraftSaver) { mutableStateOf<MacDraft?>(null) }
 
 private val DraftSaver = androidx.compose.runtime.saveable.Saver<androidx.compose.runtime.MutableState<MacDraft?>, List<String?>>(
-    save = { state -> state.value?.let { listOf(it.id, it.name, it.host, it.port, it.username, it.vpnHost) } ?: emptyList() },
-    restore = { list -> mutableStateOf(if (list.isEmpty()) null else MacDraft(list[0], list[1]!!, list[2]!!, list[3]!!, list[4]!!, list[5]!!)) },
+    save = { state -> state.value?.let { listOf(it.id, it.name, it.host, it.port, it.username, it.vpnHost, it.tailnetHost) } ?: emptyList() },
+    restore = { list -> mutableStateOf(if (list.isEmpty()) null else MacDraft(list[0], list[1]!!, list[2]!!, list[3]!!, list[4]!!, list[5]!!, list[6])) },
 )

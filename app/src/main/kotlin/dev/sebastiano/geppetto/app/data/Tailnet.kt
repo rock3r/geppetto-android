@@ -2,9 +2,14 @@
 package dev.sebastiano.geppetto.app.data
 
 import android.util.Log
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 /** Where the key for the tailnet is kept. */
 interface TailnetKeyStore {
@@ -39,11 +44,20 @@ class Tailnet(
     private val _state = MutableStateFlow(TailnetState(store.hasKey()))
     val state: StateFlow<TailnetState> = _state.asStateFlow()
 
+    /** Guards the fields below, only for moments, so that the main thread can take it. */
     private val lock = Any()
     private var client: TailnetClient? = null
+    private var attempts = 0
+
+    /** The latest attempt that counts. Older ones that end later change nothing. */
+    private var settled = 0
+
+    /** One use of the phone's secure hardware at a time. It can take a while. */
+    private val storing = Mutex()
 
     /** Tries [key], and keeps it only if it works. Returns what is wrong otherwise. */
     suspend fun connect(key: String): TailnetProblem? {
+        val attempt = synchronized(lock) { ++attempts }
         val tried = clientFor(key)
         val macs = try {
             tried.macs()
@@ -51,16 +65,31 @@ class Tailnet(
             log("a new key does not work", error)
             return error.problem
         }
-        synchronized(lock) {
-            if (!store.save(key)) return TailnetProblem.NotSaved
-            client = tried
-            _state.value = TailnetState(hasKey = true, macs)
+        // Not cancellable: what is stored and what is shown must stay the same.
+        return withContext(Dispatchers.IO + NonCancellable) {
+            storing.withLock {
+                if (synchronized(lock) { attempt <= settled }) return@withLock null
+                if (!store.save(key)) return@withLock TailnetProblem.NotSaved
+                synchronized(lock) {
+                    if (attempt <= settled) {
+                        // Forgotten while it was being saved.
+                        store.forget()
+                    } else {
+                        settled = attempt
+                        client?.stop()
+                        client = tried
+                        _state.value = TailnetState(hasKey = true, macs)
+                    }
+                }
+                null
+            }
         }
-        return null
     }
 
     fun forget() = synchronized(lock) {
+        settled = attempts
         store.forget()
+        client?.stop()
         client = null
         _state.value = TailnetState()
     }
@@ -81,15 +110,24 @@ class Tailnet(
         }
     }
 
-    private fun current(): TailnetClient? = synchronized(lock) {
-        client?.let { return it }
-        if (!_state.value.hasKey) return null
-        val key = store.key()
-        if (key == null) {
-            if (!store.hasKey()) _state.value = TailnetState(problem = TailnetProblem.KeyLost)
-            return null
+    private suspend fun current(): TailnetClient? {
+        synchronized(lock) {
+            client?.let { return it }
+            if (!_state.value.hasKey) return null
         }
-        clientFor(key).also { client = it }
+        return withContext(Dispatchers.IO) {
+            storing.withLock {
+                val key = store.key()
+                val isLost = key == null && !store.hasKey()
+                synchronized(lock) {
+                    when {
+                        client != null || !_state.value.hasKey -> client
+                        isLost -> null.also { _state.value = TailnetState(problem = TailnetProblem.KeyLost) }
+                        else -> key?.let(clientFor).also { client = it }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -99,12 +137,17 @@ data class TailnetOffer(val mac: TailnetMac, val saved: SavedMac? = null)
 /** The Macs of the tailnet that no saved Mac leads to yet. Those that are online come first. */
 fun tailnetOffers(macs: List<TailnetMac>, saved: List<SavedMac>): List<TailnetOffer> {
     val known = saved.flatMap { listOf(it.host) + it.otherHosts }.map { it.trimEnd('.').lowercase() }.toSet()
+    // Only when there is no doubt, on either side: a password could go to the wrong Mac.
+    fun savedAs(mac: TailnetMac): SavedMac? = saved.singleOrNull { it.isNamedLike(mac) }
+        ?.takeIf { candidate -> candidate.vpnHost == null && macs.count(candidate::isNamedLike) == 1 }
     return macs.filter { mac -> mac.hosts.none { it in known } }
         .sortedWith(compareByDescending<TailnetMac> { it.online }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.name })
-        .map { mac ->
-            val names = mac.names.map(::plain).toSet()
-            TailnetOffer(mac, saved.singleOrNull { it.vpnHost == null && (plain(it.name) in names || it.host.endsWith(".local", ignoreCase = true) && plain(it.host.dropLast(6)) in names) })
-        }
+        .map { TailnetOffer(it, savedAs(it)) }
+}
+
+private fun SavedMac.isNamedLike(mac: TailnetMac): Boolean {
+    val names = mac.names.map(::plain).filter { it.isNotEmpty() }
+    return plain(name) in names || host.endsWith(".local", ignoreCase = true) && plain(host.dropLast(".local".length)) in names
 }
 
 /** "Maria’s Mac Studio" and "marias-mac-studio" are the same name. */

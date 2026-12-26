@@ -20,6 +20,9 @@ class FakeTailscale : AutoCloseable {
     @Volatile var devicesStatus = 200
     @Volatile var devices = """{"devices":[]}"""
 
+    /** Called before each answer, which waits for it. */
+    @Volatile var beforeAnswer: () -> Unit = {}
+
     /** The token that is valid now. */
     @Volatile var valid = "first"
 
@@ -34,6 +37,7 @@ class FakeTailscale : AutoCloseable {
                     val body = input.readNBytes(length).decodeToString()
                     val request = Request(head.lines().first(), head.toString(), body)
                     requests += request
+                    beforeAnswer()
                     val (status, answer) = answer(request)
                     val redirect = if (status == 302) "Location: $url/elsewhere\r\n" else ""
                     val bytes = answer.toByteArray()

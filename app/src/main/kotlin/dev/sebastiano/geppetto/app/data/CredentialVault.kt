@@ -200,6 +200,8 @@ class CredentialVault(context: Context) {
         editor.apply()
     }
 
+    /** One at a time: a second new key would replace the first, and what that sealed. */
+    @Synchronized
     private fun key(lock: Lock): SecretKey {
         (keyStore.getKey(lock.alias, null) as? SecretKey)?.let { return it }
         // StrongBox first; a phone without it uses the Keystore's ordinary secure hardware.

@@ -7,13 +7,21 @@ import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeMark
 import kotlin.time.TimeSource
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONException
 import org.json.JSONObject
 
@@ -103,7 +111,7 @@ enum class TailnetKeyKind {
  * Asks Tailscale's web API for the devices of a tailnet, with the secret of an OAuth client. The secret goes
  * only to Tailscale. It is never in a message or a log, and neither is what Tailscale answers.
  */
-class TailnetClient(private val secret: String, private val server: String = "https://api.tailscale.com") {
+class TailnetClient(private val secret: String, private val server: String = "https://api.tailscale.com", private val limit: Duration = 30.seconds) {
     private class Token(val value: String, val expires: TimeMark)
 
     private class Answer(val status: Int, val body: String)
@@ -111,9 +119,21 @@ class TailnetClient(private val secret: String, private val server: String = "ht
     private val turn = Mutex()
     private var token: Token? = null
 
+    @Volatile
+    private var stopped = false
+
+    /** The user removed the key: ask nothing more with it. */
+    fun stop() {
+        stopped = true
+    }
+
     /** The Macs in the tailnet now. Throws a [TailnetException]. */
     suspend fun macs(): List<TailnetMac> = turn.withLock {
-        withContext(Dispatchers.IO) {
+        withTimeoutOrNull(limit) { ask() } ?: throw TailnetException(TailnetProblem.NoAnswer, "Tailscale took too long")
+    }
+
+    private suspend fun ask(): List<TailnetMac> {
+        return withContext(Dispatchers.IO) {
             val known = token?.takeUnless { it.expires.hasPassedNow() }
             var answer = devices(known ?: newToken())
             // Tailscale can end a token early. A new one shows whether the key itself still works.
@@ -122,9 +142,9 @@ class TailnetClient(private val secret: String, private val server: String = "ht
         }
     }
 
-    private fun devices(token: Token): Answer = ask("/api/v2/tailnet/-/devices", authorization = "Bearer ${token.value}")
+    private suspend fun devices(token: Token): Answer = ask("/api/v2/tailnet/-/devices", authorization = "Bearer ${token.value}")
 
-    private fun newToken(): Token {
+    private suspend fun newToken(): Token {
         token = null
         val form = mapOf(
             "grant_type" to "client_credentials",
@@ -158,28 +178,41 @@ class TailnetClient(private val secret: String, private val server: String = "ht
         }
     }
 
-    private fun ask(path: String, authorization: String? = null, form: String? = null): Answer = try {
-        val connection = URL(server + path).openConnection() as HttpURLConnection
-        try {
-            connection.connectTimeout = TIMEOUT_MS
-            connection.readTimeout = TIMEOUT_MS
-            connection.useCaches = false
-            // The key must not follow a redirect to somewhere else.
-            connection.instanceFollowRedirects = false
-            connection.setRequestProperty("Accept", "application/json")
-            if (authorization != null) connection.setRequestProperty("Authorization", authorization)
-            if (form != null) {
-                connection.doOutput = true
-                connection.setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
-                connection.outputStream.use { it.write(form.toByteArray()) }
+    private suspend fun ask(path: String, authorization: String? = null, form: String? = null): Answer {
+        currentCoroutineContext().ensureActive()
+        if (stopped) throw TailnetException(TailnetProblem.NoAnswer, "the key was removed")
+        return try {
+            val connection = URL(server + path).openConnection() as HttpURLConnection
+            coroutineScope {
+                // Reading blocks, so a cancelled request ends only when its connection is closed.
+                val closer = launch(start = CoroutineStart.UNDISPATCHED) { try { awaitCancellation() } finally { connection.disconnect() } }
+                try {
+                    connection.exchange(authorization, form)
+                } finally {
+                    closer.cancel()
+                }
             }
-            val status = connection.responseCode
-            Answer(status, if (status == 200) connection.inputStream.use(::readLimited) else "")
-        } finally {
-            connection.disconnect()
+        } catch (error: IOException) {
+            currentCoroutineContext().ensureActive()
+            throw TailnetException(TailnetProblem.NoAnswer, "Tailscale could not be asked", error)
         }
-    } catch (error: IOException) {
-        throw TailnetException(TailnetProblem.NoAnswer, "Tailscale could not be asked", error)
+    }
+
+    private fun HttpURLConnection.exchange(authorization: String?, form: String?): Answer {
+        connectTimeout = TIMEOUT_MS
+        readTimeout = TIMEOUT_MS
+        useCaches = false
+        // The key must not follow a redirect to somewhere else.
+        instanceFollowRedirects = false
+        setRequestProperty("Accept", "application/json")
+        if (authorization != null) setRequestProperty("Authorization", authorization)
+        if (form != null) {
+            doOutput = true
+            setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
+            outputStream.use { it.write(form.toByteArray()) }
+        }
+        val status = responseCode
+        return Answer(status, if (status == 200) inputStream.use(::readLimited) else "")
     }
 
     private fun readLimited(input: InputStream): String {

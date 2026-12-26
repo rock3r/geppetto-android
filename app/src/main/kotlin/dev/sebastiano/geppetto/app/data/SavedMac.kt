@@ -42,7 +42,8 @@ data class SavedMac(
 
     /** This Mac as the user edited it, with what Geppetto learned [before] if the address is still the same. */
     fun keepingLearned(before: SavedMac?): SavedMac =
-        if (before == null || !isAt(before)) copy(provedItself = false, helperId = null, otherAddresses = emptyList(), model = null)
+        if (before == null) this
+        else if (!isAt(before)) copy(provedItself = false, helperId = null, otherAddresses = emptyList(), model = null)
         else copy(provedItself = before.provedItself, helperId = before.helperId, otherAddresses = before.otherAddresses, model = before.model)
 
     /** Every address but the usual one. */

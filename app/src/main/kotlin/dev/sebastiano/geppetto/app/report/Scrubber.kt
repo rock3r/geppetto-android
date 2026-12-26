@@ -30,9 +30,9 @@ class Scrubber(
     @Synchronized
     fun scrub(text: String): String {
         compile()
-        var result = text
+        // First: a Mac with the name "client" must not break the shape of a key.
+        var result = TAILSCALE_KEY.replace(text, "[Tailscale key]")
         pattern?.let { names -> result = names.replace(result) { labels[it.value.lowercase()] ?: "[name]" } }
-        result = TAILSCALE_KEY.replace(result, "[Tailscale key]")
         result = EMAIL.replace(result, "[email]")
         result = HOME.replace(result) { "${it.groupValues[1]}[user]" }
         result = LOCAL_NAME.replace(result, "[host name]")

@@ -1,6 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 package dev.sebastiano.geppetto.app.data
 
+import dev.sebastiano.geppetto.app.session.SharedClip
+import dev.sebastiano.geppetto.app.ui.maclist.MacDraft
+import dev.sebastiano.geppetto.app.ui.session.hasTailnetKey
+import java.util.concurrent.CountDownLatch
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.measureTime
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -173,6 +184,89 @@ class TailnetTest {
         assertNull("which one?", saved(byName, byHost))
         assertNull("it has another VPN address", saved(byName.copy(vpnHost = "10.8.0.2")))
         assertNull(saved(SavedMac(name = "Other", host = "10.0.0.2")))
+    }
+
+    @Test
+    fun twoDevicesOfOneNameCompleteNothing() {
+        fun device(id: String, name: String, hostName: String) = TailnetMac(id, name, "100.64.0.$id", setOf("100.64.0.$id"), setOf(name, hostName), online = true)
+        val saved = SavedMac(name = "Mac 1", host = "10.0.0.1")
+        for (macs in listOf(
+            listOf(device("1", "mac-1", "x"), device("2", "mac1", "y")),
+            listOf(device("1", "a", "Mac 1"), device("2", "b", "Mac 1")),
+        )) assertTrue(tailnetOffers(macs, listOf(saved)).all { it.saved == null })
+    }
+
+    @Test
+    fun aNewMacHasToProveItselfFromTheFirstLogin() {
+        val macs = TailnetMac.listFromJson(DEVICES)
+        val draft = MacDraft.of(tailnetOffers(macs, emptyList()).first())
+        val mac = draft.toSavedMac().keepingLearned(null)
+        assertEquals("100.64.0.1", mac.host)
+        assertTrue(mac.provedItself)
+        assertFalse("the user typed another address", draft.copy(host = "10.0.0.1").toSavedMac().keepingLearned(null).provedItself)
+        assertFalse(MacDraft(host = "10.0.0.1").toSavedMac().keepingLearned(null).provedItself)
+    }
+
+    @Test
+    fun aKeyThatWasForgottenMeanwhileStaysForgotten() = runBlocking {
+        val asked = CompletableDeferred<Unit>()
+        val answer = CountDownLatch(1)
+        tailscale.beforeAnswer = { asked.complete(Unit); answer.await() }
+        val connecting = async(Dispatchers.Default) { tailnet.connect(KEY) }
+        asked.await()
+        tailnet.forget()
+        answer.countDown()
+        connecting.await()
+        assertNull(store.saved)
+        assertEquals(TailnetState(), tailnet.state.value)
+    }
+
+    @Test
+    fun aSlowOlderKeyDoesNotReplaceANewerOne() = runBlocking {
+        val newer = KEY + "2"
+        FakeTailscale().use { slow ->
+            val asked = CompletableDeferred<Unit>()
+            val answer = CountDownLatch(1)
+            slow.beforeAnswer = { asked.complete(Unit); answer.await() }
+            val both = Tailnet(store, log = { _, _ -> }) { TailnetClient(it, if (it == newer) tailscale.url else slow.url) }
+            val older = async(Dispatchers.Default) { both.connect(KEY) }
+            asked.await()
+            assertNull(both.connect(newer))
+            answer.countDown()
+            older.await()
+            assertEquals(newer, store.saved)
+            assertEquals(2, both.state.value.macs.size)
+        }
+    }
+
+    @Test
+    fun aRequestEndsWhenItIsCancelledOrTakesTooLong() = runBlocking {
+        val asked = CompletableDeferred<Unit>()
+        val answer = CountDownLatch(1)
+        tailscale.beforeAnswer = { asked.complete(Unit); answer.await() }
+        val request = async(Dispatchers.Default) { TailnetClient(KEY, tailscale.url).macs() }
+        asked.await()
+        val time = measureTime { request.cancelAndJoin() }
+        assertTrue("took $time", time < 3.seconds)
+
+        val limited = measureTime {
+            try {
+                TailnetClient(KEY, tailscale.url, limit = 300.milliseconds).macs()
+                fail("it did not end")
+            } catch (error: TailnetException) {
+                assertEquals(TailnetProblem.NoAnswer, error.problem)
+            }
+        }
+        assertTrue("took $limited", limited < 3.seconds)
+        answer.countDown()
+        assertTrue("nothing more was asked", tailscale.requests.none { "devices" in it.line })
+    }
+
+    @Test
+    fun theKeyIsRecognisedOnTheClipboard() {
+        assertTrue(SharedClip(text = " $KEY\n").hasTailnetKey)
+        assertTrue(SharedClip(text = null, html = "<code>$KEY</code>").hasTailnetKey)
+        assertFalse(SharedClip(text = "about tskey keys").hasTailnetKey)
     }
 
     private class MemoryStore : TailnetKeyStore {
