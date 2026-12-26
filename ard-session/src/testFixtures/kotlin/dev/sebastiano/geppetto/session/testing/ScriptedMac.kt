@@ -19,6 +19,7 @@ import dev.sebastiano.geppetto.ard.crypto.RecordSealer
 import dev.sebastiano.geppetto.ard.crypto.VNCPasswordLogin
 import dev.sebastiano.geppetto.ard.media.MediaKey
 import dev.sebastiano.geppetto.ard.media.MediaLegKeys
+import dev.sebastiano.geppetto.ard.protocol.PasteboardArchive
 import dev.sebastiano.geppetto.ard.protocol.ClientMessageType
 import dev.sebastiano.geppetto.ard.protocol.DisplayLayout
 import dev.sebastiano.geppetto.ard.protocol.Encoding
@@ -214,6 +215,9 @@ class ScriptedMac(private val stream: PipeStream, val options: Options = Options
         data class Framed(val type: Int, val length: Int) : Received
 
         data class PasteboardFetch(val token: UInt) : Received
+
+        /** What the viewer copied, as text. */
+        data class Pasteboard(val text: String?) : Received
 
         /** An event message (scroll, gesture): its kind and the whole message as sent. */
         class Event(val kind: Int, val message: ByteArray) : Received {
@@ -550,6 +554,12 @@ class ScriptedMac(private val stream: PipeStream, val options: Options = Options
                     val visible = reader.u16().toInt()
                     val note = reader.sub(reader.u16().toInt())
                     return Received.Curtain(visible == 0, String(note.rest(), Charsets.UTF_8))
+                }
+                ClientMessageType.pasteboardData -> {
+                    reader.skip(7)
+                    val inflatedLength = reader.u32().toInt()
+                    val archive = InflateStream.inflateWhole(reader.take(reader.u32().toInt()), inflatedLength)
+                    return Received.Pasteboard(PasteboardArchive.decode(archive).firstNotNullOfOrNull { it.text })
                 }
                 ClientMessageType.dragPasteboard -> {
                     reader.skip(3)
@@ -1368,6 +1378,11 @@ class ScriptedMacTransport(
 
     val latest: ScriptedMac get() = synchronized(lock) { opened.last() }
 
+    /** Why the last Mac that failed did so. A viewer that hangs up is a failure too. */
+    @Volatile
+    var failure: Exception? = null
+        private set
+
     /** A new connection: the viewer's end of it, with the Mac serving the other in the background. */
     fun openStream(): PipeStream {
         val (client, server) = PipeStream.pair(clientChunkLimit = chunkLimit)
@@ -1376,7 +1391,8 @@ class ScriptedMacTransport(
         scope.launch {
             try {
                 mac.run()
-            } catch (_: Exception) {
+            } catch (error: Exception) {
+                failure = error
             } finally {
                 server.close()
             }

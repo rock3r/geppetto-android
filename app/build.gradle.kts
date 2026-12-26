@@ -16,6 +16,7 @@ android {
         applicationId = "dev.sebastiano.geppetto"
         minSdk = 31
         targetSdk = 36
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // The release workflow sets these from the tag. See docs/RELEASING.md.
         versionCode = providers.gradleProperty("geppettoVersionCode").orNull?.toInt() ?: 1
         versionName = providers.gradleProperty("geppettoVersionName").orNull ?: "development build"
@@ -46,6 +47,11 @@ android {
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
+    }
+    // The fake helper, for the unit tests and for the tests on a device.
+    sourceSets {
+        named("test") { kotlin.directories.add("src/sharedTest/kotlin") }
+        named("androidTest") { kotlin.directories.add("src/sharedTest/kotlin") }
     }
     buildFeatures {
         compose = true
@@ -100,6 +106,12 @@ dependencies {
     testImplementation(libs.kotlinx.coroutines.test)
     // Android's org.json is a stub in local unit tests.
     testImplementation(libs.org.json)
+    androidTestImplementation(platform(libs.androidx.compose.bom))
+    androidTestImplementation(libs.androidx.compose.ui.test.junit4)
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.test.rules)
+    androidTestImplementation(libs.androidx.test.ext.junit)
+    androidTestImplementation(testFixtures(project(":ard-session")))
 }
 
 /** Puts the NOTICE and LICENSE files in the app, where Settings › About shows them. */

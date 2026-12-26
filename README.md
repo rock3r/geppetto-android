@@ -110,6 +110,19 @@ Geppetto needs Android 12 (API 31) or later, and a phone with a hardware HEVC de
 The app is in `app/build/outputs/apk/debug/`. [docs/TESTING-ON-DEVICE.md](docs/TESTING-ON-DEVICE.md)
 explains how to test it on a phone.
 
+To run the unit tests:
+
+```bash
+./gradlew :ard:test :ard-session:test :app:testDebugUnitTest
+```
+
+To test the main flows, start an emulator. You do not need a Mac: the tests bring a scripted one. They delete the Macs saved
+in the debug app, so use an emulator and not your own phone.
+
+```bash
+./gradlew :app:connectedDebugAndroidTest
+```
+
 | Module | What it holds |
 |---|---|
 | `ard` | The Screen Sharing protocol: messages, encryption and media formats |

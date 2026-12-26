@@ -19,8 +19,10 @@ import java.io.ByteArrayOutputStream
 import java.net.DatagramSocket
 import java.net.InetAddress
 import java.net.InetSocketAddress
+import java.net.PortUnreachableException
 import java.net.ServerSocket
 import java.net.Socket
+import java.net.StandardSocketOptions
 import java.nio.ByteBuffer
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
@@ -43,11 +45,22 @@ class ScriptedMediaPath(
     val pictureInterval: Duration = 40.milliseconds,
     /** Every this many pictures is a keyframe, besides the first and those asked for. */
     val keyframeInterval: Int = 30,
+    /**
+     * An address of the Mac's own, such as 127.0.0.2 on Linux and Android, where all of 127.0.0.0/8 is
+     * this machine. The Mac then sends from the ports it names, as a real one does, and the viewer needs
+     * no [transport] of ours. `null` for a Mac that shares the viewer's address.
+     */
+    macAddress: InetAddress? = null,
+    /** The NAL units of real pictures, a keyframe first. They repeat for ever. `null` for made-up ones. */
+    private val film: List<List<ByteArray>>? = null,
 ) : AutoCloseable {
-    private val loopback = InetAddress.getLoopbackAddress()
+    /** Where the viewer is. Named in numbers for a Mac with its own address: Android's loopback address is IPv6. */
+    private val loopback = if (macAddress == null) InetAddress.getLoopbackAddress() else InetAddress.getByName("127.0.0.1")
 
     /** The Mac's own sockets, bound first so that none of them can take a port the viewer is to bind. */
-    private val macChannels: List<NioDatagramChannel> = List(3) { NioDatagramChannel.open().bind(InetSocketAddress(loopback, 0)) }
+    private val macChannels: List<NioDatagramChannel> = List(3) {
+        if (macAddress == null) NioDatagramChannel.open().bind(InetSocketAddress(loopback, 0)) else bindReserved(macAddress)
+    }
 
     /**
      * Each named port stays bound here until the viewer opens its socket on it, so nothing else
@@ -56,7 +69,7 @@ class ScriptedMediaPath(
     private val reservations = java.util.concurrent.ConcurrentHashMap<Int, DatagramSocket>()
 
     /** The ports the Mac names: sound, then two picture ports. Free ports, all 1024 or above. */
-    val namedPorts: List<Int> = List(3) {
+    val namedPorts: List<Int> = if (macAddress != null) macChannels.map { (it.localAddress as InetSocketAddress).port } else List(3) {
         val socket = reservePort()
         reservations[socket.localPort] = socket
         socket.localPort
@@ -94,6 +107,7 @@ class ScriptedMediaPath(
     private var timestamp: UInt = 9000u
     private var picturesSent = 0
     private var keyframeWanted = true
+    private var filmPosition = 0
     private val sentPictures = ArrayList<Pair<UInt, Boolean>>()
     private val acks = ArrayList<UInt>()
     private var keyframeRequestCount = 0
@@ -150,6 +164,9 @@ class ScriptedMediaPath(
                 buffer.clear()
                 try {
                     socket.receive(buffer) ?: break
+                } catch (_: PortUnreachableException) {
+                    // The viewer closed its socket. It may open another.
+                    continue
                 } catch (_: Exception) {
                     break
                 }
@@ -189,12 +206,14 @@ class ScriptedMediaPath(
 
     private fun sendPicture(socket: NioDatagramChannel) {
         val packets = synchronized(lock) {
-            val keyframe = keyframeWanted || picturesSent % keyframeInterval == 0
+            // A film goes on from its first picture, the only keyframe in it.
+            if (film != null && (keyframeWanted || filmPosition == film.size)) filmPosition = 0
+            val keyframe = if (film != null) filmPosition == 0 else keyframeWanted || picturesSent % keyframeInterval == 0
             keyframeWanted = false
             picturesSent += 1
             timestamp += 1500u
             sentPictures += timestamp to keyframe
-            picture(keyframe)
+            if (film != null) packets(film[filmPosition++].flatMap(::payloads)) else picture(keyframe)
         }
         for (packet in packets) socket.write(ByteBuffer.wrap(packet))
     }
@@ -224,6 +243,22 @@ class ScriptedMediaPath(
             if (index == fragments - 1) header = header or 0x40
             payloads += byteArrayOf((49 shl 1).toByte(), 0x01, header.toByte()) + ByteArray(200) { index.toByte() }
         }
+        return packets(payloads)
+    }
+
+    /** A NAL unit as it goes into packets: whole if it is small, else in fragments. */
+    private fun payloads(unit: ByteArray): List<ByteArray> {
+        if (unit.size <= MAX_PAYLOAD) return listOf(unit)
+        val type = (unit[0].toInt() shr 1) and 0x3f
+        val pieces = (2 until unit.size step MAX_PAYLOAD).map { unit.copyOfRange(it, minOf(unit.size, it + MAX_PAYLOAD)) }
+        return pieces.mapIndexed { index, piece ->
+            val mark = if (index == 0) 0x80 else if (index == pieces.lastIndex) 0x40 else 0
+            byteArrayOf(((unit[0].toInt() and 0x81) or (49 shl 1)).toByte(), unit[1], (mark or type).toByte()) + piece
+        }
+    }
+
+    /** The protected packets of one picture. */
+    private fun packets(payloads: List<ByteArray>): List<ByteArray> {
         val session = outbound ?: return emptyList()
         return payloads.mapIndexed { index, payload ->
             val packet = ByteArrayOutputStream()
@@ -234,7 +269,7 @@ class ScriptedMediaPath(
             writeU32(packet, timestamp)
             writeU32(packet, mediaSSRC)
             val profile = 0x9301 or 0x0010
-            for (byte in intArrayOf(profile shr 8, profile and 0xff, 0, 1, 0, payloads.size, 0, 1)) packet.write(byte)
+            for (byte in intArrayOf(profile shr 8, profile and 0xff, 0, 1, payloads.size shr 8, payloads.size and 0xff, 0, 1)) packet.write(byte)
             packet.write(payload)
             sequence++
             session.protect(packet.toByteArray())
@@ -265,6 +300,21 @@ class ScriptedMediaPath(
         private fun u32(bytes: ByteArray, offset: Int): UInt =
             ((bytes[offset].toInt() and 0xff) shl 24 or ((bytes[offset + 1].toInt() and 0xff) shl 16) or
                 ((bytes[offset + 2].toInt() and 0xff) shl 8) or (bytes[offset + 3].toInt() and 0xff)).toUInt()
+
+        private const val MAX_PAYLOAD = 1100
+
+        /** The Mac's socket on an address of its own. The viewer binds the same port on every address, so both allow it. */
+        private fun bindReserved(address: InetAddress): NioDatagramChannel {
+            while (true) {
+                val channel = NioDatagramChannel.open()
+                channel.setOption(StandardSocketOptions.SO_REUSEADDR, true)
+                try {
+                    return channel.bind(InetSocketAddress(address, RESERVED_PORTS.random()))
+                } catch (_: java.net.SocketException) {
+                    channel.close()
+                }
+            }
+        }
 
         /** A UDP port that was free a moment ago, 1024 or above. */
         fun freePort(): Int = reservePort().use { it.localPort }
@@ -302,11 +352,12 @@ class ScriptedMediaPath(
  */
 class ScriptedMacServer(
     options: ScriptedMac.Options,
+    address: InetAddress = InetAddress.getLoopbackAddress(),
     /** Called with each new Mac before it reads a byte. */
     private val onNewMac: (ScriptedMac) -> Unit = {},
 ) : AutoCloseable {
     val transport = ScriptedMacTransport(options)
-    private val server = ServerSocket(0, 8, InetAddress.getLoopbackAddress())
+    private val server = ServerSocket(0, 8, address)
     val port: Int get() = server.localPort
     private val sockets = ArrayList<Socket>()
 

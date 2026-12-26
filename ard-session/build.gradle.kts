@@ -1,6 +1,8 @@
 plugins {
     alias(libs.plugins.kotlin.jvm)
     application
+    // The scripted Mac, which the tests of the app use too.
+    `java-test-fixtures`
 }
 
 kotlin { jvmToolchain(21) }
