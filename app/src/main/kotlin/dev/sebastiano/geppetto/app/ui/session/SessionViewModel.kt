@@ -220,8 +220,13 @@ class SessionViewModel(
             host != mac.host && host == saved.vpnHost -> graph.sessionLog.note("route: the usual address did not answer; the VPN address that the user gave did")
             host != mac.host -> graph.sessionLog.note("route: the usual address did not answer; the helper proved itself at another")
         }
-        val needsVpn = found == null && saved.worksOverVpn && graph.vpn() == null
-        return if (needsVpn) HintedSession(session, UiText(R.string.ended_hint_vpn), viewModelScope) else session
+        val vpn = graph.vpn()
+        val hint = when {
+            saved.isAtTailnetAddress && vpn?.isTailscale != true -> R.string.ended_hint_tailscale
+            found == null && saved.worksOverVpn && vpn == null -> R.string.ended_hint_vpn
+            else -> return session
+        }
+        return HintedSession(session, UiText(hint), viewModelScope)
     }
 
     /** The window changed shape (a rotation, a fold, a resize): ask the Mac for a matching display. */

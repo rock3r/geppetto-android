@@ -55,6 +55,17 @@ data class SavedMac(
     /** Whether this Mac has an address that a VPN can reach. */
     val worksOverVpn: Boolean get() = vpnHost != null || otherAddresses.any { it.vpn }
 
+    /**
+     * Whether the usual address looks like one in a tailnet, so that Tailscale has to be on to reach it. Other networks
+     * can use the same numbers, so this is only good for a hint.
+     */
+    val isAtTailnetAddress: Boolean
+        get() {
+            val name = host.trimEnd('.').lowercase()
+            val parts = name.split('.').map { it.toIntOrNull() }
+            return parts.size == 4 && parts[0] == 100 && parts[1] in 64..127 || name.endsWith(".ts.net") || name.startsWith("fd7a:115c:a1e0:")
+        }
+
     /** What it looks like, if that is known. */
     val kind: MacKind? get() = MacKind.of(model)
 

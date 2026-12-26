@@ -13,6 +13,14 @@ class SavedMacTest {
     )
 
     @Test
+    fun aTailnetAddressIsRecognised() {
+        for (host in listOf("100.64.0.1", "100.127.3.4", "Coso.example.ts.net", "coso.example.ts.net.", "fd7a:115c:a1e0::7"))
+            assertEquals(host, true, mac.copy(host = host).isAtTailnetAddress)
+        for (host in listOf("192.168.1.20", "100.63.0.1", "100.128.0.1", "coso.local", "100.64", "fd00::1"))
+            assertEquals(host, false, mac.copy(host = host).isAtTailnetAddress)
+    }
+
+    @Test
     fun whatWasLearnedIsSaved() {
         assertEquals(listOf(mac), SavedMac.listFromJson(SavedMac.listToJson(listOf(mac))))
     }

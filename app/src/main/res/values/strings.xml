@@ -55,6 +55,7 @@
     <string name="ended_no_decoder">This phone has no HEVC video decoder, which Geppetto needs to show the Mac.</string>
     <string name="ended_not_available">This build cannot connect.</string>
     <string name="ended_hint_vpn">If you are away from its network, turn on the VPN on this phone.</string>
+    <string name="ended_hint_tailscale">To reach it at its Tailscale address, turn on Tailscale on this phone.</string>
 
     <!-- Buttons on the session screen while there is no picture -->
     <string name="action_cancel">Cancel</string>
