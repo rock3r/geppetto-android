@@ -35,7 +35,7 @@ class SessionService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_DISCONNECT) {
             graph.sessionKeepAlive.requestDisconnect()
-            stopSelf()
+            graph.sessionKeepAlive.stop()
             return START_NOT_STICKY
         }
         val macName = intent?.getStringExtra(EXTRA_MAC_NAME) ?: getString(R.string.app_name)
@@ -48,6 +48,7 @@ class SessionService : Service() {
             Log.w(TAG, "could not keep the session open in the background", error)
             stopSelf()
         }
+        if (!graph.sessionKeepAlive.isWantedAfterStart()) stopSelf()
         // A restarted process has no session to keep.
         return START_NOT_STICKY
     }
@@ -105,14 +106,20 @@ class SessionService : Service() {
         internal var isConnected = false
             private set
 
+        /** Starts that [onStartCommand] has not seen yet. Like [isWanted], only for the main thread. */
+        private var starts = 0
+        private var isWanted = false
+
         /** The user tapped Disconnect on the notification. */
         val disconnects: SharedFlow<Unit> = _disconnects.asSharedFlow()
 
         /** Call while the app is in front: Android refuses a foreground service started from the background. */
         fun start(macName: String) {
             val intent = Intent(context, SessionService::class.java).putExtra(EXTRA_MAC_NAME, macName)
+            isWanted = true
             try {
                 context.startForegroundService(intent)
+                starts++
             } catch (error: Exception) {
                 Log.w(TAG, "could not start the session service", error)
             }
@@ -127,8 +134,19 @@ class SessionService : Service() {
                 .notify(NOTIFICATION_ID, notification(context, macName, connected))
         }
 
+        /**
+         * Android stops the whole app if a foreground service ends before it showed its notification. So while a start
+         * is on its way, the service ends itself once it has come ([isWantedAfterStart]).
+         */
         fun stop() {
-            context.stopService(Intent(context, SessionService::class.java))
+            isWanted = false
+            if (starts == 0) context.stopService(Intent(context, SessionService::class.java))
+        }
+
+        /** One start has arrived. Whether the service has to stay, for the session or for a start still to come. */
+        internal fun isWantedAfterStart(): Boolean {
+            if (starts > 0) starts--
+            return isWanted || starts > 0
         }
 
         internal fun requestDisconnect() {
