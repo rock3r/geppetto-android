@@ -130,6 +130,13 @@ as video.
 In a session, select the Mac's screen with TalkBack. Double-tap to click where the Mac's pointer is. TalkBack's actions
 menu can also right-click and open the session controls.
 
+To hear what is on the Mac's screen, use **VoiceOver** on the Mac. Its speech plays on the phone, even when the Mac's own
+sound is muted. With a hardware keyboard connected to the phone, VoiceOver's shortcuts work as they do on the Mac. For
+example, Control-Option-Right Arrow moves to the next item. They also work while TalkBack is on.
+
+Turn VoiceOver on in the Mac's **System Settings > Accessibility > VoiceOver**. You can also press Command-F5, if that
+shortcut is on in the Mac's keyboard settings.
+
 ## Move files, text and pictures
 
 **Copy and paste** works in both directions. Copy on one device and paste on the other. Geppetto never sends
