@@ -119,6 +119,9 @@ internal class RemoteImeView(context: Context) : View(context) {
     /** The keys that [dispatchKeyEventPreIme] took, until they are let go. */
     private val takenKeys = mutableSetOf<Int>()
 
+    /** The keys that the phone's keyboard passed on when they went down, until they are let go. */
+    private val passedKeys = mutableSetOf<Int>()
+
     /**
      * The phone's keyboard gets a hardware keyboard's keys first, and some keep shortcuts for themselves: Gboard on
      * Android 17 does. So those keys go to the Mac before it sees them. Plain typing still goes through it.
@@ -133,11 +136,17 @@ internal class RemoteImeView(context: Context) : View(context) {
             if (event.action == KeyEvent.ACTION_DOWN) takenKeys += event.keyCode else takenKeys -= event.keyCode
             return true
         }
+        // Gboard can keep the release of a key that it passed on: Backspace on Android 16. The Mac would hold it for ever.
+        // If the release comes through as well, the session ignores it.
+        if (event.action == KeyEvent.ACTION_UP && passedKeys.remove(event.keyCode)) onHardwareKey?.invoke(event)
         return super.dispatchKeyEventPreIme(event)
     }
 
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean =
-        onHardwareKey?.invoke(event) == true || super.dispatchKeyEvent(event)
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (onHardwareKey?.invoke(event) != true) return super.dispatchKeyEvent(event)
+        if (event.action == KeyEvent.ACTION_DOWN) passedKeys += event.keyCode
+        return true
+    }
 
     /** Starts with no text again: what is before the Mac's cursor is not known any more. */
     fun forgetText() {

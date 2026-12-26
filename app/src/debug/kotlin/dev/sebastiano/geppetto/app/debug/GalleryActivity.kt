@@ -382,7 +382,7 @@ private class PaintedSession(private val desktop: Bitmap?, private val none: Rem
         typed += text
     }
 
-    override fun key(keysym: Int, down: Boolean) {
+    override fun key(keysym: Int, down: Boolean, isRepeat: Boolean) {
         if (!down) return
         Log.d("PaintedSession", "key ${keysym.toString(16)}")
         if (keysym == KeyboardInput.BACKSPACE && typed.isNotEmpty()) typed = typed.substring(0, TypedText.previousCharacter(typed, typed.length))

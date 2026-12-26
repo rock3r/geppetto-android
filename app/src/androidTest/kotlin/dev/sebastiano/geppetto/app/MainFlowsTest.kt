@@ -154,9 +154,45 @@ class MainFlowsTest {
         stage.saveMac()
         signIn()
         seePicture()
-        val typed = "Geppetto Helper Geppetto Helper"
-        InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("input text ${typed.replace(" ", "%s")}").close()
-        waitFor("the text on the Mac") { textOnTheMac().equals(typed, ignoreCase = true) }
+        // Gboard takes the first letter to open its bar, and gives it back late. Here it is only about what comes after.
+        press(KeyEvent.KEYCODE_X)
+        waitFor("the first letter on the Mac") { textOnTheMac() == "x" }
+        val typed = "xGeppetto Helper Geppetto Helper"
+        InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("input text ${typed.drop(1).replace(" ", "%s")}").close()
+        waitFor("the text on the Mac", { "The Mac got \"${textOnTheMac()}\", from the keys ${keysOnTheMac().filter { it.second }.map { it.first.toString(16) }}.\n" }) { textOnTheMac().equals(typed, ignoreCase = true) }
+    }
+
+    /** A busy phone sees the release of a key late. That is not a key that is held. */
+    @Test
+    fun onlyAHeldKeyRepeats() {
+        stage.startMac()
+        stage.saveMac()
+        signIn()
+        seePicture()
+        press(KeyEvent.KEYCODE_X)
+        waitFor("the first letter on the Mac") { textOnTheMac() == "x" }
+        key(KeyEvent.KEYCODE_A, KeyEvent.ACTION_DOWN)
+        SystemClock.sleep(1_000)
+        key(KeyEvent.KEYCODE_A, KeyEvent.ACTION_UP)
+        press(KeyEvent.KEYCODE_B)
+        waitFor("one a on the Mac", { "The Mac got \"${textOnTheMac()}\".\n" }) { textOnTheMac() == "xab" }
+    }
+
+    /** Gboard can pass on that Backspace went down, and keep that it went up. The Mac must not go on holding it. */
+    @Test
+    fun everyBackspaceDeletesAndIsLetGo() {
+        stage.startMac()
+        stage.saveMac()
+        signIn()
+        seePicture()
+        for ((index, letter) in "xyz".withIndex()) {
+            press(KeyEvent.keyCodeFromString("KEYCODE_${letter.uppercase()}"))
+            waitFor("letter ${index + 1} on the Mac") { textOnTheMac() == "xyz".take(index + 1) }
+        }
+        repeat(2) { press(KeyEvent.KEYCODE_DEL) }
+        val details = { "The Mac got ${keysOnTheMac().map { it.first.toString(16) to it.second }}.\n" }
+        waitFor("two letters deleted", details) { textOnTheMac() == "x" }
+        waitFor("all keys let go", details) { keysOnTheMac().toMap().values.none { it } }
     }
 
     /** What the keys that went down leave in an empty document. */

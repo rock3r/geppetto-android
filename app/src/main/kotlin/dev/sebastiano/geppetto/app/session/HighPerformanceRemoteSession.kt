@@ -283,7 +283,7 @@ class HighPerformanceRemoteSession(
 
     override fun scroll(dx: Float, dy: Float) = engine.scroll(dx, dy)
 
-    override fun key(keysym: Int, down: Boolean) = engine.key(keysym, down)
+    override fun key(keysym: Int, down: Boolean, isRepeat: Boolean) = engine.key(keysym, down, isRepeat)
 
     override fun type(text: String) = engine.type(text)
 

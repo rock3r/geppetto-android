@@ -12,7 +12,7 @@ notes are the section for that version, and then a closed list of the commits si
 
 ## [Unreleased]
 
-## [0.4.0] - 2026-12-26
+## [0.4.0] - 2026-12-27
 
 Geppetto can now list your Macs from Tailscale, without any app on the Mac. When something cannot work, it tells you
 why. It is also easier to use with a screen reader or a hardware keyboard.
@@ -47,6 +47,9 @@ why. It is also easier to use with a screen reader or a hardware keyboard.
 ### Fixed
 
 - Fast typing with capitals on a hardware keyboard no longer loses letters.
+- On a busy phone, a short press on a hardware keyboard no longer types a letter twice. A held key now repeats at the
+  speed that is set on the phone.
+- On Android 16, Backspace on a hardware keyboard no longer stays pressed on the Mac.
 - Geppetto no longer crashes when a session ends as soon as it starts.
 - When the phone cannot decode the Mac's picture, Geppetto tries another decoder before it gives up. Then it offers to
   send a report.

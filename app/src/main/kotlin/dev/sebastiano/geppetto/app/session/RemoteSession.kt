@@ -84,8 +84,8 @@ interface RemoteSession {
     /** Scrolls by [dx], [dy] in points, as a trackpad does. */
     fun scroll(dx: Float, dy: Float)
 
-    /** Presses or releases one X11 keysym. */
-    fun key(keysym: Int, down: Boolean)
+    /** Presses or releases one X11 keysym. A key that is held needs a press with [isRepeat] each time it repeats. */
+    fun key(keysym: Int, down: Boolean, isRepeat: Boolean = false)
 
     /** Types text the soft keyboard produced. */
     fun type(text: String)

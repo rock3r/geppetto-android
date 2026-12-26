@@ -521,21 +521,24 @@ class HighPerformanceSessionTest {
         assertEquals(5, pointers(harness.mac).size)
     }
 
-    /** The Mac does not repeat a key a viewer holds: the viewer repeats it, after a delay. */
+    /** Time alone never repeats a key: on a busy phone, the release of a short press can come late. */
     @Test
-    fun aHeldKeyRepeatsButAModifierDoesNot() {
-        val harness = Harness(timing = quick.copy(keyRepeatDelay = 100.milliseconds, keyRepeatInterval = 30.milliseconds)).start()
+    fun onlyTheRepeatsOfAHeldKeyRepeatIt() {
+        val harness = Harness().start()
         harness.streaming()
         harness.session.key(0xffe1, true)
         harness.session.key(0x61, true)
-        harness.session.key(0x61, true) // a second press of a key already down is the repeat's business
-        Thread.sleep(300)
+        harness.session.key(0x61, true) // not marked as a repeat
+        Thread.sleep(500)
+        repeat(3) { harness.session.key(0x61, true, isRepeat = true) }
+        harness.session.key(0xffe1, true, isRepeat = true) // a modifier never repeats
+        harness.session.key(0x62, true, isRepeat = true) // not down
         harness.session.key(0x61, false)
         harness.session.key(0xffe1, false)
         until("the releases") { Received.Key(0xffe1u, false) in keys(harness.mac) }
         val received = keys(harness.mac)
-        val downs = received.count { it == Received.Key(0x61u, true) }
-        assertTrue(downs in 4..12, "$downs presses of a")
+        assertEquals(4, received.count { it == Received.Key(0x61u, true) })
+        assertEquals(0, received.count { it == Received.Key(0x62u, true) })
         assertEquals(1, received.count { it == Received.Key(0xffe1u, true) })
         assertEquals(Received.Key(0x61u, false), received[received.size - 2])
     }

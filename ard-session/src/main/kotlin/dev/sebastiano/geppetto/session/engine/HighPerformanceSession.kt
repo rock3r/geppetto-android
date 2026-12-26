@@ -231,8 +231,6 @@ class HighPerformanceSession(
         val stallRestartMemory: Duration = 60.seconds,
         /** How long the pointer rests after a move before it is nudged for the cursor shape; `null` never nudges. */
         val pointerNudgeDelay: Duration? = 150.milliseconds,
-        val keyRepeatDelay: Duration = 225.milliseconds,
-        val keyRepeatInterval: Duration = 30.milliseconds,
         /** Reaching the Mac and logging in. */
         val handshakeTimeout: Duration = 30.seconds,
         /** Logging in to a session of one's own may be a first login, with a home folder to set up. */
@@ -1199,7 +1197,6 @@ class HighPerformanceSession(
     private var lastInputAt: TimeSource.Monotonic.ValueTimeMark? = null
     private var restingPointer: RestingPointer? = null
     private var pointerNudge: Job? = null
-    private var keyRepeat: Job? = null
     private var scrollRemainder = 0.0 to 0.0
 
     /** How many times a button went down, for the log. Under [inputLock]. */
@@ -1259,22 +1256,26 @@ class HighPerformanceSession(
     }
 
     /**
-     * Presses or releases one X11 keysym. A key that stays down repeats, as macOS repeats it: the
-     * Mac does not repeat a key a viewer holds. A second press of a key already down is ignored.
+     * Presses or releases one X11 keysym. The Mac does not repeat a key a viewer holds, so the viewer sends a press
+     * with [isRepeat] for each repeat. Any other press of a key already down is ignored.
+     *
+     * There is no timer here on purpose. When the phone is busy, the release of a key comes late, and a timer would
+     * take a short press for a long one and type the letter twice.
      */
-    fun key(keysym: Int, down: Boolean) {
+    fun key(keysym: Int, down: Boolean, isRepeat: Boolean = false) {
         val symbol = keysym.toUInt()
         synchronized(inputLock) {
             if (isFinished.get()) return
-            if (down) {
+            if (down && isRepeat) {
+                if (symbol !in keysDown || !repeats(symbol)) return
+                // While input is held, a repeat would only pile up and arrive as a burst: skip it.
+                if (connection == null || heldInput.isNotEmpty() || clock.markNow() < inputOpensAt) return
+                deliverInput(listOf(keyMessage(symbol, true)))
+            } else if (down) {
                 if (!keysDown.add(symbol)) return
                 deliverInput(listOf(keyMessage(symbol, true)))
-                keyRepeat?.cancel()
-                keyRepeat = if (repeats(symbol)) startRepeating(symbol) else null
             } else {
                 if (!keysDown.remove(symbol)) return
-                keyRepeat?.cancel()
-                keyRepeat = null
                 deliverInput(listOf(keyMessage(symbol, false)))
             }
         }
@@ -1347,20 +1348,6 @@ class HighPerformanceSession(
         if (keysym in 0xffe1u..0xffeeu) return false
         if (keysym == 0xff7fu || keysym == 0xff14u) return false
         return true
-    }
-
-    private fun startRepeating(keysym: UInt): Job = scope.launch {
-        delay(options.timing.keyRepeatDelay)
-        while (isActive) {
-            synchronized(inputLock) {
-                if (isFinished.get() || keysym !in keysDown) return@launch
-                // While input is held, a repeat would only pile up and arrive as a burst: skip it.
-                if (connection != null && heldInput.isEmpty() && clock.markNow() >= inputOpensAt) {
-                    deliverInput(listOf(keyMessage(keysym, true)))
-                }
-            }
-            delay(options.timing.keyRepeatInterval)
-        }
     }
 
     /** The position in what the Mac reads pointer events in, or `null` before there is a display. */
@@ -1496,8 +1483,6 @@ class HighPerformanceSession(
 
     private fun releaseEverything(): List<ByteArray> {
         restingPointer = null
-        keyRepeat?.cancel()
-        keyRepeat = null
         val messages = ArrayList<ByteArray>()
         for (keysym in keysDown) messages += keyMessage(keysym, false)
         keysDown.clear()

@@ -20,7 +20,7 @@ class UnavailableSession : RemoteSession {
     override fun pressPointer(button: PointerButton, x: Int, y: Int) = Unit
     override fun releasePointer(button: PointerButton, x: Int, y: Int) = Unit
     override fun scroll(dx: Float, dy: Float) = Unit
-    override fun key(keysym: Int, down: Boolean) = Unit
+    override fun key(keysym: Int, down: Boolean, isRepeat: Boolean) = Unit
     override fun type(text: String) = Unit
     override fun requestDisplaySize(widthPoints: Int, heightPoints: Int, scale: Int) = Unit
     override fun releaseAll() = Unit
