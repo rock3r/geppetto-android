@@ -9,7 +9,6 @@ import android.os.SystemClock
 import android.view.InputDevice
 import android.view.KeyCharacterMap
 import android.view.KeyEvent
-import android.view.accessibility.AccessibilityNodeInfo
 import androidx.annotation.StringRes
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ComposeTimeoutException
@@ -345,18 +344,6 @@ class MainFlowsTest {
             if (!seen) dismissAndroidsOwnMessage()
             seen
         }
-    }
-
-    /**
-     * Taps away a message of Android itself that covers the app: how to leave full screen, which a new device shows
-     * once, or that some other app does not respond, which happens on a slow emulator.
-     */
-    private fun dismissAndroidsOwnMessage() {
-        val window = InstrumentationRegistry.getInstrumentation().uiAutomation.rootInActiveWindow ?: return
-        if (window.packageName == context.packageName) return
-        listOf("android:id/ok", "com.android.systemui:id/ok", "android:id/aerr_wait")
-            .firstNotNullOfOrNull { window.findAccessibilityNodeInfosByViewId(it).firstOrNull() }
-            ?.performAction(AccessibilityNodeInfo.ACTION_CLICK)
     }
 
     private fun screenshot(): Bitmap? =

@@ -14,6 +14,7 @@ import com.google.android.apps.common.testing.accessibility.framework.uielement.
 import com.google.android.apps.common.testing.accessibility.framework.uielement.ViewHierarchyElement
 import com.google.android.apps.common.testing.accessibility.framework.utils.contrast.BitmapImage
 import dev.sebastiano.geppetto.app.debug.GalleryActivity
+import java.io.File
 import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -36,10 +37,7 @@ class AccessibilityTest(private val scene: String) {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
         )
         Thread.sleep(SETTLE)
-        // On a slow computer, or just after a change of theme, the window can take longer.
-        val root = checkNotNull(
-            generateSequence { instrumentation.uiAutomation.rootInActiveWindow ?: "" }.take(TRIES).onEach { if (!isOurs(it)) Thread.sleep(500) }.firstOrNull(::isOurs),
-        ) { "The app shows no window" } as AccessibilityNodeInfo
+        val root = waitForWindow()
         describe(root, 0)
 
         val picture = instrumentation.uiAutomation.takeScreenshot().copy(Bitmap.Config.ARGB_8888, false)
@@ -61,7 +59,23 @@ class AccessibilityTest(private val scene: String) {
         assertEquals("", problems.joinToString("\n"))
     }
 
-    private fun isOurs(window: Any) = (window as? AccessibilityNodeInfo)?.packageName == instrumentation.targetContext.packageName
+    /** On a slow computer, or just after a change of theme, the window can take longer. */
+    private fun waitForWindow(): AccessibilityNodeInfo {
+        val automation = instrumentation.uiAutomation
+        repeat(TRIES) {
+            automation.rootInActiveWindow?.takeIf { it.packageName == instrumentation.targetContext.packageName }?.let { return it }
+            dismissAndroidsOwnMessage()
+            Thread.sleep(500)
+        }
+        InstrumentationRegistry.getArguments().getString("additionalTestOutputDir")?.let { folder ->
+            File(folder).mkdirs()
+            File(folder, "accessibility-$scene.png").outputStream().use { automation.takeScreenshot()?.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }
+        val other = automation.rootInActiveWindow
+        val texts = generateSequence(listOfNotNull(other)) { nodes -> nodes.flatMap { node -> (0 until node.childCount).mapNotNull(node::getChild) }.ifEmpty { null } }
+            .flatten().mapNotNull { it.text }.toList()
+        error("The app is not in front. In front is ${other?.packageName}, which says $texts")
+    }
 
     private val closeSheet = instrumentation.targetContext.getString(androidx.compose.ui.R.string.close_sheet)
 
