@@ -115,6 +115,11 @@
     <string name="settings_confirm_no_lock">Set up a fingerprint, face or screen lock on this phone to use this.</string>
     <string name="settings_no_helpers">Not paired with any Mac. To pair, open the controls during a session and tap Helper.</string>
     <string name="settings_forget">Forget</string>
+    <string name="settings_tailscale">Tailscale</string>
+    <string name="settings_tailscale_text">With a key from Tailscale, Geppetto lists the Macs on your tailnet. You don’t need this for Macs that are paired with Geppetto Helper.</string>
+    <string name="settings_tailscale_on">Macs on your tailnet show up in the list</string>
+    <string name="settings_tailscale_add">Add a key</string>
+    <string name="settings_tailscale_new">Add a new key</string>
     <string name="settings_help">Help</string>
     <string name="settings_about">About</string>
     <string name="settings_about_text">Geppetto %1$s, under the Apache License 2.0. Parts of it are a Kotlin port of Marionette by Turing Software.</string>
@@ -180,6 +185,30 @@
     <string name="edit">Edit</string>
     <string name="found_resolving">Looking up its address…</string>
     <string name="found_add">Tap to add it</string>
+    <string name="tailnet_title">On your tailnet</string>
+    <string name="tailnet_online">Online</string>
+    <string name="tailnet_offline">Offline</string>
+    <!-- %1$s: the name of a saved Mac -->
+    <string name="tailnet_complete">Tap to add its Tailscale address to %1$s</string>
+    <string name="tailnet_phone_off">To connect to these Macs, turn on Tailscale on this phone.</string>
+    <string name="tailnet_open_settings">Open Settings</string>
+    <string name="tailnet_key_ended">Tailscale no longer accepts your key. Add a new one in Settings.</string>
+    <string name="tailnet_not_allowed">Your Tailscale key can’t read the list of devices. Make a key with the scope Devices › Core › Read.</string>
+    <string name="tailnet_no_answer">Tailscale didn’t answer, so this list may be out of date.</string>
+    <string name="tailnet_key_lost">This phone can’t read your Tailscale key any more. Add it again in Settings.</string>
+
+    <!-- The sheet that asks for a key from Tailscale -->
+    <string name="tailnet_key_title">Add a Tailscale key</string>
+    <string name="tailnet_key_text">In Tailscale’s admin console, open Trust credentials and make an OAuth credential. Give it only the scope Devices › Core › Read. Then copy its client secret here.</string>
+    <string name="tailnet_key_privacy">You need to be an admin of the tailnet. The key stays encrypted on this phone and goes only to Tailscale.</string>
+    <string name="tailnet_key_guide">Show me how</string>
+    <string name="tailnet_key_label">Client secret</string>
+    <string name="tailnet_key_hint">Starts with tskey-client-</string>
+    <string name="tailnet_key_other">This is another kind of Tailscale key, which can do more than Geppetto needs. Use the client secret of an OAuth credential.</string>
+    <string name="tailnet_key_refused">Tailscale didn’t accept this key. Check that you copied all of it.</string>
+    <string name="tailnet_key_offline">Tailscale didn’t answer. Check that this phone is online, then try again.</string>
+    <string name="tailnet_key_not_saved">This phone couldn’t save the key. Try again.</string>
+    <string name="tailnet_key_checking">Checking the key</string>
     <string name="do_not_send">Don’t send</string>
     <string name="no_macs">No Macs yet</string>
     <string name="no_macs_text">Turn on Screen Sharing on your Mac (System Settings › General › Sharing), then add it here. Macs on this network show up by themselves.</string>

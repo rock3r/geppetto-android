@@ -32,6 +32,7 @@ class Scrubber(
         compile()
         var result = text
         pattern?.let { names -> result = names.replace(result) { labels[it.value.lowercase()] ?: "[name]" } }
+        result = TAILSCALE_KEY.replace(result, "[Tailscale key]")
         result = EMAIL.replace(result, "[email]")
         result = HOME.replace(result) { "${it.groupValues[1]}[user]" }
         result = LOCAL_NAME.replace(result, "[host name]")
@@ -58,6 +59,7 @@ class Scrubber(
     private fun isWorthHiding(value: String) = value.trim().length >= 2
 
     private companion object {
+        val TAILSCALE_KEY = Regex("tskey-[\\w-]+")
         val EMAIL = Regex("[\\w.+-]+@[\\w-]+(?:\\.[\\w-]+)+")
         val HOME = Regex("(/(?:Users|home)/)(?!\\[)[^/\\s\"':,)]+")
         val LOCAL_NAME = Regex("(?<![\\w.-])[\\w-]+(?:\\.[\\w-]+)*\\.(?:local|lan|home|internal|ts\\.net|fritz\\.box)(?![\\w-]|\\.\\w)", RegexOption.IGNORE_CASE)

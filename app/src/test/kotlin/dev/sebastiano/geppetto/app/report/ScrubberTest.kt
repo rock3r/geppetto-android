@@ -45,6 +45,7 @@ class ScrubberTest {
     @Test
     fun otherPrivateShapesAreHidden() {
         assertEquals("[email]", scrubber.scrub("someone.else@example.org"))
+        assertEquals("key [Tailscale key].", scrubber.scrub("key tskey-client-kTest1CNTRL-secretPart."))
         assertEquals("/Users/[user]/Downloads", scrubber.scrub("/Users/bruno/Downloads"))
         assertEquals("[host name] and [host name]", scrubber.scrub("Brunos-iMac.local and imac.tail1234.ts.net"))
     }

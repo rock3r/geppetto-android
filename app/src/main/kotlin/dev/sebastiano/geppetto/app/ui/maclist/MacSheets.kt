@@ -216,7 +216,7 @@ fun SignInSheet(
 /** The two buttons at the bottom of a sheet. The one that does the work is the big one. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun SheetButtons(action: String, onAction: () -> Unit, enabled: Boolean, onCancel: () -> Unit) {
+internal fun SheetButtons(action: String, onAction: () -> Unit, enabled: Boolean, onCancel: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Back up and transfer everything except saved passwords. The passwords are encrypted with keys
+  Back up and transfer everything except saved passwords and the Tailscale key. They are encrypted with keys
   that never leave this phone's keystore, so a copy would be useless elsewhere; they stay behind.
 -->
 <data-extraction-rules>

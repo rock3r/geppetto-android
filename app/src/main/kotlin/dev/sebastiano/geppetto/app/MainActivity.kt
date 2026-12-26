@@ -185,6 +185,7 @@ private fun App() {
                     onEdit = { editing.value = MacDraft.of(it) },
                     onRemove = model::remove,
                     onPickFound = { found -> model.pick(found) { editing.value = it } },
+                    onPickTailnet = { editing.value = MacDraft.of(it) },
                     onSettings = { open(SettingsKey) },
                     shared = graph.sharedFiles.collectAsStateWithLifecycle().value.takeIf { it.isNotEmpty() }?.let { uris ->
                         remember(uris) { SharedFilesHint(uris.size, if (uris.size == 1) displayName(activity, uris.single()) else null) }
@@ -267,6 +268,9 @@ private fun App() {
                         graph.helperStore.remove(id)
                         pairedHelpers = describeHelpers(graph)
                     },
+                    tailnet = graph.tailnet.state.collectAsStateWithLifecycle().value,
+                    onTailnetKey = graph.tailnet::connect,
+                    onForgetTailnet = graph.tailnet::forget,
                     onOpenLicences = { open(LicencesKey) },
                     onReport = { open(ReportKey) },
                     onBack = { backStack.remove(SettingsKey) },

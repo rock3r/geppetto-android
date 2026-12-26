@@ -16,6 +16,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.asStateFlow
 import dev.sebastiano.geppetto.app.data.PhoneVpn
 import dev.sebastiano.geppetto.app.data.SavedMac
+import dev.sebastiano.geppetto.app.data.tailnetOffers
 import dev.sebastiano.geppetto.app.helper.HelperProbe
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.async
@@ -31,6 +32,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.shareIn
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -47,7 +49,7 @@ class MacListViewModel(private val graph: AppGraph) : ViewModel() {
     /** The models of the Macs found so far, by name. */
     private val models = MutableStateFlow<Map<String, String>>(emptyMap())
 
-    val state: StateFlow<MacListState> = combine(graph.macStore.macs, foundWithModels(), resolving, overVpn(), models) { saved, found, resolvingName, overVpn, models ->
+    private val listed: Flow<MacListState> = combine(graph.macStore.macs, foundWithModels(), resolving, overVpn(), models) { saved, found, resolvingName, overVpn, models ->
         val savedNames = saved.map { it.name.lowercase() }.toSet()
         val foundNames = found.map { it.name.lowercase() }.toSet()
         MacListState(
@@ -57,7 +59,9 @@ class MacListViewModel(private val graph: AppGraph) : ViewModel() {
             reach = overVpn + saved.filter { it.name.lowercase() in foundNames }.associate { it.id to Reach.ThisNetwork },
             models = models,
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MacListState(graph.macStore.macs.value, emptyList()))
+    }
+
+    val state: StateFlow<MacListState> = combine(listed, tailnet()) { list, tailnet -> list.copy(tailnet = tailnet) }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MacListState(graph.macStore.macs.value, emptyList()))
 
     /** The found Macs. Meanwhile, asks each for its model, and keeps it with the saved Mac of that name. */
     private fun foundWithModels(): Flow<List<FoundMac>> = channelFlow {
@@ -78,6 +82,25 @@ class MacListViewModel(private val graph: AppGraph) : ViewModel() {
             }
         }
     }
+
+    /** The Macs of the tailnet that are not in the list yet, asked for again while the list shows. */
+    private fun tailnet(): Flow<TailnetSection> = channelFlow {
+        launch {
+            while (true) {
+                graph.tailnet.refresh()
+                delay(TAILNET_PAUSE)
+            }
+        }
+        val phoneIsOn = flow {
+            while (true) {
+                emit(graph.vpn()?.isTailscale == true)
+                delay(PHONE_PAUSE)
+            }
+        }.distinctUntilChanged()
+        combine(graph.tailnet.state, graph.macStore.macs, phoneIsOn) { tailnet, saved, on ->
+            TailnetSection(tailnetOffers(tailnet.macs, saved), tailnet.problem, phoneIsOn = on)
+        }.collect { send(it) }
+    }.onStart { emit(TailnetSection()) }.distinctUntilChanged()
 
     /**
      * The saved Macs that answer through a VPN, asked again while the list shows. Only a hint for the
@@ -185,5 +208,7 @@ class MacListViewModel(private val graph: AppGraph) : ViewModel() {
 
     private companion object {
         val VPN_PAUSE = 15.seconds
+        val PHONE_PAUSE = 5.seconds
+        val TAILNET_PAUSE = 60.seconds
     }
 }

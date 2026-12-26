@@ -12,6 +12,12 @@ notes are the section for that version, and then a closed list of the commits si
 
 ## [Unreleased]
 
+### Added
+
+- Geppetto can list the Macs on your tailnet without Geppetto Helper. Make a key in Tailscale's admin console and add it
+  in Settings. The [user guide](https://github.com/rock3r/geppetto-android/blob/main/docs/USER-GUIDE.md#list-your-macs-from-tailscale)
+  shows how.
+
 ### Changed
 
 - Geppetto says clearly when it cannot use a computer: a Mac with an Intel processor or an old macOS, a Mac whose one High

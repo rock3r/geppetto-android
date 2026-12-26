@@ -102,7 +102,7 @@ class AccessibilityTest(private val scene: String) {
         @JvmStatic
         @Parameterized.Parameters(name = "{0}")
         fun scenes() = listOf(
-            "list", "empty", "shared", "vpn", "found", "sign-in", "add", "edit", "settings", "report", "connecting", "reconnecting",
+            "list", "empty", "shared", "vpn", "found", "sign-in", "add", "edit", "settings", "settings-tailnet", "tailnet", "tailnet-refused", "tailnet-key", "report", "connecting", "reconnecting",
             "ended", "unsupported", "decoder-failed", "someone", "session", "helper-offer", "helper-copy", "helper-open", "helper-pair",
             "helper-no-code", "helper-ask", "helper-update", "helper-refused",
         )

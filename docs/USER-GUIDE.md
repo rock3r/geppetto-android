@@ -200,7 +200,7 @@ Geppetto.
 - **With Geppetto Helper:** connect once at home while the helper is paired. After that, the same Mac in the list also
   opens over the VPN.
 - **Without the helper:** open the menu (⋮) of the Mac, choose **Edit**, and type the Mac's address in the VPN into
-  **VPN address**.
+  **VPN address**. If you use Tailscale, Geppetto can [fill this in for you](#list-your-macs-from-tailscale).
 
 The list shows how Geppetto reaches each Mac.
 
@@ -214,6 +214,32 @@ If your VPN or firewall blocks ports, allow these for the Mac:
 | Geppetto Helper | TCP 43788 to 43791 |
 
 Never open these ports to the internet. Use a VPN.
+
+### List your Macs from Tailscale
+
+Geppetto can list the Macs on your tailnet, so that you do not type their addresses. You do not need this for Macs that
+are paired with Geppetto Helper.
+
+Geppetto needs a key from Tailscale that can read the list of your devices. You make it once. You must be an owner, an
+admin or an IT admin of the tailnet. If you are not, ask an admin for a key, or type the addresses.
+
+1. On a computer, open [Tailscale's admin console](https://login.tailscale.com/admin) and go to **Trust credentials**.
+2. Choose **Credential**, then **OAuth**.
+3. Select only **Read** for **Devices › Core**. Then choose **Generate credential**.
+4. Copy the client secret. It starts with `tskey-client-`. Tailscale shows it only once.
+5. On the phone, open Geppetto's **Settings**, tap **Add a key** under **Tailscale**, and paste the secret.
+
+The Mac list now has the section **On your tailnet**. It shows the Macs that you have not added yet, and which of them are
+online. Tap a Mac to add it. If you saved the same Mac before with its address at home, Geppetto adds the Tailscale address
+to it.
+
+To connect, Tailscale must be on, on the phone and on the Mac.
+
+This key cannot change anything in your tailnet, and it cannot open a Mac. Geppetto keeps it encrypted on the phone, and
+sends it only to Tailscale. It does not accept Tailscale's API access tokens, because those can do everything that
+you can do.
+
+To stop, tap **Forget** in Geppetto's settings. Also revoke the credential in Tailscale's admin console.
 
 ### When the connection is lost
 
@@ -234,6 +260,7 @@ Tap the gear in the Mac list.
 | Share the clipboard | Lets you copy on one device and paste on the other |
 | Confirm before using a saved password | Asks for your fingerprint, face or screen lock each time. A change of this setting deletes saved passwords from the phone. |
 | Geppetto Helper | Lists the paired Macs, and lets you forget one |
+| Tailscale | Keeps the key that [lists the Macs on your tailnet](#list-your-macs-from-tailscale) |
 
 ## Solve a problem
 
@@ -246,6 +273,8 @@ Tap the gear in the Mac list.
 | "This Mac does not offer High Performance mode" | Geppetto cannot use this Mac. It needs Apple silicon (M1 or later) and macOS 14 or later. |
 | "This phone could not decode the Mac's picture" | [Send a report](#send-a-report), so that we can fix it. Restart the phone and try again. |
 | "No picture arrived from the Mac" | Close other remote desktop apps that show this Mac, such as Jump Desktop. Then try again. |
+| "Tailscale no longer accepts your key" | Someone revoked the credential in Tailscale. [Make a new one](#list-your-macs-from-tailscale) and add it in Settings. |
+| "Your Tailscale key can't read the list of devices" | Make a new credential, and select **Read** for **Devices › Core**. |
 | Clicks do nothing | Close other remote desktop apps that are connected to the Mac. |
 | The picture is slow or not sharp | Move closer to the Wi-Fi access point. Or choose **Fixed size** in Settings and turn **Retina** off. |
 | Geppetto does not find the helper | Open Geppetto Helper on the Mac. Then tap **Helper** in the controls and **Pair with the helper**. |

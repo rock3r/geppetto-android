@@ -27,6 +27,8 @@ import javax.crypto.spec.GCMParameterSpec
  * There are two keys. [Lock.NONE] passwords open without asking. [Lock.USER] passwords are sealed
  * with a key that works only after the user confirms with a fingerprint, face or screen lock, once
  * per use: the app asks with a [Cipher] from [cipherToSeal] or [cipherToOpen].
+ *
+ * The key for the tailnet ([tailnetKey]) is kept in the same way, always with [Lock.NONE].
  */
 class CredentialVault(context: Context) {
     enum class Lock(val tag: String, val alias: String) {
@@ -52,21 +54,23 @@ class CredentialVault(context: Context) {
     fun lockOf(macId: String): Lock? = entry(macId)?.lock
 
     /** Saves a password that opens without asking. Returns false (and saves nothing) if the Keystore failed. */
-    fun storePassword(mac: SavedMac, password: String): Boolean = try {
+    fun storePassword(mac: SavedMac, password: String): Boolean = store(mac.id, binding(mac), password)
+
+    private fun store(id: String, binding: ByteArray, secret: String): Boolean = try {
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.ENCRYPT_MODE, key(Lock.NONE))
-        seal(mac, Lock.NONE, cipher, password)
+        seal(id, binding, Lock.NONE, cipher, secret)
         true
     } catch (error: Exception) {
         if (error is KeyPermanentlyInvalidatedException) dropKey(Lock.NONE)
-        Log.w(TAG, "the password could not be saved", error)
+        Log.w(TAG, "a secret could not be saved", error)
         false
     }
 
     /** A password that opens without asking, or null when there is none, it needs the user, or the Keystore failed. */
     fun password(mac: SavedMac): String? {
         val entry = entry(mac.id)?.takeIf { it.lock == Lock.NONE } ?: return null
-        val password = open(mac, entry) { cipher, spec -> cipher.init(Cipher.DECRYPT_MODE, key(Lock.NONE), spec); cipher }
+        val password = open(mac.id, binding(mac), entry)
         // Passwords saved before they were bound to the Mac's address move to the bound format.
         if (password != null && !entry.bound) storePassword(mac, password)
         return password
@@ -88,7 +92,7 @@ class CredentialVault(context: Context) {
 
     /** Saves a password with a cipher the user confirmed (see [cipherToSeal]). Returns false if it failed. */
     fun storePassword(mac: SavedMac, password: String, confirmed: Cipher): Boolean = try {
-        seal(mac, Lock.USER, confirmed, password)
+        seal(mac.id, binding(mac), Lock.USER, confirmed, password)
         true
     } catch (error: Exception) {
         Log.w(TAG, "the password could not be saved", error)
@@ -117,15 +121,29 @@ class CredentialVault(context: Context) {
     /** Opens a [Lock.USER] password with the cipher the user confirmed. */
     fun password(mac: SavedMac, confirmed: Cipher): String? {
         val entry = entry(mac.id)?.takeIf { it.lock == Lock.USER } ?: return null
-        return open(mac, entry) { _, _ -> confirmed }
+        return open(mac.id, binding(mac), entry, confirmed)
     }
 
     fun forget(macId: String) {
         preferences.edit().remove(macId).apply()
     }
 
+    /** Forgets the passwords of all Macs. The key for the tailnet stays. */
     fun forgetAll() {
-        preferences.edit().clear().apply()
+        val editor = preferences.edit()
+        preferences.all.keys.filter { it != TAILNET }.forEach(editor::remove)
+        editor.apply()
+    }
+
+    /** The key that reads the list of devices in the user's tailnet. It opens no Mac, so it needs no confirmation. */
+    val tailnetKey = object : TailnetKeyStore {
+        override fun hasKey(): Boolean = entry(TAILNET) != null
+
+        override fun key(): String? = entry(TAILNET)?.let { open(TAILNET, TAILNET.toByteArray(), it) }
+
+        override fun save(key: String): Boolean = store(TAILNET, TAILNET.toByteArray(), key)
+
+        override fun forget() = this@CredentialVault.forget(TAILNET)
     }
 
     /** A saved value: `<tag>2:<base64 iv+ciphertext>` bound to the Mac's address, or `<tag>:<...>` from before that. */
@@ -146,20 +164,23 @@ class CredentialVault(context: Context) {
      */
     private fun binding(mac: SavedMac): ByteArray = "${mac.id}\n${mac.host.lowercase()}\n${mac.port}".toByteArray(Charsets.UTF_8)
 
-    private fun seal(mac: SavedMac, lock: Lock, cipher: Cipher, password: String) {
-        cipher.updateAAD(binding(mac))
+    private fun seal(id: String, binding: ByteArray, lock: Lock, cipher: Cipher, password: String) {
+        cipher.updateAAD(binding)
         val sealed = cipher.iv + cipher.doFinal(password.toByteArray(Charsets.UTF_8))
-        preferences.edit().putString(mac.id, lock.tag + BOUND + ":" + Base64.encodeToString(sealed, Base64.NO_WRAP)).apply()
+        preferences.edit().putString(id, lock.tag + BOUND + ":" + Base64.encodeToString(sealed, Base64.NO_WRAP)).apply()
     }
 
-    private fun open(mac: SavedMac, entry: Entry, cipherFor: (Cipher, GCMParameterSpec) -> Cipher): String? = try {
-        val cipher = cipherFor(Cipher.getInstance(TRANSFORMATION), GCMParameterSpec(TAG_BITS, entry.sealed, 0, IV_LENGTH))
-        if (entry.bound) cipher.updateAAD(binding(mac))
+    /** Opens [entry] with the cipher that the user [confirmed], or with the key that needs no confirmation. */
+    private fun open(id: String, binding: ByteArray, entry: Entry, confirmed: Cipher? = null): String? = try {
+        val cipher = confirmed ?: Cipher.getInstance(TRANSFORMATION).apply {
+            init(Cipher.DECRYPT_MODE, key(Lock.NONE), GCMParameterSpec(TAG_BITS, entry.sealed, 0, IV_LENGTH))
+        }
+        if (entry.bound) cipher.updateAAD(binding)
         String(cipher.doFinal(entry.sealed, IV_LENGTH, entry.sealed.size - IV_LENGTH), Charsets.UTF_8)
     } catch (error: AEADBadTagException) {
         // The bytes do not match this Mac (its address changed) or this key: it can never open.
         Log.w(TAG, "a saved ${entry.lock.name} password does not match this Mac any more; forgetting it", error)
-        forget(mac.id)
+        forget(id)
         null
     } catch (error: KeyPermanentlyInvalidatedException) {
         Log.w(TAG, "the ${entry.lock.name} key was retired; its passwords can no longer be opened", error)
@@ -220,5 +241,7 @@ class CredentialVault(context: Context) {
         const val TAG_BITS = 128
         /** Marks values bound to the Mac's address (see [binding]). */
         const val BOUND = "2"
+        /** Where the key for the tailnet is. The other entries have the ID of a Mac, which is a UUID. */
+        const val TAILNET = "tailnet"
     }
 }

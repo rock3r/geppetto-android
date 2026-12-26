@@ -125,6 +125,8 @@ class ReportCollector(private val context: Context, private val graph: AppGraph)
         appendLine("Autocorrect: ${settings.autocorrect.value}")
         appendLine("Share the clipboard: ${settings.shareClipboard.value}")
         appendLine("Confirm before using a saved password: ${settings.confirmPasswords.value}")
+        val tailnet = graph.tailnet.state.value
+        appendLine("Tailscale key: ${tailnet.hasKey}, Macs in the tailnet: ${tailnet.macs.size}, problem: ${tailnet.problem ?: "none"}")
         appendLine("Paired helpers: ${graph.helperStore.helpers().size}")
         appendLine()
         val macs = graph.macStore.macs.value

@@ -9,6 +9,7 @@ import dev.sebastiano.geppetto.app.data.MacDiscovery
 import dev.sebastiano.geppetto.app.data.MacStore
 import dev.sebastiano.geppetto.app.data.PhoneNetwork
 import dev.sebastiano.geppetto.app.data.PhoneVpn
+import dev.sebastiano.geppetto.app.data.Tailnet
 import dev.sebastiano.geppetto.app.data.currentNetwork
 import dev.sebastiano.geppetto.app.data.networks
 import kotlinx.coroutines.flow.first
@@ -31,6 +32,9 @@ class AppGraph(val context: Context) {
     val vault = CredentialVault(context)
     val settings = AppSettings(context)
     val discovery = MacDiscovery(context)
+
+    /** The Macs that Tailscale lists, for people who gave Geppetto a key. */
+    val tailnet = Tailnet(vault.tailnetKey)
 
     /** Hides the names and addresses in logs and reports. */
     val scrubber = Scrubber(::privateNames)
@@ -106,6 +110,9 @@ class AppGraph(val context: Context) {
             add(PrivateName(mac.host, "address of Mac ${index + 1}, ${addressKind(mac.host)}"))
             for (other in mac.otherHosts) add(PrivateName(other, "other address of Mac ${index + 1}, ${addressKind(other)}"))
             add(PrivateName(mac.username, "user of Mac ${index + 1}"))
+        }
+        tailnet.state.value.macs.forEachIndexed { index, mac ->
+            for (name in mac.names + mac.hosts) add(PrivateName(name, "Mac ${index + 1} of the tailnet"))
         }
         helperStore.helpers().forEachIndexed { index, helper ->
             add(PrivateName(helper.computerName, "Mac with helper ${index + 1}"))

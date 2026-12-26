@@ -77,6 +77,8 @@ import dev.sebastiano.geppetto.app.R
 import dev.sebastiano.geppetto.app.data.MacKind
 import dev.sebastiano.geppetto.app.data.isIntelMac
 import dev.sebastiano.geppetto.app.data.SavedMac
+import dev.sebastiano.geppetto.app.data.TailnetOffer
+import dev.sebastiano.geppetto.app.data.TailnetProblem
 import dev.sebastiano.geppetto.app.ui.stage.HangingMac
 import dev.sebastiano.geppetto.app.ui.stage.Puppet
 import dev.sebastiano.geppetto.app.ui.stage.StageIcons
@@ -92,7 +94,18 @@ data class MacListState(
     val reach: Map<String, Reach> = emptyMap(),
     /** The models of found Macs, by name, as far as they are known. */
     val models: Map<String, String> = emptyMap(),
+    val tailnet: TailnetSection = TailnetSection(),
 )
+
+/** What the list shows about the user's tailnet. */
+data class TailnetSection(
+    val offers: List<TailnetOffer> = emptyList(),
+    val problem: TailnetProblem? = null,
+    /** Whether Tailscale is on on this phone. Without it, the Macs are listed but cannot be reached. */
+    val phoneIsOn: Boolean = true,
+) {
+    val isEmpty: Boolean get() = offers.isEmpty() && problem == null
+}
 
 /** How the phone can reach a Mac now. */
 enum class Reach(@field:StringRes val words: Int, val icon: ImageVector) {
@@ -122,6 +135,7 @@ fun MacListScreen(
     onEdit: (SavedMac) -> Unit,
     onRemove: (SavedMac) -> Unit,
     onPickFound: (FoundMac) -> Unit,
+    onPickTailnet: (TailnetOffer) -> Unit,
     onSettings: () -> Unit,
     shared: SharedFilesHint? = null,
     onDiscardShared: () -> Unit = {},
@@ -151,7 +165,7 @@ fun MacListScreen(
         // Cards also keep clear of the camera cutout when the phone lies on its side.
         contentWindowInsets = WindowInsets.safeDrawing,
     ) { padding ->
-        if (state.saved.isEmpty() && state.found.isEmpty()) {
+        if (state.saved.isEmpty() && state.found.isEmpty() && state.tailnet.isEmpty) {
             Column(Modifier.padding(padding)) {
                 if (shared != null) SharedFilesCard(shared, onDiscardShared, Modifier.padding(horizontal = 16.dp))
                 EmptyMacList()
@@ -188,6 +202,12 @@ fun MacListScreen(
                 }
                 items(state.found, key = { "found-" + it.name }) { mac ->
                     FoundMacCard(mac.name, state.models[mac.name], resolving = state.resolving == mac.name, onClick = { onPickFound(mac) }, modifier = Modifier.animateItem())
+                }
+            }
+            if (!state.tailnet.isEmpty) {
+                item(span = { GridItemSpan(maxLineSpan) }, key = "tailnet-header") { TailnetHeader(state.tailnet, onSettings) }
+                items(state.tailnet.offers, key = { "tailnet-" + it.mac.id }) { offer ->
+                    TailnetMacCard(offer, onClick = { onPickTailnet(offer) }, modifier = Modifier.animateItem())
                 }
             }
         }
@@ -306,6 +326,52 @@ internal fun FoundMacCard(name: String, model: String?, resolving: Boolean, onCl
     }
 }
 
+/** The title of the tailnet's Macs, and what stands in the way of using them. */
+@Composable
+private fun TailnetHeader(tailnet: TailnetSection, onSettings: () -> Unit) {
+    Column(Modifier.padding(start = 4.dp, top = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(stringResource(R.string.tailnet_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
+        val problem = tailnet.problem
+        val note = when {
+            problem != null -> stringResource(problem.words)
+            !tailnet.phoneIsOn -> stringResource(R.string.tailnet_phone_off)
+            else -> null
+        }
+        if (note != null) Text(note, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        // Only a new key helps.
+        if (problem != null && problem != TailnetProblem.NoAnswer) TextButton(onClick = onSettings) { Text(stringResource(R.string.tailnet_open_settings)) }
+    }
+}
+
+/** What to tell the user about a problem with a key that worked before. */
+internal val TailnetProblem.words: Int
+    @StringRes get() = when (this) {
+        TailnetProblem.KeyRefused -> R.string.tailnet_key_ended
+        TailnetProblem.NotAllowed -> R.string.tailnet_not_allowed
+        TailnetProblem.NoAnswer -> R.string.tailnet_no_answer
+        TailnetProblem.NotSaved, TailnetProblem.KeyLost -> R.string.tailnet_key_lost
+    }
+
+/** A Mac that Tailscale lists, to add, or to complete a saved Mac with. */
+@Composable
+private fun TailnetMacCard(offer: TailnetOffer, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    OutlinedCard(onClick = onClick, shape = RoundedCornerShape(28.dp), modifier = modifier.fillMaxWidth()) {
+        Row(Modifier.padding(horizontal = 24.dp, vertical = 16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(StageIcons.Mesh, contentDescription = null)
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(if (offer.mac.online) R.string.tailnet_online else R.string.tailnet_offline), style = MaterialTheme.typography.labelLarge)
+                Text(offer.mac.name, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    if (offer.saved == null) stringResource(R.string.found_add) else stringResource(R.string.tailnet_complete, offer.saved.name),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Icon(Icons.Filled.Add, contentDescription = null)
+        }
+    }
+}
+
 /** Files another app shared with Geppetto, waiting for the user to pick a Mac. */
 data class SharedFilesHint(val count: Int, val name: String?)
 
@@ -375,6 +441,9 @@ data class MacDraft(
     }
 
     companion object {
+        /** A new Mac at its address in the tailnet, or the saved one with that address added. */
+        fun of(offer: TailnetOffer) = offer.saved?.let { of(it).copy(vpnHost = offer.mac.host) } ?: MacDraft(name = offer.mac.name, host = offer.mac.host)
+
         fun of(mac: SavedMac) = MacDraft(mac.id, mac.name, mac.host, mac.port.toString(), mac.username, mac.vpnHost.orEmpty())
     }
 }

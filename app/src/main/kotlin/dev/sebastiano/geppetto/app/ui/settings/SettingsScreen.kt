@@ -51,6 +51,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.sebastiano.geppetto.app.BuildConfig
 import dev.sebastiano.geppetto.app.R
+import dev.sebastiano.geppetto.app.data.TailnetProblem
+import dev.sebastiano.geppetto.app.data.TailnetState
 import dev.sebastiano.geppetto.app.ui.session.DisplaySize
 
 /** The app's settings, in groups. */
@@ -72,6 +74,10 @@ fun SettingsScreen(
     /** Macs whose Geppetto Helper this phone is paired with: (helper ID, description). */
     pairedHelpers: List<Pair<String, String>>,
     onForgetHelper: (String) -> Unit,
+    tailnet: TailnetState,
+    /** Tries a new key and keeps it if it works. Returns what is wrong otherwise. */
+    onTailnetKey: suspend (String) -> TailnetProblem?,
+    onForgetTailnet: () -> Unit,
     onOpenLicences: () -> Unit,
     onReport: () -> Unit,
     onBack: () -> Unit,
@@ -153,6 +159,7 @@ fun SettingsScreen(
                         *pairedHelpers.map { (id, description) -> @Composable { HelperRow(description) { onForgetHelper(id) } } }.toTypedArray(),
                     )
                 }
+                TailnetSettings(tailnet, onTailnetKey, onForgetTailnet)
                 SettingsGroup(stringResource(R.string.settings_help), { LinkRow(stringResource(R.string.report_problem), onReport) })
                 SettingsGroup(
                     stringResource(R.string.settings_about),
@@ -223,7 +230,7 @@ private fun HelperRow(description: String, onForget: () -> Unit) {
 }
 
 @Composable
-private fun LinkRow(title: String, onClick: () -> Unit) {
+internal fun LinkRow(title: String, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick, interactionSource = null, indication = rowIndication()).heightIn(min = 56.dp).padding(start = 20.dp, end = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -234,7 +241,7 @@ private fun LinkRow(title: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun Note(text: String) {
+internal fun Note(text: String) {
     Text(
         text,
         style = MaterialTheme.typography.bodyMedium,

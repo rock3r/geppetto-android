@@ -34,6 +34,10 @@ import dev.sebastiano.geppetto.app.audio.SoundPlayer
 import dev.sebastiano.geppetto.app.data.FoundMac
 import dev.sebastiano.geppetto.app.data.PointerMode
 import dev.sebastiano.geppetto.app.data.SavedMac
+import dev.sebastiano.geppetto.app.data.TailnetMac
+import dev.sebastiano.geppetto.app.data.TailnetOffer
+import dev.sebastiano.geppetto.app.data.TailnetProblem
+import dev.sebastiano.geppetto.app.data.TailnetState
 import dev.sebastiano.geppetto.app.graph
 import dev.sebastiano.geppetto.app.helper.HelperBundle
 import dev.sebastiano.geppetto.app.helper.HelperConnection
@@ -60,6 +64,7 @@ import dev.sebastiano.geppetto.app.ui.maclist.MacListState
 import dev.sebastiano.geppetto.app.ui.maclist.Reach
 import dev.sebastiano.geppetto.app.ui.maclist.SharedFilesHint
 import dev.sebastiano.geppetto.app.ui.maclist.SignInSheet
+import dev.sebastiano.geppetto.app.ui.maclist.TailnetSection
 import dev.sebastiano.geppetto.app.ui.report.ReportScreen
 import dev.sebastiano.geppetto.app.ui.session.DisplaySize
 import dev.sebastiano.geppetto.app.ui.session.HelperIsland
@@ -67,6 +72,7 @@ import dev.sebastiano.geppetto.app.ui.session.KeyboardInput
 import dev.sebastiano.geppetto.app.ui.session.SessionScreen
 import dev.sebastiano.geppetto.app.ui.session.TypedText
 import dev.sebastiano.geppetto.app.ui.settings.SettingsScreen
+import dev.sebastiano.geppetto.app.ui.settings.TailnetKeySheet
 import dev.sebastiano.geppetto.app.ui.theme.GeppettoTheme
 import java.io.DataInputStream
 import java.io.File
@@ -98,6 +104,8 @@ private val macs = listOf(
     SavedMac(id = "3", name = "192.168.1.20", host = "192.168.1.20", port = 5901),
 )
 
+private fun offer(name: String, online: Boolean, saved: SavedMac? = null) = TailnetOffer(TailnetMac(name, name, "100.64.0.1", emptySet(), setOf(name), online), saved)
+
 private fun found(name: String) = FoundMac(NsdServiceInfo().apply { serviceName = name })
 
 @Composable
@@ -119,6 +127,10 @@ private fun Scene(scene: String) = when (scene) {
         MacEditorSheet(MacDraft.of(studio.copy(vpnHost = "mac-studio.example.ts.net")), {}, {}, {})
     }
     "settings" -> Settings()
+    "settings-tailnet" -> Settings(TailnetState(hasKey = true, problem = TailnetProblem.KeyRefused))
+    "tailnet-key" -> TailnetKeySheet(onKey = { null }, onDismiss = {})
+    "tailnet" -> MacList(MacListState(macs.take(1), emptyList(), tailnet = TailnetSection(listOf(offer("office-imac", online = true), offer("mac-studio", online = true, studio), offer("old-macbook", online = false)), phoneIsOn = false)))
+    "tailnet-refused" -> MacList(MacListState(macs, emptyList(), tailnet = TailnetSection(problem = TailnetProblem.KeyRefused)))
     // The real report of this phone.
     "report" -> {
         val context = LocalContext.current.applicationContext
@@ -207,7 +219,7 @@ private fun Scene(scene: String) = when (scene) {
 
 @Composable
 private fun MacList(state: MacListState, shared: SharedFilesHint? = null) =
-    MacListScreen(state, onConnect = {}, onAdd = {}, onEdit = {}, onRemove = {}, onPickFound = {}, onSettings = {}, shared = shared)
+    MacListScreen(state, onConnect = {}, onAdd = {}, onEdit = {}, onRemove = {}, onPickFound = {}, onPickTailnet = {}, onSettings = {}, shared = shared)
 
 /** A drawing of a Mac's desktop, in the shape of the phone. */
 @Composable
@@ -220,7 +232,7 @@ private fun rememberDesktop(): Bitmap {
 }
 
 @Composable
-private fun Settings() {
+private fun Settings(tailnet: TailnetState = TailnetState()) {
     var size by remember { mutableStateOf<DisplaySize>(DisplaySize.MatchPhone) }
     var clipboard by remember { mutableStateOf(true) }
     var sound by remember { mutableStateOf(true) }
@@ -233,6 +245,7 @@ private fun Settings() {
         autocorrect = autocorrect, onAutocorrectChange = { autocorrect = it },
         displaySize = size, onDisplaySizeChange = { size = it },
         pairedHelpers = listOf("a" to "Mac Studio (maria)", "b" to "Kitchen MacBook Air (maria)"), onForgetHelper = {},
+        tailnet = tailnet, onTailnetKey = { TailnetProblem.KeyRefused }, onForgetTailnet = {},
         onOpenLicences = {}, onReport = {}, onBack = {},
     )
 }
