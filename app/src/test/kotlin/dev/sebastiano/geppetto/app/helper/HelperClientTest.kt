@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 package dev.sebastiano.geppetto.app.helper
 
+import dev.sebastiano.geppetto.app.data.MacAddress
+import dev.sebastiano.geppetto.app.data.MacCode
+import dev.sebastiano.geppetto.app.data.SavedMac
 import java.io.BufferedInputStream
 import java.io.File
 import java.net.InetAddress
@@ -43,12 +46,12 @@ class HelperClientTest {
     @Test
     fun pairsThenTalks() = runBlocking {
         try {
-            HelperPairing.pair("127.0.0.1", helper.port, "000000", "Pixel", store)
+            HelperPairing.pair("127.0.0.1", helper.port, "000000", "Pixel", store, helper.id)
             fail("expected a wrong code")
         } catch (expected: HelperException.WrongCode) {
             assertEquals(2, expected.triesLeft)
         }
-        val paired = HelperPairing.pair("127.0.0.1", helper.port, "246810", "Pixel", store)
+        val paired = HelperPairing.pair("127.0.0.1", helper.port, "246810", "Pixel", store, helper.id)
         assertEquals("Coso", paired.computerName)
         assertEquals(listOf(paired), store.helpers())
         assertEquals("Pixel", helper.phoneName)
@@ -77,6 +80,32 @@ class HelperClientTest {
     }
 
     @Test
+    fun anotherHelperThanTheExpectedOneIsNotSaved() = runBlocking {
+        try {
+            HelperPairing.pair("127.0.0.1", helper.port, "246810", "Pixel", store, "0".repeat(32))
+            fail("expected not authenticated")
+        } catch (expected: HelperException.NotAuthenticated) {
+        }
+        assertTrue(store.helpers().isEmpty())
+    }
+
+    /** Anyone can print a code with the ID of a known helper, and addresses of their own. */
+    @Test
+    fun aCodeThatCannotPairLeavesAKnownMacAlone() = runBlocking {
+        HelperPairing.pair("127.0.0.1", helper.port, "246810", "Pixel", store, helper.id)
+        val mac = SavedMac(name = "Coso", host = "192.168.1.73", username = "seb", helperId = helper.id)
+        val code = MacCode("Coso", "seb", helper.id, "246810", listOf(MacAddress("127.0.0.1", false), MacAddress("100.64.0.9", true)), null)
+        FakeHelper(code = "246810").use { other ->
+            assertEquals("nobody there has the key", ScannedMac(mac, null), addScanned(code, listOf(mac), "Pixel", store, listOf(other.port)))
+        }
+        assertEquals(listOf(helper.id), store.helpers().map { it.id })
+        // The helper itself proves who it is with its key, also when the code is too old.
+        val right = addScanned(code.copy(pairingCode = "000000"), listOf(mac), "Pixel", store, listOf(helper.port))
+        assertEquals(null, right.problem)
+        assertEquals(code.addresses, right.mac.otherAddresses)
+    }
+
+    @Test
     fun anUnknownPhoneIsToldToPairAgain() = runBlocking {
         val key = P256.encode(helper.identity.public as ECPublicKey)
         try {
@@ -88,7 +117,7 @@ class HelperClientTest {
 
     @Test
     fun aHelperWithAnotherKeyIsNotTrusted() = runBlocking {
-        val paired = HelperPairing.pair("127.0.0.1", helper.port, "246810", "Pixel", store)
+        val paired = HelperPairing.pair("127.0.0.1", helper.port, "246810", "Pixel", store, helper.id)
         val impostorKey = P256.encode(P256.generate().public as ECPublicKey)
         try {
             HelperClient.connect("127.0.0.1", helper.port, PairedHelper(paired.id, impostorKey, "Coso", "seb"), store)
@@ -99,7 +128,7 @@ class HelperClientTest {
 
     @Test
     fun anUpdateArrivesWholeAndARefusalIsPassedOn() = runBlocking {
-        val client = HelperClient.connect("127.0.0.1", helper.port, HelperPairing.pair("127.0.0.1", helper.port, "246810", "Pixel", store), store)
+        val client = HelperClient.connect("127.0.0.1", helper.port, HelperPairing.pair("127.0.0.1", helper.port, "246810", "Pixel", store, helper.id), store)
         assertEquals("0.1.0", client.version)
         val zip = ByteArray(700_001) { (it * 31).toByte() }
         val progress = mutableListOf<Float>()
@@ -122,6 +151,7 @@ internal class FakeHelper(private val code: String) : AutoCloseable {
     val identity: KeyPair = P256.generate()
     private val server = ServerSocket(0, 10, InetAddress.getLoopbackAddress())
     val port: Int = server.localPort
+    val id: String = KeySchedule.keyId(P256.encode(identity.public as ECPublicKey))
     private var tries = 3
     private val phones = mutableMapOf<String, ByteArray>()
     /** What it says its Mac's addresses are. */
@@ -147,7 +177,6 @@ internal class FakeHelper(private val code: String) : AutoCloseable {
         val start = wire.receive()
         when (start.getString("type")) {
             "who" -> {
-                val id = KeySchedule.keyId(P256.encode(identity.public as ECPublicKey))
                 wire.send(JSONObject().put("type", "helper").put("version", 1).put("id", id).put("pairing", true).put("sameUser", true))
             }
             "pair.start" -> pair(wire)

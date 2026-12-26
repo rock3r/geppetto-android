@@ -69,4 +69,33 @@ class HelperLinkTest {
             dir.deleteRecursively()
         }
     }
+
+    /** The answer "unknown phone" is not proof of anything, so the pairing stays, and the user can pair again. */
+    @Test
+    fun aHelperThatDoesNotKnowThePhoneKeepsItsPairing() = runBlocking {
+        val dir = Files.createTempDirectory("helper-link").toFile()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val nothingOnBonjour = object : HelperFinder {
+            override fun found() = flowOf(emptyList<FoundHelper>())
+            override suspend fun resolve(helper: FoundHelper): ResolvedHelper? = null
+        }
+        try {
+            FakeHelper(code = "246810").use { helper ->
+                val store = HelperPairingStore(File(dir, "pairing.json"))
+                val key = P256.encode(helper.identity.public as java.security.interfaces.ECPublicKey)
+                store.save(PairedHelper(helper.id, key, "Coso", "seb"))
+                val link = HelperLink(store, nothingOnBonjour, scope, "Coso", { "127.0.0.1" }, "seb", ports = listOf(helper.port))
+                link.start()
+                // The code shows only after the next look, which must not try the old pairing again.
+                withTimeout(10_000) { link.status.first { it is HelperStatus.CanPair && it.showsCode } }
+                assertEquals(helper.id, store.helpers().single().id)
+                assertNull(link.pair("246810"))
+                withTimeout(5_000) { link.status.first { it is HelperStatus.Connected } }
+                link.close()
+            }
+        } finally {
+            scope.cancel()
+            dir.deleteRecursively()
+        }
+    }
 }

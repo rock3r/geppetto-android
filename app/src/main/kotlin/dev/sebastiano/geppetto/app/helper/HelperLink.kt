@@ -98,6 +98,12 @@ class HelperLink(
     private var looking: Job? = null
     private var macAddresses: Set<String>? = null
 
+    /**
+     * A paired helper that said it does not know this phone. Anyone on the network can say that, so the
+     * pairing stays saved, and this session only offers to pair again.
+     */
+    @Volatile private var refusedBy: String? = null
+
     /** Whether the Mac's address answered the last time; `null` before the first. */
     private var answers: Boolean? = null
 
@@ -164,7 +170,7 @@ class HelperLink(
 
     private suspend fun onFound(helper: ResolvedHelper, showsCode: Boolean? = null, takesRequests: Boolean? = null) {
         if (client?.isOpen == true) return
-        val paired = store.helper(helper.helperId)
+        val paired = store.helper(helper.helperId)?.takeIf { it.id != refusedBy }
         if (paired == null) {
             // Bonjour does not say whether the code shows: keep what the helper itself said.
             val before = (_status.value as? HelperStatus.CanPair)?.takeIf { it.helper.helperId == helper.helperId }
@@ -186,7 +192,7 @@ class HelperLink(
         val helper = (_status.value as? HelperStatus.CanPair)?.helper ?: return "The helper is not open for pairing."
         val paired = try {
             log("helper: pairing on port ${helper.port}")
-            HelperPairing.pair(helper.host, helper.port, code, phoneName, store)
+            HelperPairing.pair(helper.host, helper.port, code, phoneName, store, helper.helperId)
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
@@ -207,8 +213,8 @@ class HelperLink(
             throw error
         } catch (_: HelperException.NotPaired) {
             log("helper: it no longer knows this phone")
-            store.remove(paired.id)
-            // Someone removed the phone on the Mac. The next look at the helper says whether it can show a code.
+            refusedBy = paired.id
+            // Someone probably removed the phone on the Mac. The next look at the helper says whether it can show a code.
             _status.value = HelperStatus.CanPair(helper)
             return@withLock
         } catch (error: Exception) {
@@ -217,6 +223,7 @@ class HelperLink(
             return@withLock
         }
         client = connected
+        refusedBy = null
         // Events are not replayed: listen before asking for focus events.
         scope.launch(start = CoroutineStart.UNDISPATCHED) { connected.events.collect { onEvent(connected, it) } }
         val watching = runCatching { connected.watchFocus() }.getOrDefault(false)
@@ -277,6 +284,7 @@ class HelperLink(
         _focus.value = null
         _status.value = HelperStatus.NotFound
         macAddresses = null
+        refusedBy = null
         start()
     }
 

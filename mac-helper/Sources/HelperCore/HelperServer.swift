@@ -11,6 +11,9 @@ public final class HelperServer {
     /// They are below the ports that macOS hands out by itself (49152 and up).
     public static let ports: [UInt16] = [43788, 43789, 43790, 43791]
 
+    /// How many connections may be open that have not proved who they are.
+    static let maxHandshakes = 64
+
     public struct Options {
         /// The ports to try, in order; 0 picks a free one.
         public var ports: [UInt16]
@@ -77,13 +80,16 @@ public final class HelperServer {
         }
     }
 
-    public func removePhone(id: String) {
-        try? state.remove(id: id)
+    /// Refuses the phone from now on. Returns false if that could not be saved: after a restart the
+    /// helper would then know the phone again.
+    public func removePhone(id: String) -> Bool {
+        let isSaved = (try? state.remove(id: id)) != nil
         for connection in connections.values where connection.protocolState.phone?.id == id {
             connection.close()
         }
         update()
         onChange?()
+        return isSaved
     }
 
     public func stop() {
@@ -151,6 +157,10 @@ public final class HelperServer {
     }
 
     private func accept(_ nwConnection: NWConnection) {
+        guard connections.values.filter({ !$0.protocolState.isSession }).count < HelperServer.maxHandshakes else {
+            nwConnection.cancel()
+            return
+        }
         let protocolState = ServerProtocol(state: state, pairing: pairing, services: services, info: info, updater: updater)
         protocolState.onPaired = { [weak self] _ in
             self?.update()
@@ -183,7 +193,7 @@ private final class Connection {
     let protocolState: ServerProtocol
     var onClose: (() -> Void)?
     var onSession: (() -> Void)?
-    private var decoder = FrameDecoder()
+    private var decoder = FrameDecoder(maxPayload: Framing.maxHandshakePayload)
     private var closed = false
     private var wasSession = false
 
@@ -235,6 +245,7 @@ private final class Connection {
                         }
                         if protocolState.isSession && !wasSession {
                             wasSession = true
+                            decoder.maxPayload = Framing.maxPayload
                             onSession?()
                         }
                         if output.close {

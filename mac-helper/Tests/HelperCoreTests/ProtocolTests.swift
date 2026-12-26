@@ -194,6 +194,48 @@ final class ProtocolTests: XCTestCase {
         XCTAssertTrue(state.phones.isEmpty)
     }
 
+    /// Stop Pairing also stops a phone that has already begun, and that phone cannot use up the next window.
+    func testClosingTheWindowEndsAPairingUnderWay() throws {
+        for reopens in [false, true] {
+            let code = pairing.open()
+            let connection = server()
+            let challenge = try TestPhone.single(connection.receive(Message.encode(["type": "pair.start", "version": 1])))
+            let client = SRPClient(code: code, secret: SystemRandom().bytes(32))
+            let response = try client.respond(salt: Message.bytes(challenge, "salt"), serverPublicKey: Message.bytes(challenge, "B"))
+            pairing.close()
+            if reopens { pairing.open() }
+            let reply = try TestPhone.single(connection.receive(Message.encode([
+                "type": "pair.proof", "A": Message.base64(client.publicKey), "M1": Message.base64(response.clientProof),
+            ])))
+            XCTAssertEqual(reply["code"] as? String, "pairing-closed")
+            XCTAssertEqual(pairing.triesLeft, reopens ? PairingWindow.maxTries : 0)
+        }
+        XCTAssertTrue(state.phones.isEmpty)
+    }
+
+    /// The same after the code was right, just before the phone is stored.
+    func testClosingTheWindowEndsAPairingBeforeThePhoneIsStored() throws {
+        let code = pairing.open()
+        let connection = server()
+        let challenge = try TestPhone.single(connection.receive(Message.encode(["type": "pair.start", "version": 1])))
+        let salt = try Message.bytes(challenge, "salt"), b = try Message.bytes(challenge, "B")
+        let client = SRPClient(code: code, secret: SystemRandom().bytes(32))
+        let response = try client.respond(salt: salt, serverPublicKey: b)
+        let confirm = try TestPhone.single(connection.receive(Message.encode([
+            "type": "pair.proof", "A": Message.base64(client.publicKey), "M1": Message.base64(response.clientProof),
+        ])))
+        XCTAssertEqual(confirm["type"] as? String, "pair.confirm")
+        pairing.close()
+        let keys = KeySchedule.pairing(sessionKey: response.sessionKey, clientPublicKey: client.publicKey, serverPublicKey: b, salt: salt)
+        var send = FrameCipher(key: keys.phoneToHelper)
+        let output = connection.receive(try send.seal(Message.encode([
+            "type": "pair.identity", "publicKey": Message.base64(Array(TestPhone().identity.publicKey.x963Representation)), "name": "Late",
+        ])))
+        XCTAssertTrue(output.close)
+        XCTAssertTrue(output.frames.isEmpty)
+        XCTAssertTrue(state.phones.isEmpty)
+    }
+
     func testPairingNeedsAnOpenWindow() throws {
         let reply = try XCTUnwrap(try TestPhone().pair(server(), code: "123456"))
         XCTAssertEqual(reply["code"] as? String, "pairing-closed")
@@ -262,6 +304,20 @@ final class ProtocolTests: XCTestCase {
         XCTAssertTrue(output.close)
         XCTAssertTrue(output.frames.isEmpty)
         XCTAssertFalse(connection.isSession)
+    }
+
+    /// A full or read-only disk: a phone that could not be saved is not paired, and a removal says so.
+    func testAPhoneThatCannotBeSavedOrRemovedForGood() throws {
+        let phone = TestPhone()
+        try phone.pair(server(), code: pairing.open())
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: directory.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: directory.path) }
+        XCTAssertThrowsError(try state.add(PairedPhone(id: "x", name: "x", publicKey: [], pairedAt: Date())))
+        XCTAssertEqual(state.phones.map(\.id), [phone.id])
+        let helper = HelperServer(state: state, services: MacServices(mayPrompt: false), info: info, options: .init(ports: [0], loopbackOnly: true, advertise: false))
+        XCTAssertFalse(helper.removePhone(id: phone.id))
+        helper.stop()
+        XCTAssertEqual(try phone.open(server())["code"] as? String, "unknown-phone", "refused all the same")
     }
 
     func testRemovedPhoneIsRefused() throws {

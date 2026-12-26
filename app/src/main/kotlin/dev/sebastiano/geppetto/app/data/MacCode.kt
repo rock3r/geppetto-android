@@ -17,7 +17,11 @@ data class MacCode(
     companion object {
         private const val MAX_NAME = 100
         private const val MAX_ADDRESSES = 16
-        private val ADDRESS = Regex("[0-9a-fA-F:.]{2,45}")
+
+        /** An IPv4 address, or an IPv6 one, which has a colon. A name such as `cafe.de` has neither form. */
+        private val ADDRESS = Regex("""\d{1,3}(\.\d{1,3}){3}|(?=[^:]*:)[0-9a-fA-F:.]{2,45}""")
+        private val ID = Regex("[0-9a-f]{32}")
+        private val PAIRING_CODE = Regex("[0-9]{6}")
 
         /** `null` if [text] is another kind of code. */
         fun parse(text: String): MacCode? = runCatching {
@@ -33,7 +37,7 @@ data class MacCode(
                 addresses = addresses.sortedBy { it.vpn },
                 model = json.optString("model").takeIf { MacKind.of(it) != null },
             )
-            code.takeIf { it.name.isNotEmpty() && it.helperId.isNotEmpty() && it.addresses.isNotEmpty() }
+            code.takeIf { it.name.isNotEmpty() && ID.matches(it.helperId) && PAIRING_CODE.matches(it.pairingCode) && it.addresses.isNotEmpty() }
         }.getOrNull()
     }
 }

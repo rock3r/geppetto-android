@@ -10,6 +10,8 @@ public enum FrameError: Error, Equatable {
 public enum Framing {
     /// The largest payload a frame may carry, including the 16-byte tag of an encrypted frame.
     public static let maxPayload = 1 << 20
+    /// The same for a connection that has not proved who it is. Its messages are short.
+    public static let maxHandshakePayload = 1 << 14
 
     /// The payload with its length in front.
     public static func encode(_ payload: Data) -> Data {
@@ -31,7 +33,7 @@ public enum Framing {
 public struct FrameDecoder {
     private var buffer = [UInt8]()
     private var start = 0
-    public let maxPayload: Int
+    public var maxPayload: Int
 
     public init(maxPayload: Int = Framing.maxPayload) {
         self.maxPayload = maxPayload

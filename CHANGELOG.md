@@ -22,6 +22,17 @@ notes are the section for that version, and then a closed list of the commits si
 - On phones with a small video decoder, the Mac gets a display without Retina, instead of no picture.
 - When the phone cannot play the Mac's sound, the session goes on without it.
 
+### Security
+
+These come from a security review of Geppetto Helper. Update the helper on your Macs to get all of them.
+
+- A scanned code can no longer change a Mac that the phone already knows, unless the helper proves that it is that Mac.
+- The phone keeps a pairing when a computer on the network claims not to know the phone. Before, it forgot the pairing.
+- Stop Pairing on the Mac now also stops a phone that is pairing at that moment.
+- The helper says so when it could not save that a phone was removed.
+- The helper refuses updates that unpack to a very large size, and limits what unknown computers can send to it.
+- The helper that you install no longer contains its development mode.
+
 ## [0.3.0] - 2026-12-25
 
 Your Macs now open when you are away from home, with the same tap. Pairing takes one tap, and Geppetto

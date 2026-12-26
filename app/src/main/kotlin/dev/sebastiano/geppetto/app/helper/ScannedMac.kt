@@ -22,11 +22,13 @@ suspend fun addScanned(
     store: HelperPairingStore,
     ports: List<Int> = HelperProbe.PORTS,
 ): ScannedMac {
-    // Also when they are paired already: the Mac may have forgotten this phone.
-    val problem = pairWith(code, phoneName, store, ports).takeIf { store.helper(code.helperId) == null }
+    val problem = pairWith(code, phoneName, store, ports)
     // The helper has the key that the code names, so the addresses are of the Mac that showed it.
     val isPaired = problem == null
-    val known = saved.firstOrNull { it.helperId == code.helperId }
+    val sameHelper = saved.firstOrNull { it.helperId == code.helperId }
+    // Anyone can print a code with the ID of a known helper. Without its key, the code changes nothing.
+    if (!isPaired && sameHelper != null) return ScannedMac(sameHelper, problem.takeIf { store.helper(code.helperId) == null })
+    val known = sameHelper
         ?: saved.firstOrNull { mac -> code.addresses.any { it.address.equals(mac.host, ignoreCase = true) || it.address.equals(mac.vpnHost, ignoreCase = true) } }
     val mac = known ?: SavedMac(
         name = code.name, host = code.addresses.first().address, username = code.user,
@@ -46,9 +48,19 @@ private suspend fun pairWith(code: MacCode, phoneName: String, store: HelperPair
     val (address, port) = coroutineScope {
         code.addresses.map { async { HelperProbe.findById(it.address, code.helperId, ports)?.let { port -> it.address to port } } }.awaitAll()
     }.firstNotNullOfOrNull { it } ?: return "The phone cannot reach it from this network. Use the Mac's network, or a VPN."
+    // Paired already: then the helper can prove itself without the code, unless the Mac has forgotten this phone.
+    store.helper(code.helperId)?.let { paired ->
+        try {
+            HelperClient.connect(address, port, paired, store).close()
+            return null
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+        }
+    }
     return try {
-        val paired = HelperPairing.pair(address, port, code.pairingCode, phoneName, store)
-        if (paired.id == code.helperId) null else "Another Mac answered."
+        HelperPairing.pair(address, port, code.pairingCode, phoneName, store, code.helperId)
+        null
     } catch (error: CancellationException) {
         throw error
     } catch (error: Exception) {

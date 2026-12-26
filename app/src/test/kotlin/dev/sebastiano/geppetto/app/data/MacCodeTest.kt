@@ -10,22 +10,24 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class MacCodeTest {
-    private val text = """{"geppetto":1,"name":"Séb’s Mac","user":"ada","model":"Mac13,1","id":"abc","code":"271828",""" +
+    private val text = """{"geppetto":1,"name":"Séb’s Mac","user":"ada","model":"Mac13,1","id":"0123456789abcdef0123456789abcdef","code":"271828",""" +
         """"addresses":[{"address":"100.64.0.7","vpn":true},{"address":"192.168.1.5","vpn":false}]}"""
 
     @Test
     fun readsACode() {
-        val code = MacCode("Séb’s Mac", "ada", "abc", "271828", listOf(MacAddress("192.168.1.5", false), MacAddress("100.64.0.7", true)), "Mac13,1")
+        val code = MacCode("Séb’s Mac", "ada", "0123456789abcdef0123456789abcdef", "271828", listOf(MacAddress("192.168.1.5", false), MacAddress("100.64.0.7", true)), "Mac13,1")
         assertEquals("the address at home comes first", code, MacCode.parse(text))
     }
 
     @Test
     fun otherCodesAreNotForGeppetto() {
-        for (other in listOf("", "https://example.com", "WIFI:S:home;;", "{}", """{"geppetto":1}""", text.replace("Séb’s Mac", " "), text.replace("abc", ""))) {
+        for (other in listOf("", "https://example.com", "WIFI:S:home;;", "{}", """{"geppetto":1}""", text.replace("Séb’s Mac", " "), text.replace("0123456789abcdef0123456789abcdef", "abc"), text.replace("271828", "27182"))) {
             assertNull(other, MacCode.parse(other))
         }
         // Only addresses, so that a code cannot send the phone to a name of its choice.
         assertNull(MacCode.parse(text.replace("100.64.0.7", "evil.example").replace("192.168.1.5", "x y")))
+        assertNull("a name made of hex letters", MacCode.parse(text.replace("100.64.0.7", "cafe.de").replace("192.168.1.5", "fee.ac")))
+        assertEquals(listOf("fd7a:115c::7"), MacCode.parse(text.replace("100.64.0.7", "fd7a:115c::7").replace("192.168.1.5", "dead.beef"))?.addresses?.map { it.address })
     }
 
     @Test

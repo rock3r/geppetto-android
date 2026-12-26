@@ -146,6 +146,23 @@ final class UpdateTests: XCTestCase {
         XCTAssertThrowsError(try AppUpdater.unpack(zip.appendingPathExtension("missing"), into: directory.appendingPathComponent("other")))
     }
 
+    func testAnUpdateThatUnpacksToTooMuchIsRefused() throws {
+        let app = try fakeApp(version: "1.0")
+        try Data(count: 3 << 20).write(to: app.appendingPathComponent("Contents/zeros"))
+        let zip = directory.appendingPathComponent("a.zip")
+        try ditto(["-c", "-k", "--keepParent", app.path, zip.path])
+        XCTAssertLessThan(try Data(contentsOf: zip).count, 100_000, "small on the way")
+        for (index, limits) in [AppUpdater.Limits(bytes: 1 << 20), .init(items: 2), .init()].enumerated() {
+            let work = directory.appendingPathComponent("work\(index)")
+            try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
+            if index == 2 {
+                XCTAssertNoThrow(try AppUpdater.unpack(zip, into: work, limits: limits))
+            } else {
+                XCTAssertThrowsError(try AppUpdater.unpack(zip, into: work, limits: limits))
+            }
+        }
+    }
+
     private func fakeApp(version: String) throws -> URL {
         let app = directory.appendingPathComponent("Geppetto Helper.app")
         try FileManager.default.createDirectory(at: app.appendingPathComponent("Contents/MacOS"), withIntermediateDirectories: true)

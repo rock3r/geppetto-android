@@ -33,7 +33,7 @@ class MacRouteTest {
         dir.deleteRecursively()
     }
 
-    private fun pair() = runBlocking { HelperPairing.pair("127.0.0.1", helper.port, "246810", "Pixel", store) }
+    private fun pair() = runBlocking { HelperPairing.pair("127.0.0.1", helper.port, "246810", "Pixel", store, helper.id) }
 
     private suspend fun choose(asked: MutableList<String>, usual: suspend () -> Boolean, works: Set<String>, slow: Set<String> = emptySet()) =
         chooseRoute(

@@ -50,11 +50,19 @@ public final class HelperState {
 
     /// Adds a phone, replacing an earlier pairing with the same key.
     public func add(_ phone: PairedPhone) throws {
+        let before = phones
         phones.removeAll { $0.id == phone.id }
         phones.append(phone)
-        try save()
+        do {
+            try save()
+        } catch {
+            // The phone hears that pairing failed, so it must not count as paired here.
+            phones = before
+            throw error
+        }
     }
 
+    /// Throws if the removal could not be saved. The phone is refused anyway until the helper starts again.
     public func remove(id: String) throws {
         phones.removeAll { $0.id == id }
         try save()
@@ -71,7 +79,9 @@ public final class HelperState {
         ]
         let data = try Message.encode(object)
         let temporary = file.appendingPathExtension("tmp")
-        FileManager.default.createFile(atPath: temporary.path, contents: data, attributes: [.posixPermissions: 0o600])
+        guard FileManager.default.createFile(atPath: temporary.path, contents: data, attributes: [.posixPermissions: 0o600]) else {
+            throw CocoaError(.fileWriteUnknown)
+        }
         _ = try FileManager.default.replaceItemAt(file, withItemAt: temporary)
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
     }
@@ -88,6 +98,8 @@ public final class PairingWindow {
     public private(set) var expiry: Date?
     /// True while one connection is in the middle of pairing; a second one is refused.
     var busy = false
+    /// A new number each time the window opens or closes, so that a pairing that began before is refused.
+    private(set) var generation = 0
     public var onChange: (() -> Void)?
     private let now: () -> Date
 
@@ -108,6 +120,7 @@ public final class PairingWindow {
         triesLeft = PairingWindow.maxTries
         expiry = now().addingTimeInterval(lifetime)
         busy = false
+        generation += 1
         onChange?()
         return newCode
     }
@@ -117,6 +130,7 @@ public final class PairingWindow {
         triesLeft = 0
         expiry = nil
         busy = false
+        generation += 1
         onChange?()
     }
 

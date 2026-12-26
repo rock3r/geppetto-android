@@ -20,7 +20,8 @@ object HelperPairing {
     const val TIMEOUT_MS = 10_000
 
     /**
-     * Returns the paired helper, already saved in [store]. Throws [HelperException.WrongCode],
+     * Returns the paired helper, already saved in [store]. Nothing is saved unless it is the helper with
+     * [expectedId]. Throws [HelperException.WrongCode],
      * [HelperException.PairingClosed], [HelperException.Busy], [HelperException.NotAuthenticated],
      * or an I/O exception.
      */
@@ -30,6 +31,7 @@ object HelperPairing {
         code: String,
         phoneName: String,
         store: HelperPairingStore,
+        expectedId: String,
         random: SecureRandom = SecureRandom(),
     ): PairedHelper = runInterruptible(Dispatchers.IO) {
         require(code.length == 6 && code.all { it in '0'..'9' }) { "the code has six digits" }
@@ -61,6 +63,7 @@ object HelperPairing {
             P256.decode(helperKey)
             val id = KeySchedule.keyId(helperKey)
             if (reply.optString("helperId") != id) throw HelperException.Protocol("helper ID does not match its key")
+            if (id != expectedId) throw HelperException.NotAuthenticated("another helper answered")
             val helper = PairedHelper(id, helperKey, reply.optString("computer"), reply.optString("user"))
             store.save(helper)
             helper

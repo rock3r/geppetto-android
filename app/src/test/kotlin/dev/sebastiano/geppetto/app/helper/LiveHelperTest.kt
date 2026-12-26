@@ -17,14 +17,14 @@ import org.junit.Test
 /**
  * Runs the Android client against the real Swift helper, in its headless mode (loopback only, no
  * Bonjour, no login item, no Accessibility prompt). Skipped unless the helper was built on this Mac
- * with `swift build` or `swift build -c release` in mac-helper/, and unless this process can see the
+ * with `swift build` in mac-helper/ (a release build has no such mode), and unless this process can see the
  * Mac's desktop.
  */
 class LiveHelperTest {
     private fun binary(): File? {
         if (!System.getProperty("os.name").orEmpty().contains("Mac")) return null
         val root = SharedVectors.file?.parentFile?.parentFile ?: return null
-        return listOf(".build/release/GeppettoHelper", ".build/debug/GeppettoHelper").map { File(root, it) }.firstOrNull { it.canExecute() }
+        return File(root, ".build/debug/GeppettoHelper").takeIf { it.canExecute() }
     }
 
     /**
@@ -56,7 +56,7 @@ class LiveHelperTest {
             assertTrue("pairing is open, for this user", probed!!.pairing && probed.sameUser)
 
             try {
-                HelperPairing.pair("127.0.0.1", port, "999999", "Live test", store)
+                HelperPairing.pair("127.0.0.1", port, "999999", "Live test", store, probed.id)
                 fail("expected a wrong code")
             } catch (expected: HelperException.WrongCode) {
                 assertEquals(2, expected.triesLeft)

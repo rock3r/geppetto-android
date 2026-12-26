@@ -117,7 +117,8 @@ There is no other update path. The helper never contacts the internet, so it nee
   long-term public key.
 - A wrong code fails. The helper allows three tries per pairing window. After the third wrong code,
   or after five minutes, or after one phone pairs, the window closes, and the user must choose
-  "Pair a Phone…" again. Only one phone can pair at a time.
+  "Pair a Phone…" again. Only one phone can pair at a time. A pairing that is under way when the window
+  closes fails.
 - The pairing window also shows a QR code. Scanning it in Geppetto ("Add a Mac", then "Scan a code")
   saves the Mac and pairs the phone in one step. The QR code holds this JSON:
 
@@ -133,12 +134,15 @@ There is no other update path. The helper never contacts the internet, so it nee
   only IP addresses. It pairs only with a helper that has the ID in the code and passes the same SRP
   exchange as for a typed code. A Mac that was added this way must sign in with SRP, so a false code cannot
   make the phone send the password to another computer. If no address answers, the phone saves the Mac
-  without pairing and says so.
+  without pairing and says so. If the phone already knows a Mac with this ID, the code changes nothing until
+  the helper has proved that it has the key.
 - After pairing, every connection runs an authenticated key exchange with both stored keys, and
   then encrypts every frame (see [Encryption](#encryption)). No certificate authority is involved.
 - The settings window (menu › Settings…) lists the paired phones and can remove any of them. It also
   shows the helper's version. Geppetto's Mac settings can
   remove the pairing from the phone's side.
+- If the helper says that it does not know the phone, Geppetto offers to pair again but keeps the old
+  pairing. That answer comes before any proof, so another computer could have sent it.
 
 ## Other networks
 
@@ -361,6 +365,18 @@ its private key and the paired helpers in one JSON file that the app should plac
 `noBackupFilesDir`. Neither uses the Keychain or the Android Keystore yet; both are possible later
 steps.
 
+What this does not protect against:
+
+- Another program that runs as the same user on the Mac can read and change `state.json`. It could add a
+  phone of its own.
+- A paired phone can use the helper without a Screen Sharing session. It can read what the
+  [methods](#message-details) give, which includes the front app and the Mac's Screen Sharing log. A new Mac
+  password does not end that. If a phone is lost, remove it in the helper's settings.
+- Anyone who can reach the port can see that a helper is there, and its ID. On the local network, Bonjour also
+  shows the names of the Mac and the user.
+
+Limits for connections that have not proved who they are: 16 KiB for a message, 30 seconds, and 64 at a time.
+
 Test vectors: `mac-helper/TestVectors/interop.json`. The Swift tests and the Android tests both check
 that the same inputs give the same bytes, for SRP, both key schedules and two sealed frames. The SRP
 values were also checked with a short Python script using plain integers.
@@ -384,7 +400,7 @@ Events are `{"type":"event","event":…,"data":{…}}`. The helper's `hello` als
 | `focus.unwatch` | `{}` |
 | `update.begin` | Params `{"size","sha256"}`, at most 64 MiB. `{}`. Drops an update that was under way. |
 | `update.data` | Params `{"offset","data"}`, in order. `{}` |
-| `update.install` | `{}`, then the helper starts again and the connection ends |
+| `update.install` | `{}`, then the helper starts again and the connection ends. Refused if the zip unpacks to more than 256 MiB or 2000 files, or takes more than 30 seconds. |
 | `spaces.switch`, `spaces.add`, `spaces.remove` | Always the error `unsupported` in version 1 |
 
 The `focus` event: `{"focused": takes text,"secure": password field,"role","subrole","frame":{…},"app": bundle ID}`.
@@ -420,10 +436,11 @@ which `shortcuts.get` now tells it.
   Swift package with no third-party code: `HelperCore` (protocol, crypto, Mac facts) and
   `GeppettoHelper` (the app). `mac-helper/build.sh` builds `build/Geppetto Helper.app` and signs it
   ad hoc. `swift test` runs the tests.
-- `GeppettoHelper --headless --state-dir DIR [--port N] [--pair-code 123456]` runs it without the
+- `GeppettoHelper --headless --state-dir DIR [--port N] [--pair-code 123456]` runs a debug build without the
   menu bar, Bonjour, the login item or the Accessibility prompt, on 127.0.0.1 only. It prints
   `LISTENING <port>` and quits when standard input closes. The Android test `LiveHelperTest` uses it
-  when the helper is built on the same Mac; it is skipped otherwise.
+  when `swift build` has built the helper on the same Mac; it is skipped otherwise. Release builds do not have
+  this mode, because another program could use it to reach what the installed helper has permission for.
 - Licence: Apache-2.0, like Geppetto. No code from the GPL parts of Marionette.
 - It lives in this repository, under `mac-helper/`, so one change can update both sides of a
   message.

@@ -145,6 +145,14 @@ public enum AppSignature {
 public final class AppUpdater: HelperUpdater {
     public static let identifier = "dev.sebastiano.geppetto.helper"
 
+    /// What an update may unpack to. The signature can only be checked afterwards, and a small zip can
+    /// hold very much. The helper itself has a few megabytes.
+    struct Limits {
+        var bytes = 256 << 20
+        var items = 2000
+        var seconds: TimeInterval = 30
+    }
+
     private let app: URL
     private let team: String
     private let current: AppVersion
@@ -173,7 +181,7 @@ public final class AppUpdater: HelperUpdater {
         relaunch(app)
     }
 
-    static func unpack(_ zip: URL, into folder: URL) throws -> URL {
+    static func unpack(_ zip: URL, into folder: URL, limits: Limits = Limits()) throws -> URL {
         let ditto = Process()
         ditto.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
         ditto.arguments = ["-x", "-k", zip.path, folder.path]
@@ -182,12 +190,30 @@ public final class AppUpdater: HelperUpdater {
         let done = DispatchSemaphore(value: 0)
         ditto.terminationHandler = { _ in done.signal() }
         try ditto.run()
-        done.wait()
+        let deadline = Date().addingTimeInterval(limits.seconds)
+        while done.wait(timeout: .now() + 0.05) == .timedOut {
+            guard Date() > deadline || isOver(limits, folder) else { continue }
+            ditto.terminate()
+            done.wait()
+            throw HelperError("update-refused", "the update is too large")
+        }
+        guard !isOver(limits, folder) else { throw HelperError("update-refused", "the update is too large") }
         let items = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.isSymbolicLinkKey])
         guard ditto.terminationStatus == 0, items.count == 1, let item = items.first, item.pathExtension == "app",
               try item.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink == false
         else { throw HelperError("update-refused", "the update is not a zipped app") }
         return item
+    }
+
+    private static func isOver(_ limits: Limits, _ folder: URL) -> Bool {
+        var bytes = 0
+        var items = 0
+        for case let url as URL in FileManager.default.enumerator(at: folder, includingPropertiesForKeys: [.fileSizeKey]) ?? .init() {
+            items += 1
+            bytes += (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+            if items > limits.items || bytes > limits.bytes { return true }
+        }
+        return false
     }
 
     static func check(_ new: URL, team: String, newerThan current: AppVersion) throws {

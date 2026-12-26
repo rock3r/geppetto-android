@@ -90,7 +90,9 @@ public final class ServerProtocol {
     // watcher reports at once) moves the same counter as the response. A copy would reuse a nonce.
     private var sendCipher: FrameCipher?
     private var receiveCipher: FrameCipher?
-    private var holdsPairing = false
+    /// The pairing window that this connection pairs in.
+    private var window: Int?
+    private var holdsPairing: Bool { window == pairing.generation }
     public private(set) var watchingFocus = false
     public private(set) var phone: PairedPhone?
     /// Called after a phone was added, so the app can update its menu.
@@ -163,10 +165,8 @@ public final class ServerProtocol {
             services.removeFocusWatcher(ObjectIdentifier(self))
             watchingFocus = false
         }
-        if holdsPairing {
-            pairing.busy = false
-            holdsPairing = false
-        }
+        if holdsPairing { pairing.busy = false }
+        window = nil
         update = nil
         report = nil
         phase = .closed
@@ -197,7 +197,7 @@ public final class ServerProtocol {
             }
             guard !pairing.busy else { return fail(HelperError("busy", "another phone is pairing")) }
             pairing.busy = true
-            holdsPairing = true
+            window = pairing.generation
             let server = SRPServer(code: code, salt: random.bytes(SRP.saltLength), secret: random.bytes(SRP.exponentLength))
             phase = .pairingProof(server)
             return try Output(frames: [Message.encode([
@@ -230,6 +230,7 @@ public final class ServerProtocol {
 
     private func pairingProof(_ message: JSON, _ server: SRPServer) throws -> Output {
         guard message["type"] as? String == "pair.proof" else { return fail(HelperError("malformed", "expected pair.proof")) }
+        guard holdsPairing, pairing.isOpen else { return fail(HelperError("pairing-closed", "pairing was closed on the Mac")) }
         let a = try Message.bytes(message, "A")
         let m1 = try Message.bytes(message, "M1")
         do {
@@ -240,7 +241,7 @@ public final class ServerProtocol {
             phase = .pairingIdentity
             return try Output(frames: [Message.encode(["type": "pair.confirm", "M2": Message.base64(result.serverProof)])])
         } catch SRPError.wrongProof {
-            holdsPairing = false
+            window = nil
             let left = pairing.recordFailure()
             phase = .closed
             return Output(frames: [try Message.encode(Message.error(HelperError("wrong-code", "the code is not right"), extra: ["triesLeft": left]))], close: true)
@@ -250,7 +251,7 @@ public final class ServerProtocol {
     }
 
     private func pairingIdentity(_ message: JSON) throws -> Output {
-        guard message["type"] as? String == "pair.identity" else {
+        guard message["type"] as? String == "pair.identity", holdsPairing, pairing.isOpen else {
             closed()
             return Output(close: true)
         }
@@ -264,7 +265,7 @@ public final class ServerProtocol {
             "computer": info.computerName, "user": info.userName,
         ]
         let frame = try seal(reply)
-        holdsPairing = false
+        window = nil
         pairing.close()
         phase = .closed
         onPaired?(phone)

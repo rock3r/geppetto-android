@@ -15,7 +15,13 @@ final class SettingsWindow {
         model.version = HelperInfo.bundleVersion
         model.pair = pair
         model.allowAccessibility = allowAccessibility
-        model.remove = { server.removePhone(id: $0) }
+        model.remove = { id in
+            if server.removePhone(id: id) { return }
+            let alert = NSAlert()
+            alert.messageText = "The phone could not be removed for good"
+            alert.informativeText = "It is refused for now, but the helper could not save that. Check that the disk is not full, then remove the phone again after the helper has restarted."
+            alert.runModal()
+        }
         model.openLoginItems = LoginItem.openSystemSettings
         model.setLogin = { [weak self] on in
             self?.model.loginProblem = LoginItem.set(on)

@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
+#if DEBUG
 import AppKit
 import HelperCore
 
-/// Development mode: no menu bar, no Bonjour, no login item and no Accessibility prompt. Listens on
+/// Development mode, only in debug builds: the installed app has the Accessibility permission, and no
+/// other program may start it with a pairing code of its choice. No menu bar, no Bonjour, no login item and no Accessibility prompt. Listens on
 /// 127.0.0.1 only, with a pairing window open from the start.
 ///
 ///     GeppettoHelper --headless --state-dir DIR [--port N] [--pair-code 123456] [--on-request] [--exit-after SECONDS]
@@ -74,3 +76,4 @@ enum Headless {
 private extension Character {
     var isASCIIDigit: Bool { isASCII && isNumber }
 }
+#endif
