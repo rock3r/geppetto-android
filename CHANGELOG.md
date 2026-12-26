@@ -12,30 +12,50 @@ notes are the section for that version, and then a closed list of the commits si
 
 ## [Unreleased]
 
-### Added
+## [0.4.0] - 2026-12-26
 
-- Geppetto can list the Macs on your tailnet without Geppetto Helper. Make a key in Tailscale's admin console and add it
-  in Settings. The [user guide](https://github.com/rock3r/geppetto-android/blob/main/docs/USER-GUIDE.md#list-your-macs-from-tailscale)
-  shows how.
+Geppetto can now list your Macs from Tailscale, without any app on the Mac. When something cannot work, it tells you
+why. It is also easier to use with a screen reader or a hardware keyboard.
 
-### Changed
+### Find your Macs on Tailscale
 
-- Geppetto says clearly when it cannot use a computer: a Mac with an Intel processor or an old macOS, a Mac whose one High
-  Performance session is in use, or a computer that is not a Mac. A Mac that is known to have an Intel processor says so
-  in the list already.
-- When the phone cannot decode the Mac's picture, Geppetto tries another decoder before it gives up. Then it offers to send
-  a report.
-- On phones with a small video decoder, the Mac gets a display without Retina, instead of no picture.
-- When the phone cannot play the Mac's sound, the session goes on without it.
+<img src="https://static.sebastiano.dev/public/f6dccdfe-c96a-43a4-8e34-f15f3f4edcb0.png" alt="The Mac list, with the section On your tailnet and three Macs in it" width="260">
+
+- Add a key from Tailscale in Settings, and Geppetto lists the Macs on your tailnet. Tap one to add it. There are no
+  addresses to type. The [user guide](https://github.com/rock3r/geppetto-android/blob/main/docs/USER-GUIDE.md#list-your-macs-from-tailscale) shows how to make the key.
+- If you saved a Mac with its address at home, Geppetto offers to add its Tailscale address.
+- The key can only read the list of your devices. It stays encrypted on the phone, and goes only to Tailscale.
+- You do not need this for Macs that are paired with Geppetto Helper.
+
+### Know why it does not work
+
+<img src="https://static.sebastiano.dev/public/21714697-419f-4a46-ad49-5cb6818c88f0.png" alt="Geppetto says that a Mac does not offer High Performance mode, and which Macs it works on" width="260">
+
+- Geppetto says clearly when it cannot use a computer: a Mac with an Intel processor or an old macOS, a Mac whose one
+  High Performance session is in use, or a computer that is not a Mac.
+- The list already marks a Mac that is known to have an Intel processor.
 - When a Mac at a Tailscale address does not answer and Tailscale is off on the phone, Geppetto says to turn it on.
+
+### Use it your way
+
+- TalkBack can read all of Geppetto's own screens, click on the Mac and open the session's controls. To hear what is on the
+  Mac, use VoiceOver on the Mac: its speech plays on the phone. The
+  [user guide](https://github.com/rock3r/geppetto-android/blob/main/docs/USER-GUIDE.md#use-a-screen-reader) explains both.
+- On a hardware keyboard, Control-Shift-Escape opens the session's controls. A ring shows which control is selected.
+- On Android 17, shortcuts from a hardware keyboard reach the Mac again.
 
 ### Fixed
 
 - Fast typing with capitals on a hardware keyboard no longer loses letters.
+- Geppetto no longer crashes when a session ends as soon as it starts.
+- When the phone cannot decode the Mac's picture, Geppetto tries another decoder before it gives up. Then it offers to
+  send a report.
+- On phones with a small video decoder, the Mac gets a display without Retina, instead of no picture.
+- When the phone cannot play the Mac's sound, the session goes on without it.
 
 ### Security
 
-These come from a security review of Geppetto Helper. Update the helper on your Macs to get all of them.
+These changes come from a security review. Update the helper on your Macs to get all of them.
 
 - A scanned code can no longer change a Mac that the phone already knows, unless the helper proves that it is that Mac.
 - The phone keeps a pairing when a computer on the network claims not to know the phone. Before, it forgot the pairing.
@@ -43,6 +63,17 @@ These come from a security review of Geppetto Helper. Update the helper on your 
 - The helper says so when it could not save that a phone was removed.
 - The helper refuses updates that unpack to a very large size, and limits what unknown computers can send to it.
 - The helper that you install no longer contains its development mode.
+
+### Update from 0.3.0
+
+Install the new APK over the old one. At your next session, Geppetto offers to update the helper on the Mac.
+
+### Known issues
+
+- While Jump Desktop shows the same Mac with a Fluid connection, Geppetto may show no picture, or clicks may do
+  nothing. Close that connection first.
+- After a lost connection, macOS can refuse new connections for some seconds. Geppetto keeps trying.
+- Showing the Mac on an external screen is built, but nobody has tested it yet.
 
 ## [0.3.0] - 2026-12-25
 

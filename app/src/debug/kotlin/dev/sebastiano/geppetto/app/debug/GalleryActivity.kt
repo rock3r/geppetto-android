@@ -130,6 +130,7 @@ private fun Scene(scene: String) = when (scene) {
     "settings-tailnet" -> Settings(TailnetState(hasKey = true, problem = TailnetProblem.KeyRefused))
     "tailnet-key" -> TailnetKeySheet(onKey = { null }, onDismiss = {})
     "tailnet" -> MacList(MacListState(macs.take(1), emptyList(), tailnet = TailnetSection(listOf(offer("office-imac", online = true), offer("mac-studio", online = true, studio), offer("old-macbook", online = false)), phoneIsOn = false)))
+    "tailnet-on" -> MacList(MacListState(macs.take(1), emptyList(), reach = mapOf("1" to Reach.ThisNetwork), tailnet = TailnetSection(listOf(offer("mac-studio", online = true, studio), offer("office-imac", online = true), offer("old-macbook", online = false)), phoneIsOn = true)))
     "tailnet-refused" -> MacList(MacListState(macs, emptyList(), tailnet = TailnetSection(problem = TailnetProblem.KeyRefused)))
     // The real report of this phone.
     "report" -> {

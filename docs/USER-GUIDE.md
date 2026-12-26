@@ -1,7 +1,7 @@
 # Geppetto user guide
 
 Geppetto shows your Mac on your Android phone and lets you control it. This guide takes you from the
-first setup to daily use. It describes version 0.3.0.
+first setup to daily use. It describes version 0.4.0.
 
 ![A Mac's desktop on a phone held sideways, with Geppetto's controls open](https://static.sebastiano.dev/public/30687881-9ab8-4399-9061-102be0b909d2.png)
 
@@ -229,9 +229,13 @@ admin or an IT admin of the tailnet. If you are not, ask an admin for a key, or 
 4. Copy the client secret. It starts with `tskey-client-`. Tailscale shows it only once.
 5. On the phone, open Geppetto's **Settings**, tap **Add a key** under **Tailscale**, and paste the secret.
 
+   <img src="https://static.sebastiano.dev/public/dd6c0e35-cb7b-4eba-863d-1f434be22780.png" alt="The sheet Add a Tailscale key, with a field for the client secret" width="300">
+
 The Mac list now has the section **On your tailnet**. It shows the Macs that you have not added yet, and which of them are
 online. Tap a Mac to add it. If you saved the same Mac before with its address at home, Geppetto adds the Tailscale address
 to it.
+
+<img src="https://static.sebastiano.dev/public/f6dccdfe-c96a-43a4-8e34-f15f3f4edcb0.png" alt="The Mac list, with the section On your tailnet and three Macs in it" width="300">
 
 To connect, Tailscale must be on, on the phone and on the Mac.
 
