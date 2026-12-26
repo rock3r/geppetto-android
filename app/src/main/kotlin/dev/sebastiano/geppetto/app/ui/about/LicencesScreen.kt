@@ -35,6 +35,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.mikepenz.aboutlibraries.Libs
 import com.mikepenz.aboutlibraries.ui.compose.LibraryDefaults
@@ -61,10 +62,10 @@ fun LicencesScreen(onBack: () -> Unit) {
         modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
         topBar = {
             LargeFlexibleTopAppBar(
-                title = { Text("Open-source licences") },
-                subtitle = { Text("Geppetto ${BuildConfig.VERSION_NAME}") },
+                title = { Text(stringResource(R.string.licences)) },
+                subtitle = { Text(stringResource(R.string.licences_version, BuildConfig.VERSION_NAME)) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
+                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back)) }
                 },
                 scrollBehavior = scroll,
             )
@@ -104,12 +105,10 @@ private fun Intro() {
             shape = RoundedCornerShape(20.dp),
         ) {
             Column(Modifier.fillMaxWidth().padding(20.dp)) {
-                Text("Built on open source", style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.licences_title), style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    "Geppetto is free software under the Apache License 2.0. Its Screen Sharing code is a Kotlin " +
-                        "port of Marionette, which builds on remotex and rootshell-vnc. These three come first. " +
-                        "After them is every library the app includes. Tap one to read its licence.",
+                    stringResource(R.string.licences_text),
                     style = MaterialTheme.typography.bodyMedium,
                 )
             }

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 package dev.sebastiano.geppetto.app.report
 
+import dev.sebastiano.geppetto.app.R
+import dev.sebastiano.geppetto.app.ui.UiText
 import java.io.File
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
@@ -33,19 +35,14 @@ data class ProblemReport(val name: String, val parts: List<ReportPart>, val abou
     }
 
     /** What it holds, in one sentence. */
-    val contents: String
+    val contents: UiText
         get() {
-            val sessions = when (val count = parts.count { it.fileName.startsWith("sessions/") }) {
-                0 -> "no sessions yet"
-                1 -> "a log of the last session"
-                else -> "logs of the last $count sessions"
-            }
-            return "Details of this phone, Geppetto's settings, $sessions, and Android's notes about Geppetto."
+            val count = parts.count { it.fileName.startsWith("sessions/") }
+            return if (count == 0) UiText(R.string.report_summary_no_sessions) else UiText.plural(R.plurals.report_summary, count)
         }
 
     /** The message an email starts with. */
-    val emailText: String
-        get() = "What did you do?\n\n\nWhat did you expect?\n\n\nWhat happened instead?\n\n\n---\n$about\n"
+    val emailText: UiText get() = UiText(R.string.report_email_text, about)
 
     companion object {
         const val EMAIL = "geppetto@sebastiano.dev"

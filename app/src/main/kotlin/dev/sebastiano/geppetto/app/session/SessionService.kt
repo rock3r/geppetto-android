@@ -67,8 +67,8 @@ class SessionService : Service() {
         fun notification(context: Context, macName: String, connected: Boolean): Notification {
             val manager = context.getSystemService(NotificationManager::class.java)
             manager.createNotificationChannel(
-                NotificationChannel(CHANNEL_ID, "Open sessions", NotificationManager.IMPORTANCE_LOW).apply {
-                    description = "Shown while Geppetto keeps a connection to a Mac open."
+                NotificationChannel(CHANNEL_ID, context.getString(R.string.notification_channel), NotificationManager.IMPORTANCE_LOW).apply {
+                    description = context.getString(R.string.notification_channel_detail)
                     setShowBadge(false)
                 },
             )
@@ -80,14 +80,14 @@ class SessionService : Service() {
             val disconnect = Intent(context, SessionService::class.java).setAction(ACTION_DISCONNECT)
             return NotificationCompat.Builder(context, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_session)
-                .setContentTitle(if (connected) "Connected to $macName" else "Connecting to $macName")
-                .setContentText(if (connected) "The session stays open for 3 minutes while you use other apps." else "Waiting for the Mac's screen.")
+                .setContentTitle(if (connected) context.getString(R.string.notification_connected, macName) else context.getString(R.string.notification_connecting, macName))
+                .setContentText(if (connected) context.getString(R.string.notification_connected_text) else context.getString(R.string.notification_connecting_text))
                 .setOngoing(true)
                 .setSilent(true)
                 .setCategory(NotificationCompat.CATEGORY_SERVICE)
                 .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
                 .setContentIntent(PendingIntent.getActivity(context, 0, open, PendingIntent.FLAG_IMMUTABLE))
-                .addAction(0, "Disconnect", PendingIntent.getService(context, 1, disconnect, PendingIntent.FLAG_IMMUTABLE))
+                .addAction(0, context.getString(R.string.disconnect), PendingIntent.getService(context, 1, disconnect, PendingIntent.FLAG_IMMUTABLE))
                 .build()
         }
     }

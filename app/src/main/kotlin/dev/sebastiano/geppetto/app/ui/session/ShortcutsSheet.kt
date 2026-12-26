@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package dev.sebastiano.geppetto.app.ui.session
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -42,11 +43,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import dev.sebastiano.geppetto.app.R
 import dev.sebastiano.geppetto.app.shortcuts.KeyCombo
 import dev.sebastiano.geppetto.app.shortcuts.MacAction
 import dev.sebastiano.geppetto.app.shortcuts.MacModifier
@@ -83,20 +86,20 @@ fun ShortcutsSheet(
         contentWindowInsets = { WindowInsets.navigationBarsIgnoringVisibility.only(WindowInsetsSides.Bottom) },
     ) {
         Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Mac shortcuts", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
-            if (shortcuts != null) TextButton(onClick = { editing = !editing }) { Text(if (editing) "Done" else "Edit") }
+            Text(stringResource(R.string.shortcuts_title), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
+            if (shortcuts != null) TextButton(onClick = { editing = !editing }) { Text(if (editing) stringResource(R.string.done) else stringResource(R.string.edit)) }
         }
         if (shortcuts == null) {
             Row(Modifier.padding(24.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
                 CircularProgressIndicator()
-                Text("Reading this Mac's shortcut settings…", style = MaterialTheme.typography.bodyLarge)
+                Text(stringResource(R.string.shortcuts_reading), style = MaterialTheme.typography.bodyLarge)
             }
             return@ModalBottomSheet
         }
         val note = if (editing) {
-            "Untick an action to hide it. Tap an action to change its keys. Changes are kept for this Mac on this phone."
+            stringResource(R.string.shortcuts_edit_hint)
         } else {
-            shortcuts.note
+            shortcuts.note?.text()
         }
         note?.let {
             Text(
@@ -110,26 +113,28 @@ fun ShortcutsSheet(
             LazyColumn(contentPadding = PaddingValues(bottom = 16.dp)) {
                 items(MacAction.entries.toList(), key = { it.name }) { action ->
                     val combo = edits.comboFor(action, shortcuts)
+                    val name = action.label.text()
+                    val show = stringResource(R.string.shortcuts_show, name)
                     Row(
                         Modifier
                             .fillMaxWidth()
                             .heightIn(min = 56.dp)
-                            .clickable(role = Role.Button, onClickLabel = "Change the keys for ${action.label}") { changing = action }
+                            .clickable(role = Role.Button, onClickLabel = stringResource(R.string.shortcuts_change, name)) { changing = action }
                             .padding(start = 12.dp, end = 24.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Checkbox(
                             checked = action !in edits.hidden,
                             onCheckedChange = { onEditsChange(edits.hiding(action, !it)) },
-                            modifier = Modifier.semantics { contentDescription = "Show ${action.label}" },
+                            modifier = Modifier.semantics { contentDescription = show },
                         )
-                        Text(action.label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                        Text(name, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
                         if (combo == null) {
-                            Text("Not set", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(stringResource(R.string.shortcuts_not_set), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         } else {
                             if (action in edits.combos) {
                                 Text(
-                                    "Yours",
+                                    stringResource(R.string.shortcuts_yours),
                                     style = MaterialTheme.typography.labelLarge,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.padding(end = 8.dp),
@@ -142,7 +147,7 @@ fun ShortcutsSheet(
                 if (!edits.isEmpty) {
                     item {
                         TextButton(onClick = { onEditsChange(ShortcutEdits()) }, modifier = Modifier.padding(horizontal = 12.dp)) {
-                            Text("Undo all my changes")
+                            Text(stringResource(R.string.shortcuts_undo))
                         }
                     }
                 }
@@ -151,7 +156,7 @@ fun ShortcutsSheet(
             val offered = edits.applyTo(shortcuts)
             if (offered.isEmpty()) {
                 Text(
-                    "No actions to show. Tap Edit to show some, or to give them keys.",
+                    stringResource(R.string.shortcuts_none),
                     style = MaterialTheme.typography.bodyLarge,
                     modifier = Modifier.padding(24.dp),
                 )
@@ -170,14 +175,14 @@ fun ShortcutsSheet(
                         Modifier
                             .fillMaxWidth()
                             .heightIn(min = 56.dp)
-                            .clickable(role = Role.Button, onClickLabel = "Send ${combo.text} to the Mac") {
+                            .clickable(role = Role.Button, onClickLabel = stringResource(R.string.shortcuts_send, combo.words())) {
                                 onPick(combo)
                                 onDismiss()
                             }
                             .padding(horizontal = 24.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(action.label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                        Text(action.label.text(), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
                         KeyCaps(combo, Modifier.padding(start = 16.dp))
                     }
                 }
@@ -203,11 +208,29 @@ fun ShortcutsSheet(
     }
 }
 
+/** The words on a key. Only the space bar has any that depend on the language. */
+@Composable
+private fun keyLabel(label: String) = if (label == ShortcutKey.SPACE) stringResource(R.string.key_space) else label
+
+/** The combination the way macOS writes it. */
+@Composable
+private fun KeyCombo.words() = MacModifier.entries.filter { it in modifiers }.joinToString("") { it.symbol } + keyLabel(label)
+
+@get:StringRes
+private val MacModifier.title: Int
+    get() = when (this) {
+        MacModifier.Control -> R.string.key_control
+        MacModifier.Option -> R.string.key_option
+        MacModifier.Shift -> R.string.key_shift
+        MacModifier.Command -> R.string.key_command
+    }
+
 /** A key combination, drawn as the keys to press. */
 @Composable
 private fun KeyCaps(combo: KeyCombo, modifier: Modifier = Modifier) {
-    val keys = MacModifier.entries.filter { it in combo.modifiers }.map { it.symbol } + combo.label
-    Row(modifier.clearAndSetSemantics { contentDescription = combo.text }, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+    val keys = MacModifier.entries.filter { it in combo.modifiers }.map { it.symbol } + keyLabel(combo.label)
+    val words = combo.words()
+    Row(modifier.clearAndSetSemantics { contentDescription = words }, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         for (label in keys) {
             Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest) {
                 Box(Modifier.sizeIn(minWidth = 34.dp, minHeight = 34.dp).padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
@@ -240,54 +263,55 @@ private fun ComboDialog(
     var typed by remember { mutableStateOf(key?.takeIf { it !in ShortcutKey.named }?.label ?: "") }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(action.label) },
+        title = { Text(action.label.text()) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Keys: " + (key?.let { comboOf(it, modifiers).text } ?: "choose a key"), style = MaterialTheme.typography.titleMedium)
-                Text("Modifiers", style = MaterialTheme.typography.labelLarge)
+                Text(key?.let { stringResource(R.string.shortcuts_keys, comboOf(it, modifiers).words()) } ?: stringResource(R.string.shortcuts_no_key), style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.shortcuts_modifiers), style = MaterialTheme.typography.labelLarge)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (modifier in MacModifier.entries) {
                         FilterChip(
                             selected = modifier in modifiers,
                             onClick = { modifiers = if (modifier in modifiers) modifiers - modifier else modifiers + modifier },
-                            label = { Text("${modifier.symbol} ${modifier.name}") },
+                            label = { Text("${modifier.symbol} ${stringResource(modifier.title)}") },
                         )
                     }
                 }
-                Text("Key", style = MaterialTheme.typography.labelLarge)
+                Text(stringResource(R.string.shortcuts_key), style = MaterialTheme.typography.labelLarge)
                 OutlinedTextField(
                     value = typed,
                     onValueChange = { text ->
                         typed = text.takeLast(1)
                         typed.singleOrNull()?.let(ShortcutKey::character)?.let { key = it }
                     },
-                    label = { Text("A letter, digit or sign") },
+                    label = { Text(stringResource(R.string.shortcuts_character)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Text("Or a named key:", style = MaterialTheme.typography.bodyMedium)
+                Text(stringResource(R.string.shortcuts_named_key), style = MaterialTheme.typography.bodyMedium)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (named in ShortcutKey.named) {
+                        val description = named.description?.text() ?: keyLabel(named.label)
                         FilterChip(
                             selected = key == named,
                             onClick = {
                                 key = named
                                 typed = ""
                             },
-                            label = { Text(named.label) },
-                            modifier = Modifier.semantics { contentDescription = named.description },
+                            label = { Text(keyLabel(named.label)) },
+                            modifier = Modifier.semantics { contentDescription = description },
                         )
                     }
                 }
             }
         },
         confirmButton = {
-            TextButton(onClick = { key?.let { onSave(comboOf(it, modifiers)) } }, enabled = key != null) { Text("Save") }
+            TextButton(onClick = { key?.let { onSave(comboOf(it, modifiers)) } }, enabled = key != null) { Text(stringResource(R.string.save)) }
         },
         dismissButton = {
             Row {
-                if (isCustom) TextButton(onClick = onUseMacs) { Text("Use the Mac's") }
-                TextButton(onClick = onDismiss) { Text("Cancel") }
+                if (isCustom) TextButton(onClick = onUseMacs) { Text(stringResource(R.string.shortcuts_use_macs)) }
+                TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
             }
         },
     )

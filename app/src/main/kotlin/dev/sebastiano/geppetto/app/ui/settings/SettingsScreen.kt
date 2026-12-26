@@ -43,11 +43,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.sebastiano.geppetto.app.BuildConfig
+import dev.sebastiano.geppetto.app.R
 import dev.sebastiano.geppetto.app.ui.session.DisplaySize
 
 /** The app's settings, in groups. */
@@ -80,9 +82,9 @@ fun SettingsScreen(
         modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
         topBar = {
             LargeFlexibleTopAppBar(
-                title = { Text("Settings") },
+                title = { Text(stringResource(R.string.settings)) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
+                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back)) }
                 },
                 scrollBehavior = scroll,
             )
@@ -95,48 +97,46 @@ fun SettingsScreen(
                 Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(horizontal = 16.dp).padding(top = 16.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(28.dp),
             ) {
-                SettingsGroup("Mac display", { DisplaySizeSection(displaySize, onDisplaySizeChange) })
+                SettingsGroup(stringResource(R.string.settings_display), { DisplaySizeSection(displaySize, onDisplaySizeChange) })
                 SettingsGroup(
-                    "Sound",
+                    stringResource(R.string.settings_sound),
                     {
                         SwitchRow(
-                            title = "Play the Mac's sound",
-                            detail = "The Mac's sound plays on this phone during a session, together with anything the phone plays already.",
+                            title = stringResource(R.string.settings_play_sound),
+                            detail = stringResource(R.string.settings_play_sound_detail),
                             checked = playSound,
                             onChange = onPlaySoundChange,
                         )
                     },
                 )
                 SettingsGroup(
-                    "Keyboard",
+                    stringResource(R.string.settings_keyboard),
                     {
                         SwitchRow(
-                            title = "Autocorrect and suggestions",
-                            detail = "Your phone's keyboard corrects words as you type on the Mac. With Geppetto Helper, " +
-                                "password fields and terminals get plain keys. Without it, turn this off before you type there.",
+                            title = stringResource(R.string.settings_autocorrect),
+                            detail = stringResource(R.string.settings_autocorrect_detail),
                             checked = autocorrect,
                             onChange = onAutocorrectChange,
                         )
                     },
                 )
                 SettingsGroup(
-                    "Sharing and passwords",
+                    stringResource(R.string.settings_sharing),
                     {
                         SwitchRow(
-                            title = "Share the clipboard",
-                            detail = "Text and pictures you copy on the Mac arrive on this phone, and what you copy here goes to the Mac. " +
-                                "Passwords copied here are never sent.",
+                            title = stringResource(R.string.settings_clipboard),
+                            detail = stringResource(R.string.settings_clipboard_detail),
                             checked = shareClipboard,
                             onChange = onShareClipboardChange,
                         )
                     },
                     {
                         SwitchRow(
-                            title = "Confirm before using a saved password",
+                            title = stringResource(R.string.settings_confirm),
                             detail = if (canConfirm) {
-                                "Asks for your fingerprint, face or screen lock each time. Changing this forgets saved passwords."
+                                stringResource(R.string.settings_confirm_detail)
                             } else {
-                                "Set up a fingerprint, face or screen lock on this phone to use this."
+                                stringResource(R.string.settings_confirm_no_lock)
                             },
                             checked = confirmPasswords,
                             onChange = onConfirmPasswordsChange,
@@ -145,24 +145,23 @@ fun SettingsScreen(
                     },
                 )
                 if (pairedHelpers.isEmpty()) {
-                    SettingsGroup("Geppetto Helper", { Note("Not paired with any Mac. To pair, open the controls during a session and tap Helper.") })
+                    SettingsGroup(stringResource(R.string.geppetto_helper), { Note(stringResource(R.string.settings_no_helpers)) })
                 } else {
                     SettingsGroup(
-                        "Geppetto Helper",
+                        stringResource(R.string.geppetto_helper),
                         *pairedHelpers.map { (id, description) -> @Composable { HelperRow(description) { onForgetHelper(id) } } }.toTypedArray(),
                     )
                 }
-                SettingsGroup("Help", { LinkRow("Report a problem", onReport) })
+                SettingsGroup(stringResource(R.string.settings_help), { LinkRow(stringResource(R.string.report_problem), onReport) })
                 SettingsGroup(
-                    "About",
+                    stringResource(R.string.settings_about),
                     {
                         Note(
-                            "Geppetto ${BuildConfig.VERSION_NAME}, under the Apache License 2.0. Parts of it are a Kotlin port of " +
-                                "Marionette by Turing Software.",
+                            stringResource(R.string.settings_about_text, BuildConfig.VERSION_NAME),
                         )
                     },
-                    { LinkRow("Open-source licences", onOpenLicences) },
-                    { LinkRow("Geppetto's licence") { showLicence = true } },
+                    { LinkRow(stringResource(R.string.licences), onOpenLicences) },
+                    { LinkRow(stringResource(R.string.settings_own_licence)) { showLicence = true } },
                 )
             }
         }
@@ -214,7 +213,7 @@ internal fun SwitchRow(title: String, detail: String, checked: Boolean, onChange
 private fun HelperRow(description: String, onForget: () -> Unit) {
     Row(Modifier.padding(start = 20.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(description, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-        TextButton(onClick = onForget) { Text("Forget") }
+        TextButton(onClick = onForget) { Text(stringResource(R.string.settings_forget)) }
     }
 }
 
@@ -248,8 +247,8 @@ private fun LicenceDialog(onDismiss: () -> Unit) {
     }
     AlertDialog(
         onDismissRequest = onDismiss,
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
-        title = { Text("Apache License 2.0") },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) } },
+        title = { Text(stringResource(R.string.apache_licence)) },
         text = { Text(text, style = MaterialTheme.typography.bodySmall, modifier = Modifier.verticalScroll(rememberScrollState())) },
     )
 }

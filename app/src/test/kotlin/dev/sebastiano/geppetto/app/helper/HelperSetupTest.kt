@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 package dev.sebastiano.geppetto.app.helper
 
+import dev.sebastiano.geppetto.app.R
 import dev.sebastiano.geppetto.app.helper.HelperSetup.Step
+import dev.sebastiano.geppetto.app.ui.UiText
 import dev.sebastiano.geppetto.session.engine.FileTransferFailure
 import dev.sebastiano.geppetto.session.engine.UploadFolder
 import dev.sebastiano.geppetto.session.engine.UploadSource
@@ -60,7 +62,7 @@ class HelperSetupTest {
         override fun retry() = onRetry(++retries)
 
         var onLook: () -> Unit = {}
-        override suspend fun lookNow(): String? {
+        override suspend fun lookNow(): UiText? {
             onLook()
             return null
         }
@@ -189,7 +191,7 @@ class HelperSetupTest {
     fun aRequestThatShowsNoCodeSaysSo() = runTest {
         link.status.value = canPair.copy(takesRequests = true)
         val setup = setup()
-        val noCode = HelperSetup.CodeRequest(problem = "The Mac did not show a code.")
+        val noCode = HelperSetup.CodeRequest(problem = UiText(R.string.pair_no_code))
         assertFalse("no answer in time", setup.showCode())
         assertEquals(noCode, setup.codeRequest.value)
         requestError = IllegalStateException()
@@ -215,7 +217,7 @@ class HelperSetupTest {
     fun theCardGoesAwayWhenThePairedHelperCannotBeReached() = runTest {
         link.status.value = canPair.copy(showsCode = true)
         val setup = setup()
-        link.status.value = HelperStatus.Failed("Could not connect to the helper on Coso.")
+        link.status.value = HelperStatus.Failed(UiText(R.string.helper_not_connected, "Coso"))
         runCurrent()
         assertNull(setup.step.value)
     }
@@ -252,13 +254,13 @@ class HelperSetupTest {
         assertEquals(Step.OfferUpdate("0.1.9", "0.2.0"), setup.step.value)
         assertNull(link.received)
         // The old one still answers the first time; the new one does the second time.
-        link.onUpdate = { link.status.value = HelperStatus.Failed("The helper disconnected.") }
+        link.onUpdate = { link.status.value = HelperStatus.Failed(UiText(R.string.helper_disconnected)) }
         link.onRetry = { link.status.value = connected(if (it == 1) "0.1.9" else "0.2.0") }
         setup.update()
         advanceTimeBy(30_000)
         assertEquals(zippedApp().size, link.received?.size)
         assertEquals(2, link.retries)
-        assertEquals(Step.Done("Geppetto Helper is now version 0.2.0."), setup.step.value)
+        assertEquals(Step.Done(UiText(R.string.setup_updated, "0.2.0")), setup.step.value)
         assertTrue(uploads.isEmpty())
     }
 
@@ -269,14 +271,14 @@ class HelperSetupTest {
         link.onUpdate = { throw HelperException.Remote("update-refused", "the new helper is not signed by the same developer") }
         setup.update()
         runCurrent()
-        assertEquals("The helper was not updated: the new helper is not signed by the same developer.", (setup.step.value as Step.Failed).message)
+        assertEquals(Step.Failed(UiText(R.string.setup_not_updated, "The new helper is not signed by the same developer.")), setup.step.value)
         assertEquals("the old helper keeps its connection", 0, link.retries)
 
         link.onUpdate = {}
         link.onRetry = { link.status.value = HelperStatus.NotFound }
         setup.update()
         advanceTimeBy(120_000)
-        assertTrue((setup.step.value as Step.Failed).message.contains("does not answer"))
+        assertEquals(Step.Failed(UiText(R.string.setup_no_answer)), setup.step.value)
     }
 
     @Test
@@ -290,7 +292,7 @@ class HelperSetupTest {
         assertNull(link.received)
         // The user replaces it: the old one goes, and the new one is found.
         link.onRetry = { link.status.value = connected("0.2.0") }
-        link.status.value = HelperStatus.Failed("The helper disconnected.")
+        link.status.value = HelperStatus.Failed(UiText(R.string.helper_disconnected))
         advanceUntilIdle()
         advanceTimeBy(5_000)
         assertNull(setup.step.value)
@@ -371,7 +373,7 @@ class HelperSetupTest {
         appError = java.io.IOException("The Mac is full")
         setup.install()
         runCurrent()
-        assertEquals("The helper could not be copied: The Mac is full.", (setup.step.value as Step.Failed).message)
+        assertEquals(Step.Failed(UiText(R.string.setup_not_copied, "The Mac is full.")), setup.step.value)
     }
 
     @Test

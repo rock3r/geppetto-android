@@ -2,8 +2,10 @@
 package dev.sebastiano.geppetto.app.helper
 
 import android.os.Build
+import dev.sebastiano.geppetto.app.R
 import dev.sebastiano.geppetto.app.data.MacAddress
 import dev.sebastiano.geppetto.app.shortcuts.ShortcutSet
+import dev.sebastiano.geppetto.app.ui.UiText
 import java.io.IOException
 import java.net.InetAddress
 import kotlin.time.Duration.Companion.seconds
@@ -47,7 +49,7 @@ sealed interface HelperStatus {
     ) : HelperStatus
 
     /** A paired helper could not be reached or refused this phone. */
-    data class Failed(val message: String) : HelperStatus
+    data class Failed(val message: UiText) : HelperStatus
 }
 
 /**
@@ -154,10 +156,9 @@ class HelperLink(
     }
 
     /** Looks for the helper at the user's request. Returns a message for the user if none answers. */
-    override suspend fun lookNow(): String? {
+    override suspend fun lookNow(): UiText? {
         if (askNow() || _status.value != HelperStatus.NotFound) return null
-        return "No helper answered at ${macHost()}. On the Mac, open Geppetto Helper so that it shows a code. It must be version 0.2.0 or later " +
-            "to pair over a VPN, and the VPN and the Mac’s firewall must let TCP ports ${HelperProbe.PORTS.first()} to ${HelperProbe.PORTS.last()} through."
+        return UiText(R.string.helper_no_answer, macHost(), HelperProbe.PORTS.first(), HelperProbe.PORTS.last())
     }
 
     private suspend fun addresses(): Set<String> = macAddresses ?: withContext(Dispatchers.IO) {
@@ -188,8 +189,8 @@ class HelperLink(
     }
 
     /** Pairs with the helper using the code its menu shows. Returns a message for the user on failure. */
-    suspend fun pair(code: String): String? {
-        val helper = (_status.value as? HelperStatus.CanPair)?.helper ?: return "The helper is not open for pairing."
+    suspend fun pair(code: String): UiText? {
+        val helper = (_status.value as? HelperStatus.CanPair)?.helper ?: return UiText(R.string.helper_not_pairing)
         val paired = try {
             log("helper: pairing on port ${helper.port}")
             HelperPairing.pair(helper.host, helper.port, code, phoneName, store, helper.helperId)
@@ -219,7 +220,7 @@ class HelperLink(
             return@withLock
         } catch (error: Exception) {
             log("helper: could not connect: $error")
-            _status.value = HelperStatus.Failed("Could not connect to the helper on ${paired.computerName}.")
+            _status.value = HelperStatus.Failed(UiText(R.string.helper_not_connected, paired.computerName))
             return@withLock
         }
         client = connected
@@ -257,7 +258,7 @@ class HelperLink(
                 this.client = null
                 _focus.value = null
                 log("helper: disconnected")
-                _status.value = HelperStatus.Failed("The helper disconnected.")
+                _status.value = HelperStatus.Failed(UiText(R.string.helper_disconnected))
             }
             is HelperEvent.Other -> Unit
         }
@@ -313,12 +314,12 @@ internal fun matchHelper(resolved: List<ResolvedHelper>, macName: String, macAdd
 }
 
 /** Why pairing failed, for the user. */
-internal fun whyNotPaired(error: Exception): String = when (error) {
+internal fun whyNotPaired(error: Exception): UiText = when (error) {
     is HelperException.WrongCode ->
-        if (error.triesLeft > 0) "That code is wrong. ${error.triesLeft} tries left." else "That code is wrong. Choose Pair a Phone on the Mac again."
-    is HelperException.PairingClosed -> "Pairing has closed on the Mac. Choose Pair a Phone again."
-    is HelperException.Busy -> "Another phone is pairing with this Mac. Try again in a moment."
-    is HelperException.NotAuthenticated -> "The helper could not prove itself. Check that you typed the code from the right Mac."
-    is IllegalArgumentException -> "The code has six digits."
-    else -> "Could not reach the helper: ${error.message}"
+        if (error.triesLeft > 0) UiText.plural(R.plurals.pair_wrong_code, error.triesLeft) else UiText(R.string.pair_wrong_code_last)
+    is HelperException.PairingClosed -> UiText(R.string.pair_closed)
+    is HelperException.Busy -> UiText(R.string.pair_busy)
+    is HelperException.NotAuthenticated -> UiText(R.string.pair_not_proved)
+    is IllegalArgumentException -> UiText(R.string.pair_six_digits)
+    else -> UiText(R.string.pair_unreachable, error.message ?: error.javaClass.simpleName)
 }

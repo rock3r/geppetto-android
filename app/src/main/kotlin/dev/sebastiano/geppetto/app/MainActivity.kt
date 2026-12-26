@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package dev.sebastiano.geppetto.app
 
+import dev.sebastiano.geppetto.app.ui.UiText
 import dev.sebastiano.geppetto.app.ui.session.DisplaySize
 import kotlin.math.roundToInt
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -173,7 +174,7 @@ private fun App() {
                             !model.needsConfirmation(mac) -> connect(mac)
                             else -> {
                                 val cipher = model.cipherToOpen(mac)
-                                if (cipher == null) askToSignIn() else activity.confirmWithUser("Connect to ${mac.name}", cipher) { confirmed ->
+                                if (cipher == null) askToSignIn() else activity.confirmWithUser(activity.getString(R.string.confirm_connect, mac.name), cipher) { confirmed ->
                                     if (confirmed != null && model.openPassword(mac, confirmed)) connect(mac)
                                     else if (confirmed != null) askToSignIn()
                                 }
@@ -224,7 +225,7 @@ private fun App() {
                             val signedIn = mac.copy(username = username)
                             val toSeal = model.prepareSignIn(mac, username, password, remember)
                             signIn = null
-                            if (toSeal == null) connect(signedIn) else activity.confirmWithUser("Save the password for ${mac.name}", toSeal) { confirmed ->
+                            if (toSeal == null) connect(signedIn) else activity.confirmWithUser(activity.getString(R.string.confirm_save, mac.name), toSeal) { confirmed ->
                                 // Not confirmed: connect anyway, without saving the password.
                                 if (confirmed != null) model.finishSaving(mac, password, confirmed)
                                 connect(signedIn)
@@ -242,7 +243,7 @@ private fun App() {
                             scanned = code
                             backStack.remove(ScanKey)
                         }
-                        if (code == null) "This is another kind of code. Geppetto Helper shows the right one." else null
+                        if (code == null) UiText(R.string.scan_other_code) else null
                     },
                     onBack = { backStack.remove(ScanKey) },
                 )
@@ -324,7 +325,7 @@ private fun App() {
                         reconnecting = model.reconnecting.collectAsStateWithLifecycle().value,
                         onSignInAgain = {
                             backStack.remove(key)
-                            signInProblem = "The Mac did not accept that user name and password."
+                            signInProblem = activity.getString(R.string.sign_in_refused)
                             signIn = mac.id
                         },
                     )

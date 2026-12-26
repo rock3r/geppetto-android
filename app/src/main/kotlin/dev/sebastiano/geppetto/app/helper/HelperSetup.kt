@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 package dev.sebastiano.geppetto.app.helper
 
+import androidx.annotation.StringRes
+import dev.sebastiano.geppetto.app.R
+import dev.sebastiano.geppetto.app.session.text
+import dev.sebastiano.geppetto.app.ui.UiText
 import dev.sebastiano.geppetto.session.engine.FileTransferFailure
 import dev.sebastiano.geppetto.session.engine.UploadFolder
 import dev.sebastiano.geppetto.session.engine.UploadSource
@@ -31,7 +35,7 @@ interface HelperConnection {
     fun retry()
 
     /** Asks the Mac's address for the helper at once. Returns a message for the user if none answers. */
-    suspend fun lookNow(): String?
+    suspend fun lookNow(): UiText?
 }
 
 /**
@@ -62,7 +66,7 @@ class HelperSetup(
         data object Offer : Step
 
         /** [progress] is from 0 to 1, or `null` while it is unknown. */
-        data class Working(val message: String, val progress: Float?) : Step
+        data class Working(val message: UiText, val progress: Float?) : Step
 
         /** The app is in the Mac's Applications folder, or its zip is in Downloads. Only the user can open it. */
         data class OpenOnMac(val fileName: String, val inApplications: Boolean) : Step
@@ -72,9 +76,9 @@ class HelperSetup(
 
         data class OfferUpdate(val from: String?, val to: String) : Step
 
-        data class Done(val message: String) : Step
+        data class Done(val message: UiText) : Step
 
-        data class Failed(val message: String) : Step
+        data class Failed(val message: UiText) : Step
     }
 
     private val _step = MutableStateFlow<Step?>(null)
@@ -98,7 +102,7 @@ class HelperSetup(
     val codeRequest: StateFlow<CodeRequest> = _codeRequest.asStateFlow()
 
     /** [problem] is why the last try showed no code, for the user. */
-    data class CodeRequest(val running: Boolean = false, val problem: String? = null)
+    data class CodeRequest(val running: Boolean = false, val problem: UiText? = null)
 
     /** Call once the Mac's screen shows. */
     fun start() {
@@ -194,9 +198,9 @@ class HelperSetup(
         bundle != null && status is HelperStatus.Connected && isNewerVersion(bundle.version, status.version)
 
     /** Copies the helper to the Mac's Applications folder or, if this account may not write there, its zip to Downloads. */
-    fun install() = work("The helper could not be copied") { bundle ->
-        _step.value = Step.Working("Copying Geppetto Helper to the Mac…", null)
-        val progress = { part: Float -> _step.value = Step.Working("Copying Geppetto Helper to the Mac…", part) }
+    fun install() = work(R.string.setup_not_copied) { bundle ->
+        _step.value = Step.Working(UiText(R.string.setup_copying), null)
+        val progress = { part: Float -> _step.value = Step.Working(UiText(R.string.setup_copying), part) }
         _step.value = try {
             Step.OpenOnMac(uploadApp(withContext(io) { bundle.asApp() }, progress), inApplications = true)
         } catch (_: FileTransferFailure.Refused) {
@@ -210,10 +214,10 @@ class HelperSetup(
     fun update() {
         val status = link.status.value as? HelperStatus.Connected ?: return
         if (!status.updatesItself) return install()
-        work("The helper was not updated") { bundle ->
-            _step.value = Step.Working("Updating Geppetto Helper…", null)
-            link.update(withContext(io) { bundle.bytes() }) { _step.value = Step.Working("Updating Geppetto Helper…", it) }
-            _step.value = Step.Working("Geppetto Helper is starting again…", null)
+        work(R.string.setup_not_updated) { bundle ->
+            _step.value = Step.Working(UiText(R.string.setup_updating), null)
+            link.update(withContext(io) { bundle.bytes() }) { _step.value = Step.Working(UiText(R.string.setup_updating), it) }
+            _step.value = Step.Working(UiText(R.string.setup_restarting), null)
             val back = withTimeoutOrNull(RESTART_TIMEOUT) {
                 while (true) {
                     delay(RESTART_PAUSE)
@@ -225,14 +229,14 @@ class HelperSetup(
                 }
             }
             _step.value = if (back != null) {
-                Step.Done("Geppetto Helper is now version ${bundle.version}.")
+                Step.Done(UiText(R.string.setup_updated, bundle.version))
             } else {
-                Step.Failed("The new version is installed, but it does not answer. Open Geppetto Helper from the Mac’s Applications folder.")
+                Step.Failed(UiText(R.string.setup_no_answer))
             }
         }
     }
 
-    private fun work(failure: String, block: suspend (HelperBundle) -> Unit) {
+    private fun work(@StringRes failure: Int, block: suspend (HelperBundle) -> Unit) {
         val bundle = bundle ?: return
         if (work?.isActive == true) return
         work = scope.launch {
@@ -242,16 +246,20 @@ class HelperSetup(
                 throw error
             } catch (error: Exception) {
                 val why = when (error) {
+                    is FileTransferFailure -> error.text()
+                    is UnsupportedOperationException -> UiText(R.string.transfer_unsupported)
                     // Without the code, which is for logs.
-                    is HelperException.Remote -> error.message?.removePrefix("${error.code}: ")
-                    is FileTransferFailure, is HelperException -> error.message
-                    is UnsupportedOperationException -> "This connection can’t transfer files."
-                    else -> error.message ?: error.javaClass.simpleName
+                    is HelperException.Remote -> error.message?.removePrefix("${error.code}: ").asSentence(error)
+                    else -> error.message.asSentence(error)
                 }
-                _step.value = Step.Failed("$failure: ${why?.trimEnd('.')}.")
+                _step.value = Step.Failed(UiText(failure, why))
             }
         }
     }
+
+    /** What an error says about itself, which is always in English. */
+    private fun String?.asSentence(error: Exception): String =
+        (this ?: error.javaClass.simpleName).trimEnd('.').replaceFirstChar(Char::uppercase) + "."
 
     /** "Not now", or the result was read. The offer comes back with the next session. */
     fun dismiss() {
@@ -269,7 +277,7 @@ class HelperSetup(
         val OFFER_AFTER = 8.seconds
         val CODE_TIMEOUT = 12.seconds
         val CODE_LOOK = 500.milliseconds
-        const val NO_CODE = "The Mac did not show a code."
+        val NO_CODE = UiText(R.string.pair_no_code)
         val RESTART_PAUSE = 2.seconds
         val RESTART_LOOK = 8.seconds
         val RESTART_TIMEOUT = 45.seconds

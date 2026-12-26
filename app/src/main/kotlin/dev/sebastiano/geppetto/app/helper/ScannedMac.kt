@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 package dev.sebastiano.geppetto.app.helper
 
+import dev.sebastiano.geppetto.app.R
 import dev.sebastiano.geppetto.app.data.MacCode
 import dev.sebastiano.geppetto.app.data.SavedMac
+import dev.sebastiano.geppetto.app.ui.UiText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 
 /** A Mac from a scanned code, ready to save. [problem] says why its helper is not paired, if it is not. */
-data class ScannedMac(val mac: SavedMac, val problem: String?)
+data class ScannedMac(val mac: SavedMac, val problem: UiText?)
 
 /**
  * Pairs with the helper of a scanned [code], at whichever of its addresses answers, and makes the Mac to
@@ -44,10 +46,10 @@ suspend fun addScanned(
     return ScannedMac(result, problem)
 }
 
-private suspend fun pairWith(code: MacCode, phoneName: String, store: HelperPairingStore, ports: List<Int>): String? {
+private suspend fun pairWith(code: MacCode, phoneName: String, store: HelperPairingStore, ports: List<Int>): UiText? {
     val (address, port) = coroutineScope {
         code.addresses.map { async { HelperProbe.findById(it.address, code.helperId, ports)?.let { port -> it.address to port } } }.awaitAll()
-    }.firstNotNullOfOrNull { it } ?: return "The phone cannot reach it from this network. Use the Mac's network, or a VPN."
+    }.firstNotNullOfOrNull { it } ?: return UiText(R.string.scan_unreachable)
     // Paired already: then the helper can prove itself without the code, unless the Mac has forgotten this phone.
     store.helper(code.helperId)?.let { paired ->
         try {
@@ -64,7 +66,7 @@ private suspend fun pairWith(code: MacCode, phoneName: String, store: HelperPair
     } catch (error: CancellationException) {
         throw error
     } catch (error: Exception) {
-        if (error is HelperException.WrongCode || error is HelperException.PairingClosed) "The code is too old. Choose Pair a Phone on the Mac, and scan again."
+        if (error is HelperException.WrongCode || error is HelperException.PairingClosed) UiText(R.string.scan_too_old)
         else whyNotPaired(error)
     }
 }

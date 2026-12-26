@@ -2,7 +2,9 @@
 package dev.sebastiano.geppetto.app.ui.session
 
 import androidx.compose.ui.geometry.Rect
+import dev.sebastiano.geppetto.app.R
 import dev.sebastiano.geppetto.app.helper.HelperStatus
+import dev.sebastiano.geppetto.app.ui.UiText
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -10,7 +12,7 @@ import org.junit.Test
 
 class HelperIslandTest {
     private val connected = HelperStatus.Connected("Coso", focusWatched = true)
-    private val failed = HelperStatus.Failed("no")
+    private val failed = HelperStatus.Failed(UiText(R.string.helper_disconnected))
 
     @Test
     fun onlyALinkThatStartsOrIsLostIsNews() {

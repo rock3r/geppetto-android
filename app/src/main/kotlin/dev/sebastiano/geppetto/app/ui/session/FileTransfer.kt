@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 package dev.sebastiano.geppetto.app.ui.session
 
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import dev.sebastiano.geppetto.app.R
+import dev.sebastiano.geppetto.app.session.text
+import dev.sebastiano.geppetto.app.ui.UiText
 import dev.sebastiano.geppetto.app.ui.closeOnEscape
 import dev.sebastiano.geppetto.app.data.openUnstableInputStream
 import dev.sebastiano.geppetto.app.data.unstableQuery
@@ -70,11 +75,11 @@ import kotlinx.coroutines.withContext
 class FileTransferController(private val context: Context, private val scope: CoroutineScope) {
     /** What the transfer in progress is doing, or the last one's result. */
     sealed interface Status {
-        data class Running(val title: String, val progress: TransferProgress?) : Status
+        data class Running(val title: UiText, val progress: TransferProgress?) : Status
 
-        data class Done(val message: String) : Status
+        data class Done(val message: UiText) : Status
 
-        data class Failed(val message: String) : Status
+        data class Failed(val message: UiText) : Status
     }
 
     var status by mutableStateOf<Status?>(null)
@@ -92,7 +97,7 @@ class FileTransferController(private val context: Context, private val scope: Co
             try {
                 for ((index, uri) in uris.withIndex()) {
                     val source = withContext(Dispatchers.IO) { ContentSource.of(context, uri) }
-                    val title = if (uris.size == 1) "Sending ${source.name}" else "Sending ${source.name} (${index + 1} of ${uris.size})"
+                    val title = if (uris.size == 1) UiText(R.string.files_sending, source.name) else UiText(R.string.files_sending_of, source.name, index + 1, uris.size)
                     status = Status.Running(title, null)
                     try {
                         saved += session.uploadFile(source, directory) { status = Status.Running(title, it) }
@@ -101,11 +106,11 @@ class FileTransferController(private val context: Context, private val scope: Co
                     }
                 }
                 status = Status.Done(
-                    if (saved.size == 1) "Sent to $directory as “${saved.single()}”." else "Sent ${saved.size} files to $directory.",
+                    if (saved.size == 1) UiText(R.string.files_sent_one, directory, saved.single()) else UiText.plural(R.plurals.files_sent, saved.size, directory),
                 )
             } catch (error: CancellationException) {
                 status = Status.Failed(
-                    if (saved.isEmpty()) "Stopped. The Mac may keep part of the file." else "Stopped after ${saved.size} files.",
+                    if (saved.isEmpty()) UiText(R.string.files_stopped_partial) else UiText.plural(R.plurals.files_stopped_after, saved.size),
                 )
                 throw error
             } catch (error: Exception) {
@@ -120,7 +125,7 @@ class FileTransferController(private val context: Context, private val scope: Co
         if (path.isEmpty() || isRunning) return
         job = scope.launch {
             val name = path.trimEnd('/').substringAfterLast('/')
-            val title = "Getting $name"
+            val title = UiText(R.string.files_getting, name)
             status = Status.Running(title, null)
             val staging = File(context.cacheDir, "downloads").apply { mkdirs() }
             try {
@@ -138,9 +143,9 @@ class FileTransferController(private val context: Context, private val scope: Co
                         made.deleteRecursively()
                     }
                 }
-                status = Status.Done("Saved to $where.")
+                status = Status.Done(UiText(R.string.files_saved, where))
             } catch (error: CancellationException) {
-                status = Status.Failed("Stopped. Nothing was saved.")
+                status = Status.Failed(UiText(R.string.files_stopped))
                 throw error
             } catch (error: Exception) {
                 status = Status.Failed(describe(error))
@@ -156,10 +161,10 @@ class FileTransferController(private val context: Context, private val scope: Co
         if (!isRunning) status = null
     }
 
-    private fun describe(error: Exception): String = when (error) {
-        is FileTransferFailure -> error.message ?: "The transfer failed."
-        is UnsupportedOperationException -> "This connection can't transfer files."
-        else -> "The transfer failed: ${error.message ?: error.javaClass.simpleName}."
+    private fun describe(error: Exception): UiText = when (error) {
+        is FileTransferFailure -> error.text()
+        is UnsupportedOperationException -> UiText(R.string.transfer_unsupported)
+        else -> UiText(R.string.transfer_failed, error.message ?: error.javaClass.simpleName)
     }
 
     /**
@@ -228,7 +233,7 @@ class FileTransferController(private val context: Context, private val scope: Co
                     cursor.getColumnIndex("last_modified").takeIf { it >= 0 && !cursor.isNull(it) }
                         ?.let { modified = Instant.ofEpochMilli(cursor.getLong(it)) }
                 }
-                val fileName = safeName(name ?: uri.lastPathSegment ?: "File from Android")
+                val fileName = safeName(name ?: uri.lastPathSegment.orEmpty(), context)
                 val known = size
                 if (known != null && known >= 0) {
                     return ContentSource(fileName, known, modified, { resolver.openUnstableInputStream(uri) }, null)
@@ -239,8 +244,8 @@ class FileTransferController(private val context: Context, private val scope: Co
             }
 
             /** One path component the Mac accepts. */
-            private fun safeName(name: String): String =
-                name.replace('\u0000', '_').trim().ifEmpty { "File from Android" }.take(255)
+            private fun safeName(name: String, context: Context): String =
+                name.replace('\u0000', '_').trim().ifEmpty { context.getString(R.string.files_unnamed) }.take(255)
         }
     }
 
@@ -283,14 +288,13 @@ fun FilesSheet(
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text("Files", style = MaterialTheme.typography.headlineSmall)
+            Text(stringResource(R.string.files), style = MaterialTheme.typography.headlineSmall)
             if (!session.canTransferFiles) {
-                Text("This connection can't transfer files.", style = MaterialTheme.typography.bodyMedium)
+                Text(stringResource(R.string.transfer_unsupported), style = MaterialTheme.typography.bodyMedium)
             }
             TransferStatus(transfers)
             if (shared.isNotEmpty()) {
-                val what = if (shared.size == 1) "1 file" else "${shared.size} files"
-                Text("Shared with Geppetto: $what", style = MaterialTheme.typography.titleMedium)
+                Text(pluralStringResource(R.plurals.files_shared, shared.size, shared.size), style = MaterialTheme.typography.titleMedium)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
                         onClick = {
@@ -298,18 +302,18 @@ fun FilesSheet(
                             onSharedHandled()
                         },
                         enabled = session.canTransferFiles && !transfers.isRunning,
-                    ) { Text("Send to ${destination.trim().ifEmpty { "~/Downloads" }}") }
-                    OutlinedButton(onClick = onSharedHandled) { Text("Don't send") }
+                    ) { Text(stringResource(R.string.files_send_to, destination.trim().ifEmpty { "~/Downloads" })) }
+                    OutlinedButton(onClick = onSharedHandled) { Text(stringResource(R.string.do_not_send)) }
                 }
                 HorizontalDivider()
             }
 
-            Text("Send to the Mac", style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.files_send), style = MaterialTheme.typography.titleMedium)
             OutlinedTextField(
                 value = destination,
                 onValueChange = { destination = it },
-                label = { Text("Folder on the Mac") },
-                supportingText = { Text("The Mac makes the folder if it is missing. A taken name gets a number.") },
+                label = { Text(stringResource(R.string.files_folder)) },
+                supportingText = { Text(stringResource(R.string.files_folder_hint)) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
                 modifier = Modifier.fillMaxWidth(),
@@ -317,37 +321,36 @@ fun FilesSheet(
             Button(
                 onClick = { picker.launch(arrayOf("*/*")) },
                 enabled = session.canTransferFiles && !transfers.isRunning,
-            ) { Text("Choose files to send") }
+            ) { Text(stringResource(R.string.files_choose)) }
 
             HorizontalDivider()
-            Text("Get from the Mac", style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.files_get), style = MaterialTheme.typography.titleMedium)
             Text(
-                "Files are saved to Download/Geppetto on this phone. Screen Sharing can't list the Mac's folders, " +
-                    "so give the full path, or copy the files in Finder first.",
+                stringResource(R.string.files_get_text),
                 style = MaterialTheme.typography.bodyMedium,
             )
             val files = copied
             when {
-                files == null -> Text("Checking the Mac's clipboard…", style = MaterialTheme.typography.bodySmall)
+                files == null -> Text(stringResource(R.string.files_checking), style = MaterialTheme.typography.bodySmall)
                 files.isEmpty() -> Text(
-                    "No files are copied on the Mac. In Finder, select files and press Command-C, then open this sheet again.",
+                    stringResource(R.string.files_none_copied),
                     style = MaterialTheme.typography.bodySmall,
                 )
                 else -> {
-                    Text("Copied on the Mac:", style = MaterialTheme.typography.bodySmall)
+                    Text(stringResource(R.string.files_copied), style = MaterialTheme.typography.bodySmall)
                     for (path in files) {
                         OutlinedButton(
                             onClick = { transfers.fetch(session, path, home) },
                             enabled = session.canTransferFiles && !transfers.isRunning,
                             modifier = Modifier.fillMaxWidth(),
-                        ) { Text("Get “${path.trimEnd('/').substringAfterLast('/')}”", maxLines = 1) }
+                        ) { Text(stringResource(R.string.files_get_one, path.trimEnd('/').substringAfterLast('/')), maxLines = 1) }
                     }
                 }
             }
             OutlinedTextField(
                 value = fetchPath,
                 onValueChange = { fetchPath = it },
-                label = { Text("Path on the Mac") },
+                label = { Text(stringResource(R.string.files_path)) },
                 placeholder = { Text("~/Desktop/report.pdf") },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
@@ -356,7 +359,7 @@ fun FilesSheet(
             Button(
                 onClick = { transfers.fetch(session, fetchPath, home) },
                 enabled = session.canTransferFiles && !transfers.isRunning && fetchPath.isNotBlank(),
-            ) { Text("Get file or folder") }
+            ) { Text(stringResource(R.string.files_get_button)) }
             Spacer16()
         }
     }
@@ -373,16 +376,16 @@ private fun TransferStatus(transfers: FileTransferController) {
             Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Text(status.title, style = MaterialTheme.typography.bodyMedium)
+            Text(status.title.text(), style = MaterialTheme.typography.bodyMedium)
             val progress = status.progress
             val total = progress?.total
             if (progress != null && total != null && total > 0) {
                 LinearProgressIndicator(progress = { (progress.transferred.toFloat() / total).coerceIn(0f, 1f) }, Modifier.fillMaxWidth())
-                Text("${size(progress.transferred)} of ${size(total)}", style = MaterialTheme.typography.bodySmall)
+                Text(stringResource(R.string.files_progress, size(progress.transferred).text(), size(total).text()), style = MaterialTheme.typography.bodySmall)
             } else {
                 LinearProgressIndicator(Modifier.fillMaxWidth())
             }
-            TextButton(onClick = transfers::cancel) { Text("Stop") }
+            TextButton(onClick = transfers::cancel) { Text(stringResource(R.string.stop)) }
         }
         is FileTransferController.Status.Done, is FileTransferController.Status.Failed -> Row(
             Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
@@ -390,20 +393,20 @@ private fun TransferStatus(transfers: FileTransferController) {
         ) {
             val text = if (status is FileTransferController.Status.Done) status.message else (status as FileTransferController.Status.Failed).message
             Text(
-                text,
+                text.text(),
                 style = MaterialTheme.typography.bodyMedium,
                 color = if (status is FileTransferController.Status.Failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.weight(1f),
             )
-            TextButton(onClick = transfers::dismissResult) { Text("OK") }
+            TextButton(onClick = transfers::dismissResult) { Text(stringResource(R.string.ok)) }
         }
     }
 }
 
 /** A byte count for people: "512 KB", "3.4 MB". */
-internal fun size(bytes: Long): String = when {
-    bytes < 1000 -> "$bytes bytes"
-    bytes < 1_000_000 -> "%.0f KB".format(bytes / 1000.0)
-    bytes < 1_000_000_000 -> "%.1f MB".format(bytes / 1_000_000.0)
-    else -> "%.2f GB".format(bytes / 1_000_000_000.0)
+internal fun size(bytes: Long): UiText = when {
+    bytes < 1000 -> UiText(R.string.size_bytes, bytes)
+    bytes < 1_000_000 -> UiText(R.string.size_kb, "%.0f".format(bytes / 1000.0))
+    bytes < 1_000_000_000 -> UiText(R.string.size_mb, "%.1f".format(bytes / 1_000_000.0))
+    else -> UiText(R.string.size_gb, "%.2f".format(bytes / 1_000_000_000.0))
 }

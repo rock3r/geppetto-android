@@ -3,6 +3,7 @@ package dev.sebastiano.geppetto.app.ui.session
 
 import android.graphics.RectF
 import android.view.View
+import androidx.annotation.StringRes
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -47,6 +48,7 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -66,9 +68,9 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 
 /** What the island says about the helper. */
-enum class HelperNotice(val word: String, val sentence: String) {
-    Connected("Connected", "Geppetto Helper is connected"),
-    Disconnected("Disconnected", "Geppetto Helper is disconnected"),
+enum class HelperNotice(@field:StringRes val word: Int, @field:StringRes val sentence: Int) {
+    Connected(R.string.connected, R.string.island_connected),
+    Disconnected(R.string.disconnected, R.string.island_disconnected),
 }
 
 /**
@@ -169,14 +171,16 @@ internal fun HelperIsland(
         val density = LocalDensity.current
         val style = MaterialTheme.typography.labelLarge
         val measurer = rememberTextMeasurer()
+        val helper = stringResource(R.string.helper)
+        val notices = HelperNotice.entries.map { stringResource(it.word) }
         val safeTop = WindowInsets.safeDrawing.getTop(density)
         val width = constraints.maxWidth.toFloat()
         val camera = remember(width, safeTop, serial) { view.cameraHole() }
-        val shape = remember(camera, width, safeTop, density, style) {
+        val shape = remember(camera, width, safeTop, density, style, helper, notices) {
             with(density) {
                 // Both words fit, so the pill keeps its size when one follows the other.
-                val words = HelperNotice.entries.maxOf { measurer.measure(it.word, style, maxLines = 1).size.width }
-                val name = measurer.measure(NAME, style, maxLines = 1).size
+                val words = notices.maxOf { measurer.measure(it, style, maxLines = 1).size.width }
+                val name = measurer.measure(helper, style, maxLines = 1).size
                 val inset = END_INSET.toPx() + GAP.toPx()
                 val side = inset + max(words.toFloat(), ICON.toPx() + ICON_GAP.toPx() + name.width)
                 islandShape(
@@ -198,6 +202,8 @@ private fun Pill(shape: IslandShape, notice: HelperNotice, stage: IslandStage, o
     val grow by animateFloatAsState(if (stage == IslandStage.Closed) 0f else 1f, motion.defaultSpatialSpec(), label = "island grow")
     val content by animateFloatAsState(if (stage == IslandStage.Showing) 1f else 0f, motion.defaultEffectsSpec(), label = "island content")
     // The puppet hangs on its strings, or falls off them once there is something to see.
+    val sentence = stringResource(notice.sentence)
+    val open = stringResource(R.string.helper_open)
     val fall = remember(notice) { Animatable(0f) }
     LaunchedEffect(notice, stage) {
         if (notice == HelperNotice.Disconnected && stage == IslandStage.Showing) {
@@ -218,10 +224,10 @@ private fun Pill(shape: IslandShape, notice: HelperNotice, stage: IslandStage, o
             .pointerInput(Unit) { detectVerticalDragGestures { _, amount -> if (amount < -2f) currentOnDismiss() } }
             .clickable(onClick = onClick)
             .clearAndSetSemantics {
-                contentDescription = notice.sentence
+                contentDescription = sentence
                 liveRegion = LiveRegionMode.Polite
                 role = Role.Button
-                onClick("Open Geppetto Helper") {
+                onClick(open) {
                     onClick()
                     true
                 }
@@ -242,12 +248,12 @@ private fun Pill(shape: IslandShape, notice: HelperNotice, stage: IslandStage, o
                 } else {
                     Icon(painterResource(R.drawable.ic_session), contentDescription = null, tint = Color.White, modifier = Modifier.size(ICON))
                 }
-                Text(NAME, style = MaterialTheme.typography.labelLarge, color = Color.White, maxLines = 1, softWrap = false)
+                Text(stringResource(R.string.helper), style = MaterialTheme.typography.labelLarge, color = Color.White, maxLines = 1, softWrap = false)
             }
             Spacer(Modifier.weight(1f))
             Box(Modifier.width(side).padding(end = END_INSET), contentAlignment = Alignment.CenterEnd) {
                 Text(
-                    notice.word,
+                    stringResource(notice.word),
                     style = MaterialTheme.typography.labelLarge,
                     color = Color.White.copy(alpha = if (notice == HelperNotice.Connected) 1f else 0.75f),
                     maxLines = 1,
@@ -258,7 +264,6 @@ private fun Pill(shape: IslandShape, notice: HelperNotice, stage: IslandStage, o
     }
 }
 
-private const val NAME = "Helper"
 private const val CAPSULE_SHARE = 0.35f
 private const val GROW = 420L
 private const val HOLD = 3_200L

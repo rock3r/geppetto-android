@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 package dev.sebastiano.geppetto.app.ui.session
 
+import dev.sebastiano.geppetto.app.R
+import dev.sebastiano.geppetto.app.ui.UiText
 import kotlin.math.roundToInt
 
 /**
@@ -85,13 +87,13 @@ sealed interface DisplaySize {
         }
 
         /** Why the Mac cannot be asked for [size], in words for the user, or null when it can. */
-        fun problemWith(size: Fixed, decoderFits: (Int, Int) -> Boolean): String? = when {
-            size.longPoints < size.shortPoints -> "Put the longer side first."
-            size.shortPoints < MIN_SIDE -> "Each side needs at least $MIN_SIDE points."
-            size.longPoints > MAX_SIDE -> "Each side can have at most $MAX_SIDE points."
+        fun problemWith(size: Fixed, decoderFits: (Int, Int) -> Boolean): UiText? = when {
+            size.longPoints < size.shortPoints -> UiText(R.string.size_problem_order)
+            size.shortPoints < MIN_SIDE -> UiText(R.string.size_problem_small, MIN_SIDE)
+            size.longPoints > MAX_SIDE -> UiText(R.string.size_problem_large, MAX_SIDE)
             !decoderFits(size.longPoints * size.scale, size.shortPoints * size.scale) ->
-                if (size.retina) "This phone cannot show that many pixels. Turn off Retina or choose a smaller size."
-                else "This phone cannot show that many pixels. Choose a smaller size."
+                if (size.retina) UiText(R.string.size_problem_decoder_retina)
+                else UiText(R.string.size_problem_decoder)
             else -> null
         }
     }

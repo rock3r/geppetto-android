@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 package dev.sebastiano.geppetto.app.ui.session
 
+import dev.sebastiano.geppetto.app.R
+import dev.sebastiano.geppetto.app.ui.UiText
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -105,7 +107,7 @@ class DisplaySizingTest {
     fun sizesThePhoneCannotShowAreRefused() {
         val fits: (Int, Int) -> Boolean = { width, height -> width <= 4096 && height <= 4096 }
         assertEquals(null, DisplaySize.problemWith(DisplaySize.Fixed(1920, 1080, retina = true), fits))
-        assertTrue(DisplaySize.problemWith(DisplaySize.Fixed(2560, 1440, retina = true), fits)!!.contains("Retina"))
+        assertEquals(UiText(R.string.size_problem_decoder_retina), DisplaySize.problemWith(DisplaySize.Fixed(2560, 1440, retina = true), fits))
         assertEquals(null, DisplaySize.problemWith(DisplaySize.Fixed(2560, 1440, retina = false), fits))
         assertTrue(DisplaySize.problemWith(DisplaySize.Fixed(1080, 1920, retina = false), fits) != null)
     }

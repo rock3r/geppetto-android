@@ -52,9 +52,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import dev.sebastiano.geppetto.app.R
+import dev.sebastiano.geppetto.app.ui.UiText
 import java.util.concurrent.Executors
 import kotlinx.coroutines.awaitCancellation
 
@@ -66,11 +69,11 @@ private fun mayUseCamera(context: Context) = context.checkSelfPermission(Manifes
 /** Scans the code that Geppetto Helper shows on the Mac. [onRead] gets each code's text; it says what is wrong with it, or `null`. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ScanScreen(onRead: (String) -> String?, onBack: () -> Unit) {
+fun ScanScreen(onRead: (String) -> UiText?, onBack: () -> Unit) {
     val context = LocalContext.current
     var allowed by remember { mutableStateOf(mayUseCamera(context)) }
     var refused by remember { mutableStateOf(false) }
-    var problem by remember { mutableStateOf<String?>(null) }
+    var problem by remember { mutableStateOf<UiText?>(null) }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         allowed = granted
         refused = !granted
@@ -84,21 +87,21 @@ fun ScanScreen(onRead: (String) -> String?, onBack: () -> Unit) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Scan a code") },
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") } },
+                title = { Text(stringResource(R.string.scan_title)) },
+                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back)) } },
             )
         },
     ) { padding ->
         Column(Modifier.padding(padding).padding(horizontal = 16.dp).fillMaxSize(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Text(
-                "On the Mac, open the Geppetto Helper menu and choose Pair a Phone. Point the camera at the code.",
+                stringResource(R.string.scan_text),
                 style = MaterialTheme.typography.bodyLarge,
             )
             val picture = Modifier.weight(1f).padding(bottom = 16.dp)
             when {
                 allowed -> {
-                    problem?.let { Text(it, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.error) }
-                    Camera(onText = { problem = onRead(it) }, onFailure = { problem = "The camera does not work: $it" }, modifier = picture)
+                    problem?.let { Text(it.text(), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.error) }
+                    Camera(onText = { problem = onRead(it) }, onFailure = { problem = it }, modifier = picture)
                 }
                 refused -> CameraRefused(onOpenSettings = {
                     context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
@@ -112,15 +115,15 @@ fun ScanScreen(onRead: (String) -> String?, onBack: () -> Unit) {
 @Composable
 private fun CameraRefused(onOpenSettings: () -> Unit) {
     Text(
-        "Geppetto needs the camera for this, and uses it only on this screen. You can also go back and type the Mac's address.",
+        stringResource(R.string.scan_camera_refused),
         style = MaterialTheme.typography.bodyLarge,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
-    Button(onClick = onOpenSettings, shapes = ButtonDefaults.shapes(), modifier = Modifier.heightIn(min = 56.dp)) { Text("Open settings") }
+    Button(onClick = onOpenSettings, shapes = ButtonDefaults.shapes(), modifier = Modifier.heightIn(min = 56.dp)) { Text(stringResource(R.string.scan_open_settings)) }
 }
 
 @Composable
-private fun Camera(onText: (String) -> Unit, onFailure: (String) -> Unit, modifier: Modifier) {
+private fun Camera(onText: (String) -> Unit, onFailure: (UiText) -> Unit, modifier: Modifier) {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
     val currentOnText by rememberUpdatedState(onText)
@@ -132,7 +135,7 @@ private fun Camera(onText: (String) -> Unit, onFailure: (String) -> Unit, modifi
         } catch (error: Exception) {
             executor.shutdown()
             Log.w("Scan", "no camera", error)
-            onFailure(error.javaClass.simpleName)
+            onFailure(UiText(R.string.scan_camera_failed, error.javaClass.simpleName))
             return@LaunchedEffect
         }
         val preview = Preview.Builder().build().apply { setSurfaceProvider { request = it } }
@@ -156,7 +159,7 @@ private fun Camera(onText: (String) -> Unit, onFailure: (String) -> Unit, modifi
             awaitCancellation()
         } catch (error: IllegalArgumentException) {
             Log.w("Scan", "no usable camera", error)
-            onFailure("no usable camera")
+            onFailure(UiText(R.string.scan_no_camera))
         } finally {
             provider.unbind(preview, analysis)
             executor.shutdown()

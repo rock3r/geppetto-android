@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 package dev.sebastiano.geppetto.app.data
 
+import androidx.annotation.StringRes
+import dev.sebastiano.geppetto.app.R
+
 /** What a Mac looks like, for its icon. */
-enum class MacKind(/** For people who do not see the icon. */ val words: String) {
-    Laptop("laptop"), IMac("iMac"), Mini("Mac mini"), Studio("Mac Studio"), Pro("Mac Pro");
+enum class MacKind(/** For people who do not see the icon. */ @field:StringRes val words: Int) {
+    Laptop(R.string.kind_laptop), IMac(R.string.kind_imac), Mini(R.string.kind_mini), Studio(R.string.kind_studio), Pro(R.string.kind_pro);
 
     companion object {
         /** The kind of a [model] such as "MacBookPro18,2" or "Mac13,1"; `null` for one that is not known. */

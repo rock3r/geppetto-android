@@ -49,6 +49,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -96,6 +97,7 @@ fun ControlStrip(
     var shift by rememberSaveable { mutableFloatStateOf(0f) }
     var width by remember { mutableStateOf(0) }
     var ownWidth by remember { mutableStateOf(0) }
+    val handle = if (open) stringResource(R.string.controls_hide) else stringResource(R.string.controls_show)
     Box(modifier.fillMaxWidth().onSizeChanged { width = it.width }) {
         val limit = ((width - ownWidth) / 2f).coerceAtLeast(0f)
         Column(
@@ -125,33 +127,33 @@ fun ControlStrip(
                     FlowRow(Modifier.padding(6.dp), horizontalArrangement = Arrangement.Center) {
                         StripButton(
                             StageIcons.Keyboard,
-                            if (keyboardOpen) "Hide keyboard" else "Keyboard",
+                            if (keyboardOpen) stringResource(R.string.controls_hide_keyboard) else stringResource(R.string.controls_keyboard),
                             onKeyboard,
                             active = keyboardOpen,
-                            state = if (keyboardOpen) "Open" else "Closed",
+                            state = if (keyboardOpen) stringResource(R.string.controls_open) else stringResource(R.string.controls_closed),
                         )
-                        StripButton(StageIcons.Command, "Shortcuts", onShortcuts)
-                        StripButton(StageIcons.Files, "Files", onFiles)
-                        StripButton(ImageVector.vectorResource(R.drawable.ic_session), "Helper", onHelper, state = helperState, dot = helperNeedsUser)
+                        StripButton(StageIcons.Command, stringResource(R.string.controls_shortcuts), onShortcuts)
+                        StripButton(StageIcons.Files, stringResource(R.string.files), onFiles)
+                        StripButton(ImageVector.vectorResource(R.drawable.ic_session), stringResource(R.string.helper), onHelper, state = helperState, dot = helperNeedsUser)
                         // Says the mode the touch is in now; a tap switches to the other one.
                         StripButton(
                             if (trackpad) StageIcons.Trackpad else StageIcons.Direct,
-                            if (trackpad) "Trackpad" else "Direct",
+                            if (trackpad) stringResource(R.string.controls_trackpad) else stringResource(R.string.controls_direct),
                             { onTrackpad(!trackpad) },
-                            state = if (trackpad) "Trackpad mode" else "Direct mode",
+                            state = if (trackpad) stringResource(R.string.controls_trackpad_mode) else stringResource(R.string.controls_direct_mode),
                         )
                         if (externalScreenName != null) {
                             StripButton(
                                 if (showOnExternal) StageIcons.Phone else StageIcons.Screen,
-                                if (showOnExternal) "Show on phone" else "Show on external screen",
+                                if (showOnExternal) stringResource(R.string.controls_show_on_phone) else stringResource(R.string.controls_show_external),
                                 { onShowOnExternal(!showOnExternal) },
-                                state = if (showOnExternal) "Showing on $externalScreenName" else "Showing on this phone",
+                                state = if (showOnExternal) stringResource(R.string.controls_showing_external, externalScreenName) else stringResource(R.string.controls_showing_phone),
                             )
                         }
-                        if (zoomed) StripButton(StageIcons.Fit, "Fit", onFit)
-                        StripButton(StageIcons.Camera, "Screenshot", onScreenshot)
-                        StripButton(if (recording) StageIcons.Stop else StageIcons.Record, if (recording) "Stop recording" else "Record", onRecord, active = recording)
-                        StripButton(StageIcons.Close, "Disconnect", onDisconnect, active = true)
+                        if (zoomed) StripButton(StageIcons.Fit, stringResource(R.string.controls_fit), onFit)
+                        StripButton(StageIcons.Camera, stringResource(R.string.controls_screenshot), onScreenshot)
+                        StripButton(if (recording) StageIcons.Stop else StageIcons.Record, if (recording) stringResource(R.string.controls_stop_recording) else stringResource(R.string.controls_record), onRecord, active = recording)
+                        StripButton(StageIcons.Close, stringResource(R.string.disconnect), onDisconnect, active = true)
                     }
                 }
             }
@@ -161,7 +163,7 @@ fun ControlStrip(
                     .sizeIn(minWidth = 72.dp, minHeight = 48.dp)
                     .clip(RoundedCornerShape(bottomStart = 20.dp, bottomEnd = 20.dp))
                     .clickable(role = Role.Button) { onOpenChange(!open) }
-                    .semantics { contentDescription = if (open) "Hide session controls" else "Show session controls" },
+                    .semantics { contentDescription = handle },
                 contentAlignment = if (open) Alignment.Center else Alignment.TopCenter,
             ) {
                 Surface(
@@ -229,23 +231,23 @@ fun ExtraKeysRow(keyboard: KeyboardInput, modifier: Modifier = Modifier) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (!more) {
-                KeyButton("esc", "Escape") { keyboard.tap(KeyboardInput.ESCAPE) }
-                KeyButton("tab", "Tab") { keyboard.tap(KeyboardInput.TAB) }
+                KeyButton("esc", stringResource(R.string.key_escape)) { keyboard.tap(KeyboardInput.ESCAPE) }
+                KeyButton("tab", stringResource(R.string.key_tab)) { keyboard.tap(KeyboardInput.TAB) }
                 for (modifierKey in KeyboardInput.Modifier.entries) ModifierButton(keyboard, modifierKey)
-                KeyButton(StageIcons.Left, "Left arrow") { keyboard.tap(KeyboardInput.LEFT) }
-                KeyButton(StageIcons.Up, "Up arrow") { keyboard.tap(KeyboardInput.UP) }
-                KeyButton(StageIcons.Down, "Down arrow") { keyboard.tap(KeyboardInput.DOWN) }
-                KeyButton(StageIcons.Right, "Right arrow") { keyboard.tap(KeyboardInput.RIGHT) }
+                KeyButton(StageIcons.Left, stringResource(R.string.key_left)) { keyboard.tap(KeyboardInput.LEFT) }
+                KeyButton(StageIcons.Up, stringResource(R.string.key_up)) { keyboard.tap(KeyboardInput.UP) }
+                KeyButton(StageIcons.Down, stringResource(R.string.key_down)) { keyboard.tap(KeyboardInput.DOWN) }
+                KeyButton(StageIcons.Right, stringResource(R.string.key_right)) { keyboard.tap(KeyboardInput.RIGHT) }
             } else {
                 for (number in 1..12) KeyButton("F$number", "F$number") { keyboard.tap(KeyboardInput.F1 + number - 1) }
-                KeyButton(StageIcons.DeleteForward, "Delete forward") { keyboard.tap(KeyboardInput.DELETE) }
-                KeyButton("home", "Home") { keyboard.tap(KeyboardInput.HOME) }
-                KeyButton("end", "End") { keyboard.tap(KeyboardInput.END) }
-                KeyButton(StageIcons.PageUp, "Page up") { keyboard.tap(KeyboardInput.PAGE_UP) }
-                KeyButton(StageIcons.PageDown, "Page down") { keyboard.tap(KeyboardInput.PAGE_DOWN) }
+                KeyButton(StageIcons.DeleteForward, stringResource(R.string.key_delete_forward)) { keyboard.tap(KeyboardInput.DELETE) }
+                KeyButton("home", stringResource(R.string.key_home)) { keyboard.tap(KeyboardInput.HOME) }
+                KeyButton("end", stringResource(R.string.key_end)) { keyboard.tap(KeyboardInput.END) }
+                KeyButton(StageIcons.PageUp, stringResource(R.string.key_page_up)) { keyboard.tap(KeyboardInput.PAGE_UP) }
+                KeyButton(StageIcons.PageDown, stringResource(R.string.key_page_down)) { keyboard.tap(KeyboardInput.PAGE_DOWN) }
                 for (modifierKey in KeyboardInput.Modifier.entries) ModifierButton(keyboard, modifierKey)
             }
-            KeyButton(if (more) "abc" else "fn", if (more) "Show the main keys" else "Show F-keys and navigation keys") { more = !more }
+            KeyButton(if (more) "abc" else "fn", if (more) stringResource(R.string.keys_show_main) else stringResource(R.string.keys_show_more)) { more = !more }
         }
     }
 }
@@ -281,6 +283,12 @@ private val KeyboardInput.Modifier.icon: ImageVector
 @Composable
 private fun ModifierButton(keyboard: KeyboardInput, key: KeyboardInput.Modifier) {
     val latch = keyboard.latch(key)
+    val name = stringResource(key.description)
+    val state = when (latch) {
+        KeyboardInput.Latch.Off -> stringResource(R.string.latch_off)
+        KeyboardInput.Latch.Once -> stringResource(R.string.latch_once)
+        KeyboardInput.Latch.Locked -> stringResource(R.string.latch_locked)
+    }
     val colors = MaterialTheme.colorScheme
     Surface(
         onClick = { keyboard.toggle(key) },
@@ -296,13 +304,9 @@ private fun ModifierButton(keyboard: KeyboardInput, key: KeyboardInput.Modifier)
             KeyboardInput.Latch.Locked -> colors.onPrimary
         },
         modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).semantics {
-            contentDescription = key.description
+            contentDescription = name
             role = Role.Switch
-            stateDescription = when (latch) {
-                KeyboardInput.Latch.Off -> "Off"
-                KeyboardInput.Latch.Once -> "On for the next key"
-                KeyboardInput.Latch.Locked -> "Locked on"
-            }
+            stateDescription = state
         },
     ) {
         Box(Modifier.height(48.dp).padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {

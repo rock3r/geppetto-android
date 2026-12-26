@@ -26,7 +26,7 @@ import dev.sebastiano.geppetto.app.session.SessionService
 import dev.sebastiano.geppetto.app.shortcuts.ShortcutReader
 
 /** The app's long-lived objects. Small enough that a DI framework would cost more than it saves. */
-class AppGraph(private val context: Context) {
+class AppGraph(val context: Context) {
     val macStore = MacStore(context)
     val vault = CredentialVault(context)
     val settings = AppSettings(context)

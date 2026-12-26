@@ -155,30 +155,30 @@ fun SessionScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val recording = remember { ScreenRecording(context.applicationContext) }
-    fun stopRecording(why: String? = null) {
+    fun stopRecording(why: UiText? = null) {
         val saved = recording.stop()
         val text = when {
-            saved == null -> "Nothing was recorded"
-            why != null -> "$why Recording saved to $saved"
-            else -> "Recording saved to $saved"
+            saved == null -> UiText(R.string.recording_nothing)
+            why != null -> UiText(R.string.recording_saved_because, why, saved)
+            else -> UiText(R.string.recording_saved, saved)
         }
-        Toast.makeText(context, text, Toast.LENGTH_LONG).show()
+        Toast.makeText(context, text.text(context), Toast.LENGTH_LONG).show()
     }
     // A recording ends with the stream, and when the Mac's picture changes size (one MP4 track has one size).
     LaunchedEffect(streaming, session) {
-        if (!streaming && recording.isRecording) stopRecording("The session stopped.")
+        if (!streaming && recording.isRecording) stopRecording(UiText(R.string.recording_session_stopped))
     }
     LaunchedEffect(recording.isRecording) {
         while (recording.isRecording) {
             delay(500)
-            if (recording.needsStop) stopRecording("The Mac's screen changed size.")
+            if (recording.needsStop) stopRecording(UiText(R.string.recording_size_changed))
         }
     }
     DisposableEffect(Unit) { onDispose { if (recording.isRecording) recording.stop() } }
     // In the background the stream pauses, and Android may end the app before it comes back: an
     // unfinished file can't be played. Save the recording now.
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
-        if (recording.isRecording) stopRecording("Geppetto went to the background.")
+        if (recording.isRecording) stopRecording(UiText(R.string.recording_background))
     }
     val pointer = remember { PointerState(pointerMode) }
     // With the picture on another screen, this one is a trackpad: there is nothing here to point at.
@@ -232,7 +232,7 @@ fun SessionScreen(
     LaunchedEffect(streaming, sharedFiles) { if (streaming && sharedFiles.isNotEmpty()) filesOpen = true }
     val codeRequest = helperSetup?.codeRequest?.collectAsStateWithLifecycle()?.value ?: HelperSetup.CodeRequest()
     val pairing = PairActions(
-        onPair = { code -> if (helper == null) "The helper is not available." else helper.pair(code) },
+        onPair = { code -> if (helper == null) UiText(R.string.helper_unavailable) else helper.pair(code) },
         codeRequest = codeRequest,
         onShowCode = { helperSetup?.showCode() == true },
         onReadCode = { id -> helper?.readCode(id) { surface.view?.let { readQrCode(it) } } },
@@ -243,7 +243,7 @@ fun SessionScreen(
         spaces = helperSpaces,
         pairing = pairing,
         onRetry = { helper?.retry() },
-        onLook = { if (helper != null) helper.lookNow() else "The helper is not available." },
+        onLook = { if (helper != null) helper.lookNow() else UiText(R.string.helper_unavailable) },
         onInstall = helperSetup?.takeIf { it.bundledVersion != null && session.canTransferFiles }?.let {
             {
                 helperOpen = false
@@ -309,7 +309,7 @@ fun SessionScreen(
                 ExternalPicture(externalScreen, session, state as? SessionState.Streaming, surface, onGone = { onShowOnExternal(false) })
             }
             Text(
-                "The Mac is on ${externalScreen.name}. Use this screen as a trackpad.",
+                stringResource(R.string.external_hint, externalScreen.name),
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
@@ -320,10 +320,10 @@ fun SessionScreen(
         when (state) {
             is SessionState.SomeoneElseSignedIn -> AlertDialog(
                 onDismissRequest = onLeave,
-                title = { Text("${state.consoleUser} is using this Mac") },
-                text = { Text("You can open a session of your own. ${state.consoleUser} stays signed in and does not see your screen.") },
-                confirmButton = { Button(onClick = session::logInAsSelf) { Text("Use my own session") } },
-                dismissButton = { TextButton(onClick = onLeave) { Text("Cancel") } },
+                title = { Text(stringResource(R.string.someone_title, state.consoleUser)) },
+                text = { Text(stringResource(R.string.someone_text, state.consoleUser)) },
+                confirmButton = { Button(onClick = session::logInAsSelf) { Text(stringResource(R.string.someone_own_session)) } },
+                dismissButton = { TextButton(onClick = onLeave) { Text(stringResource(R.string.action_cancel)) } },
             )
             is SessionState.Streaming -> ControlStrip(
                 open = controlsOpen,
@@ -342,7 +342,7 @@ fun SessionScreen(
                     controlsOpen = false
                     helperOpen = true
                 },
-                helperState = helperStatus.summary(),
+                helperState = stringResource(helperStatus.summary()),
                 helperNeedsUser = helperSheet.needsUser(),
                 trackpad = pointerMode == PointerMode.Trackpad || showOnExternal,
                 onTrackpad = { on -> if (!showOnExternal) onPointerMode(if (on) PointerMode.Trackpad else PointerMode.Direct) },
@@ -359,7 +359,8 @@ fun SessionScreen(
                     val view = surface.view
                     if (view != null) scope.launch {
                         val saved = saveScreenshot(context, view, macName)
-                        Toast.makeText(context, if (saved != null) "Screenshot saved to $saved" else "Could not take a screenshot", Toast.LENGTH_SHORT).show()
+                        val text = if (saved != null) UiText(R.string.screenshot_saved, saved) else UiText(R.string.screenshot_failed)
+                        Toast.makeText(context, text.text(context), Toast.LENGTH_SHORT).show()
                     }
                 },
                 recording = recording.isRecording,
@@ -368,7 +369,7 @@ fun SessionScreen(
                     if (recording.isRecording) {
                         stopRecording()
                     } else if (!recording.start(session, macName)) {
-                        Toast.makeText(context, "Could not start recording", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, UiText(R.string.recording_failed).text(context), Toast.LENGTH_SHORT).show()
                     }
                 },
                 onDisconnect = onLeave,
@@ -380,6 +381,7 @@ fun SessionScreen(
         SessionStage(macName, stageSceneFor(state, reconnecting), onLeave, onRetry, onSignInAgain, onReport)
         // While recording, a red button in the corner says so and stops it.
         if (recording.isRecording) {
+            val stop = stringResource(R.string.recording_stop_description)
             Surface(
                 onClick = { stopRecording() },
                 shape = RoundedCornerShape(50),
@@ -389,10 +391,10 @@ fun SessionScreen(
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top))
                     .padding(8.dp)
                     .sizeIn(minHeight = 48.dp)
-                    .semantics { contentDescription = "Recording. Tap to stop." },
+                    .semantics { contentDescription = stop },
             ) {
                 Box(Modifier.padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
-                    Text("● Stop", style = MaterialTheme.typography.labelLarge)
+                    Text(stringResource(R.string.recording_stop), style = MaterialTheme.typography.labelLarge)
                 }
             }
         }
@@ -400,7 +402,9 @@ fun SessionScreen(
         val transfer = transfers.status as? FileTransferController.Status.Running
         if (transfer != null && !filesOpen) {
             val total = transfer.progress?.total
-            val percent = if (total != null && total > 0) " ${(transfer.progress.transferred * 100 / total)}%" else ""
+            val percent = if (total != null && total > 0) transfer.progress.transferred * 100 / total else null
+            val title = transfer.title.text()
+            val description = if (percent != null) stringResource(R.string.transfer_description_percent, title, percent) else stringResource(R.string.transfer_description, title)
             Surface(
                 onClick = { filesOpen = true },
                 shape = RoundedCornerShape(50),
@@ -410,10 +414,10 @@ fun SessionScreen(
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top))
                     .padding(8.dp)
                     .sizeIn(minHeight = 48.dp)
-                    .semantics { contentDescription = "${transfer.title}$percent. Tap for details." },
+                    .semantics { contentDescription = description },
             ) {
                 Box(Modifier.padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
-                    Text("Files$percent", style = MaterialTheme.typography.labelLarge)
+                    Text(if (percent != null) stringResource(R.string.files_percent, percent) else stringResource(R.string.files), style = MaterialTheme.typography.labelLarge)
                 }
             }
         }
@@ -598,8 +602,8 @@ private fun PicturePauseOverlay(session: RemoteSession, visible: Boolean) {
                 ) {
                     LoadingIndicator(Modifier.size(40.dp))
                     val message = when (reason) {
-                        PicturePause.RESIZE -> "Resizing the Mac’s display…"
-                        PicturePause.RESTART -> "Getting the picture back…"
+                        PicturePause.RESIZE -> stringResource(R.string.pause_resizing)
+                        PicturePause.RESTART -> stringResource(R.string.pause_restarting)
                     }
                     Text(message, style = MaterialTheme.typography.titleSmall)
                 }
@@ -669,7 +673,7 @@ internal fun SessionStage(macName: String, scene: StageScene?, onLeave: () -> Un
                 when {
                     ended == null -> OutlinedButton(onClick = onLeave, shapes = ButtonDefaults.shapes(), modifier = tall) { Text(stringResource(R.string.action_cancel)) }
                     ended.offerReport -> {
-                        Button(onClick = onReport, shapes = ButtonDefaults.shapes(), modifier = tall) { Text(stringResource(R.string.action_report_problem)) }
+                        Button(onClick = onReport, shapes = ButtonDefaults.shapes(), modifier = tall) { Text(stringResource(R.string.report_problem)) }
                         if (ended.canRetry) OutlinedButton(onClick = onRetry, shapes = ButtonDefaults.shapes(), modifier = tall) { Text(stringResource(R.string.action_try_again)) }
                         TextButton(onClick = onLeave, shapes = ButtonDefaults.shapes(), modifier = tall) { Text(stringResource(R.string.action_back_to_macs)) }
                     }
@@ -679,7 +683,7 @@ internal fun SessionStage(macName: String, scene: StageScene?, onLeave: () -> Un
                             ended.canRetry -> Button(onClick = onRetry, shapes = ButtonDefaults.shapes(), modifier = tall) { Text(stringResource(R.string.action_try_again)) }
                         }
                         OutlinedButton(onClick = onLeave, shapes = ButtonDefaults.shapes(), modifier = tall) { Text(stringResource(R.string.action_back_to_macs)) }
-                        if (!ended.credentialsRejected) TextButton(onClick = onReport, shapes = ButtonDefaults.shapes(), modifier = tall) { Text(stringResource(R.string.action_report_problem)) }
+                        if (!ended.credentialsRejected) TextButton(onClick = onReport, shapes = ButtonDefaults.shapes(), modifier = tall) { Text(stringResource(R.string.report_problem)) }
                     }
                 }
             }

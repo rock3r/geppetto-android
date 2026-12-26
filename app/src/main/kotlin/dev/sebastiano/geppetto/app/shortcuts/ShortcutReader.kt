@@ -8,6 +8,8 @@ import com.jcraft.jsch.HostKeyRepository
 import com.jcraft.jsch.JSch
 import com.jcraft.jsch.JSchException
 import com.jcraft.jsch.UserInfo
+import dev.sebastiano.geppetto.app.R
+import dev.sebastiano.geppetto.app.ui.UiText
 import java.io.ByteArrayOutputStream
 import java.io.File
 import kotlinx.coroutines.Dispatchers
@@ -67,20 +69,18 @@ class ShortcutReader(private val knownHosts: File) {
         }
     }
 
-    private fun noteFor(error: JSchException): String {
+    private fun noteFor(error: JSchException): UiText {
         val message = error.message.orEmpty()
         return when {
             message.contains("refused", ignoreCase = true) || message.contains("timeout", ignoreCase = true) ->
-                "These are the macOS defaults. To use this Mac's own shortcuts, turn on Remote Login on the Mac " +
-                    "(System Settings › General › Sharing)."
+                UiText(R.string.shortcuts_note_remote_login)
             message.contains("HostKey", ignoreCase = true) || message.contains("reject", ignoreCase = true) ->
-                "These are the macOS defaults. This Mac's SSH identity changed since Geppetto last read its shortcuts, " +
-                    "so Geppetto did not trust it."
+                UiText(R.string.shortcuts_note_identity)
             // The Mac offered only key sign-in: it does not take passwords over SSH at all.
             message.contains("methods 'publickey'") ->
-                "These are the macOS defaults. This Mac's SSH accepts only keys, not passwords, so Geppetto cannot read its own shortcuts."
+                UiText(R.string.shortcuts_note_keys_only)
             message.contains("Auth", ignoreCase = true) ->
-                "These are the macOS defaults. The Mac did not accept the password over SSH."
+                UiText(R.string.shortcuts_note_password)
             else -> FALLBACK_NOTE
         }
     }
@@ -113,6 +113,6 @@ class ShortcutReader(private val knownHosts: File) {
         const val TIMEOUT_MILLIS = 5_000
         const val MAX_OUTPUT = 1 shl 20
         const val COMMAND = "/usr/bin/defaults export com.apple.symbolichotkeys - | /usr/bin/plutil -convert json -o - -"
-        const val FALLBACK_NOTE = "These are the macOS defaults. Geppetto could not read this Mac's own shortcuts."
+        val FALLBACK_NOTE = UiText(R.string.shortcuts_note_other)
     }
 }

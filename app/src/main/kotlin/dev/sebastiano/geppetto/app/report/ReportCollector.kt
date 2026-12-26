@@ -8,8 +8,10 @@ import android.media.MediaCodecList
 import android.media.MediaFormat
 import android.os.Build
 import android.os.PowerManager
+import android.text.format.DateFormat
 import dev.sebastiano.geppetto.app.AppGraph
 import dev.sebastiano.geppetto.app.BuildConfig
+import dev.sebastiano.geppetto.app.R
 import dev.sebastiano.geppetto.app.helper.HelperClient
 import dev.sebastiano.geppetto.app.helper.HelperProbe
 import java.time.Instant
@@ -34,17 +36,17 @@ class ReportCollector(private val context: Context, private val graph: AppGraph)
         // At the same time as the rest: it can take some seconds.
         val mac = async { macReport() }
         val parts = buildList {
-            add(part("phone.txt", "This phone", "Model, Android version, network type and decoders") { phone(time) })
-            add(part("settings.txt", "Geppetto's settings", "Your choices, and what kind of address each Mac has") { settings() })
+            add(part("phone.txt", context.getString(R.string.report_phone), context.getString(R.string.report_phone_text)) { phone(time) })
+            add(part("settings.txt", context.getString(R.string.report_settings), context.getString(R.string.report_settings_text)) { settings() })
             for ((index, session) in sessions.withIndex()) {
                 val (name, text) = session
-                add(part("sessions/$name.log", if (index == 0) "Latest session" else "Earlier session", sessionTime(name)) { text })
+                add(part("sessions/$name.log", if (index == 0) context.getString(R.string.report_session_latest) else context.getString(R.string.report_session_earlier), sessionTime(name)) { text })
             }
             val (about, log) = mac.await()
-            add(part("mac.txt", "The Mac", "macOS version, displays and other remote desktop apps") { about })
-            if (log != null) add(part("mac-log.txt", "The Mac's log", "What macOS wrote about Screen Sharing in the last 20 minutes") { log })
-            add(part("exits.txt", "Crashes and freezes", "Why Android closed Geppetto the last few times") { exits() })
-            add(part("app-log.txt", "App log", "Android's log of Geppetto, and of no other app") { logcat() })
+            add(part("mac.txt", context.getString(R.string.report_mac), context.getString(R.string.report_mac_text)) { about })
+            if (log != null) add(part("mac-log.txt", context.getString(R.string.report_mac_log), context.getString(R.string.report_mac_log_text)) { log })
+            add(part("exits.txt", context.getString(R.string.report_exits), context.getString(R.string.report_exits_text)) { exits() })
+            add(part("app-log.txt", context.getString(R.string.report_app_log), context.getString(R.string.report_app_log_text)) { logcat() })
         }
         ProblemReport(
             name = "geppetto-report-${time.format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss"))}",
@@ -85,8 +87,10 @@ class ReportCollector(private val context: Context, private val graph: AppGraph)
 
     private fun sessionTime(name: String): String = runCatching {
         val started = LocalDateTime.parse(name.removePrefix("session-").take(15), DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss"))
-        "Started on ${started.format(DateTimeFormatter.ofPattern("d MMMM 'at' HH:mm", Locale.ENGLISH))}"
-    }.getOrDefault("What Geppetto did, step by step")
+        val locale = context.resources.configuration.locales[0]
+        val day = started.format(DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, "dMMMM"), locale))
+        context.getString(R.string.report_session_started, day, started.format(DateTimeFormatter.ofPattern("HH:mm")))
+    }.getOrDefault(context.getString(R.string.report_session_text))
 
     private fun phone(time: ZonedDateTime) = buildString {
         appendLine("Geppetto ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}, ${BuildConfig.BUILD_TYPE})")

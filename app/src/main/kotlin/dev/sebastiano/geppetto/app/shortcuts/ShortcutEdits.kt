@@ -2,6 +2,8 @@
 package dev.sebastiano.geppetto.app.shortcuts
 
 import android.content.Context
+import dev.sebastiano.geppetto.app.R
+import dev.sebastiano.geppetto.app.ui.UiText
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -78,24 +80,27 @@ data class ShortcutEdits(val hidden: Set<MacAction> = emptySet(), val combos: Ma
 }
 
 /** A key the user can put in a shortcut. */
-data class ShortcutKey(val keysym: Int, val label: String, val description: String = label) {
+data class ShortcutKey(val keysym: Int, val label: String, /** The key's name, if the label is a sign. */ val description: UiText? = null) {
     companion object {
+        /** The label of the space bar, here and in saved shortcuts. The screen shows it in the user's language. */
+        const val SPACE = "Space"
+
         /** Keys with a name, for the key picker. Characters are typed instead. */
         val named: List<ShortcutKey> = buildList {
-            add(ShortcutKey(MacKeys.LEFT, "←", "Left arrow"))
-            add(ShortcutKey(MacKeys.RIGHT, "→", "Right arrow"))
-            add(ShortcutKey(MacKeys.UP, "↑", "Up arrow"))
-            add(ShortcutKey(MacKeys.DOWN, "↓", "Down arrow"))
-            add(ShortcutKey(' '.code, "Space"))
-            add(ShortcutKey(MacKeys.TAB, "⇥", "Tab"))
-            add(ShortcutKey(0xff0d, "↩", "Return"))
-            add(ShortcutKey(0xff1b, "⎋", "Escape"))
-            add(ShortcutKey(0xff08, "⌫", "Delete"))
-            add(ShortcutKey(0xffff, "⌦", "Forward delete"))
-            add(ShortcutKey(0xff50, "↖", "Home"))
-            add(ShortcutKey(0xff57, "↘", "End"))
-            add(ShortcutKey(0xff55, "⇞", "Page up"))
-            add(ShortcutKey(0xff56, "⇟", "Page down"))
+            add(ShortcutKey(MacKeys.LEFT, "←", UiText(R.string.key_left)))
+            add(ShortcutKey(MacKeys.RIGHT, "→", UiText(R.string.key_right)))
+            add(ShortcutKey(MacKeys.UP, "↑", UiText(R.string.key_up)))
+            add(ShortcutKey(MacKeys.DOWN, "↓", UiText(R.string.key_down)))
+            add(ShortcutKey(' '.code, SPACE))
+            add(ShortcutKey(MacKeys.TAB, "⇥", UiText(R.string.key_tab)))
+            add(ShortcutKey(0xff0d, "↩", UiText(R.string.key_return)))
+            add(ShortcutKey(0xff1b, "⎋", UiText(R.string.key_escape)))
+            add(ShortcutKey(0xff08, "⌫", UiText(R.string.key_delete)))
+            add(ShortcutKey(0xffff, "⌦", UiText(R.string.key_forward_delete)))
+            add(ShortcutKey(0xff50, "↖", UiText(R.string.key_home)))
+            add(ShortcutKey(0xff57, "↘", UiText(R.string.key_end)))
+            add(ShortcutKey(0xff55, "⇞", UiText(R.string.key_page_up)))
+            add(ShortcutKey(0xff56, "⇟", UiText(R.string.key_page_down)))
             for (number in 1..20) add(ShortcutKey(MacKeys.F1 + number - 1, "F$number"))
         }
 

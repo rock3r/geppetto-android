@@ -84,6 +84,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -95,6 +96,7 @@ import androidx.core.content.FileProvider
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import androidx.navigation3.ui.NavDisplay
+import dev.sebastiano.geppetto.app.R
 import dev.sebastiano.geppetto.app.report.ProblemReport
 import dev.sebastiano.geppetto.app.report.ReportPart
 import dev.sebastiano.geppetto.app.ui.stage.StageIcons
@@ -188,7 +190,7 @@ private fun SharedTransitionScope.OnePane(contents: Contents, actions: Actions, 
         modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
         topBar = {
             LargeFlexibleTopAppBar(
-                title = { Text("Report a problem") }, navigationIcon = { BackButton(onBack) }, scrollBehavior = scroll, windowInsets = barInsets(),
+                title = { Text(stringResource(R.string.report_problem)) }, navigationIcon = { BackButton(onBack) }, scrollBehavior = scroll, windowInsets = barInsets(),
             )
         },
         bottomBar = {
@@ -221,7 +223,7 @@ private fun SharedTransitionScope.OnePane(contents: Contents, actions: Actions, 
 @Composable
 private fun TwoPanes(contents: Contents, part: ReportPart?, actions: Actions, snackbar: SnackbarHostState, onClosePart: () -> Unit, onBack: () -> Unit) {
     Scaffold(
-        topBar = { TopAppBar(title = { Text("Report a problem") }, navigationIcon = { BackButton(onBack) }, windowInsets = barInsets()) },
+        topBar = { TopAppBar(title = { Text(stringResource(R.string.report_problem)) }, navigationIcon = { BackButton(onBack) }, windowInsets = barInsets()) },
         snackbarHost = { SnackbarHost(snackbar) },
         contentWindowInsets = WindowInsets.safeDrawing,
     ) { padding ->
@@ -248,12 +250,11 @@ private fun TwoPanes(contents: Contents, part: ReportPart?, actions: Actions, sn
 private fun Explanation(modifier: Modifier = Modifier) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(
-            "Geppetto puts what it knows about the last sessions in one zip file. Nothing leaves this phone until you send it.",
+            stringResource(R.string.report_text),
             style = MaterialTheme.typography.bodyLarge,
         )
         Text(
-            "Geppetto replaces the names and addresses it knows with labels such as “Mac 1”. It never logs passwords, " +
-                "what you type or what you copy.",
+            stringResource(R.string.report_privacy),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -265,8 +266,8 @@ private fun Explanation(modifier: Modifier = Modifier) {
 private fun SendButtons(actions: Actions, modifier: Modifier = Modifier) {
     FlowRow(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         // The longer label gets more of the row.
-        Button(onClick = { actions.send(true) }, enabled = actions.enabled, modifier = Modifier.weight(1.4f).heightIn(min = 56.dp)) { ButtonLabel(StageIcons.Mail, "Send by email") }
-        FilledTonalButton(onClick = { actions.send(false) }, enabled = actions.enabled, modifier = Modifier.weight(1f).heightIn(min = 56.dp)) { ButtonLabel(StageIcons.Share, "Share") }
+        Button(onClick = { actions.send(true) }, enabled = actions.enabled, modifier = Modifier.weight(1.4f).heightIn(min = 56.dp)) { ButtonLabel(StageIcons.Mail, stringResource(R.string.report_email)) }
+        FilledTonalButton(onClick = { actions.send(false) }, enabled = actions.enabled, modifier = Modifier.weight(1f).heightIn(min = 56.dp)) { ButtonLabel(StageIcons.Share, stringResource(R.string.report_share)) }
     }
 }
 
@@ -289,19 +290,21 @@ private fun SharedTransitionScope.ContentsCard(contents: Contents) {
     val motion = MaterialTheme.motionScheme
     val bottom by animateDpAsState(if (contents.unfolded) INNER_CORNER else OUTER_CORNER, motion.fastEffectsSpec(), label = "corner")
     val turn by animateFloatAsState(if (contents.unfolded) 180f else 0f, motion.fastSpatialSpec(), label = "arrow")
+    val clickLabel = if (contents.unfolded) stringResource(R.string.report_hide_parts) else stringResource(R.string.report_show_parts)
+    val state = if (contents.unfolded) stringResource(R.string.state_expanded) else stringResource(R.string.state_collapsed)
     Column {
         Surface(shape = rowShape(OUTER_CORNER, bottom), color = MaterialTheme.colorScheme.surfaceContainer) {
             Row(
                 Modifier.fillMaxWidth()
-                    .clickable(role = Role.Button, onClickLabel = if (contents.unfolded) "hide the parts" else "show the parts") { contents.onUnfold(!contents.unfolded) }
-                    .semantics { stateDescription = if (contents.unfolded) "Expanded" else "Collapsed" }
+                    .clickable(role = Role.Button, onClickLabel = clickLabel) { contents.onUnfold(!contents.unfolded) }
+                    .semantics { stateDescription = state }
                     .padding(horizontal = 20.dp, vertical = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("What is in it", style = MaterialTheme.typography.titleMedium)
-                    Text(report.contents, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(stringResource(R.string.report_contents), style = MaterialTheme.typography.titleMedium)
+                    Text(report.contents.text(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Icon(StageIcons.Unfold, contentDescription = null, Modifier.graphicsLayer { rotationZ = turn })
             }
@@ -431,7 +434,7 @@ private fun barInsets() = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizo
 
 @Composable
 private fun BackButton(onBack: () -> Unit) {
-    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
+    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back)) }
 }
 
 /** Hands the zip to an app the user picks. Returns a message for the user when that did not work. */
@@ -440,12 +443,12 @@ private suspend fun send(context: Context, report: ProblemReport, byEmail: Boole
         val zip = withContext(Dispatchers.IO) { report.writeZip(File(context.cacheDir, "reports")) }
         FileProvider.getUriForFile(context, "${context.packageName}.clipboard", zip)
     } catch (error: java.io.IOException) {
-        return "The report could not be saved: ${error.message}"
+        return context.getString(R.string.report_not_saved, error.message)
     }
     val intent = Intent(Intent.ACTION_SEND)
         .putExtra(Intent.EXTRA_STREAM, uri)
         .putExtra(Intent.EXTRA_SUBJECT, ProblemReport.EMAIL_SUBJECT)
-        .putExtra(Intent.EXTRA_TEXT, report.emailText)
+        .putExtra(Intent.EXTRA_TEXT, report.emailText.text(context))
         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     intent.clipData = ClipData.newRawUri(null, uri)
     if (byEmail) {
@@ -457,9 +460,9 @@ private suspend fun send(context: Context, report: ProblemReport, byEmail: Boole
         intent.type = "application/zip"
     }
     return try {
-        context.startActivity(if (byEmail) intent else Intent.createChooser(intent, "Share the report"))
+        context.startActivity(if (byEmail) intent else Intent.createChooser(intent, context.getString(R.string.report_share_title)))
         null
     } catch (_: ActivityNotFoundException) {
-        "No email app found. Share the report instead, and send it to ${ProblemReport.EMAIL}."
+        context.getString(R.string.report_no_email_app, ProblemReport.EMAIL)
     }
 }

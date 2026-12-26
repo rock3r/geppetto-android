@@ -36,10 +36,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import dev.sebastiano.geppetto.app.R
 import dev.sebastiano.geppetto.app.ui.closeOnEscape
 import dev.sebastiano.geppetto.app.ui.settings.SwitchRow
 import dev.sebastiano.geppetto.app.ui.stage.StageIcons
@@ -60,13 +62,13 @@ fun MacEditorSheet(
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).imePadding().navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(if (draft.id == null) "Add a Mac" else "Edit Mac", style = MaterialTheme.typography.headlineSmall)
+            Text(if (draft.id == null) stringResource(R.string.add_mac) else stringResource(R.string.edit_mac), style = MaterialTheme.typography.headlineSmall)
             if (draft.id == null && onScan != null) ScanOffer(onScan)
             OutlinedTextField(
                 value = draft.host,
                 onValueChange = { onChange(draft.copy(host = it)) },
-                label = { Text("Address") },
-                supportingText = { Text("Host name or IP address, for example mac-studio.local") },
+                label = { Text(stringResource(R.string.mac_address)) },
+                supportingText = { Text(stringResource(R.string.mac_address_hint)) },
                 singleLine = true,
                 shape = RoundedCornerShape(16.dp),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
@@ -75,8 +77,8 @@ fun MacEditorSheet(
             OutlinedTextField(
                 value = draft.vpnHost,
                 onValueChange = { onChange(draft.copy(vpnHost = it)) },
-                label = { Text("VPN address (optional)") },
-                supportingText = { Text("Geppetto uses this address when the first one doesn’t answer. For example, the Mac’s Tailscale name or IP address.") },
+                label = { Text(stringResource(R.string.mac_vpn_address)) },
+                supportingText = { Text(stringResource(R.string.mac_vpn_address_hint)) },
                 singleLine = true,
                 shape = RoundedCornerShape(16.dp),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
@@ -85,7 +87,7 @@ fun MacEditorSheet(
             OutlinedTextField(
                 value = draft.name,
                 onValueChange = { onChange(draft.copy(name = it)) },
-                label = { Text("Name (optional)") },
+                label = { Text(stringResource(R.string.mac_name)) },
                 singleLine = true,
                 shape = RoundedCornerShape(16.dp),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
@@ -94,7 +96,7 @@ fun MacEditorSheet(
             OutlinedTextField(
                 value = draft.username,
                 onValueChange = { onChange(draft.copy(username = it)) },
-                label = { Text("User name on the Mac (optional)") },
+                label = { Text(stringResource(R.string.mac_user)) },
                 singleLine = true,
                 shape = RoundedCornerShape(16.dp),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Next),
@@ -103,16 +105,16 @@ fun MacEditorSheet(
             OutlinedTextField(
                 value = draft.port,
                 onValueChange = { value -> onChange(draft.copy(port = value.filter(Char::isDigit).take(5))) },
-                label = { Text("Port") },
+                label = { Text(stringResource(R.string.mac_port)) },
                 isError = draft.portNumber == null,
-                supportingText = { Text(if (draft.portNumber == null) "Enter a port from 1 to 65535" else "Screen Sharing uses 5900") },
+                supportingText = { Text(if (draft.portNumber == null) stringResource(R.string.mac_port_wrong) else stringResource(R.string.mac_port_hint)) },
                 singleLine = true,
                 shape = RoundedCornerShape(16.dp),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { if (draft.isValid) onSave() }),
                 modifier = Modifier.fillMaxWidth(),
             )
-            SheetButtons("Save", onAction = onSave, enabled = draft.isValid, onCancel = onDismiss)
+            SheetButtons(stringResource(R.string.save), onAction = onSave, enabled = draft.isValid, onCancel = onDismiss)
         }
     }
 }
@@ -122,10 +124,10 @@ fun MacEditorSheet(
 private fun ScanOffer(onScan: () -> Unit) {
     FilledTonalButton(onClick = onScan, shapes = ButtonDefaults.shapes(), modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
         Icon(StageIcons.Scan, contentDescription = null)
-        Text("Scan a code", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 8.dp))
+        Text(stringResource(R.string.scan_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 8.dp))
     }
     Text(
-        "Geppetto Helper shows the code on the Mac when you choose Pair a Phone. Without the helper, type the address.",
+        stringResource(R.string.scan_offer),
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
@@ -138,11 +140,11 @@ fun AddingDialog(adding: Adding, onDismiss: () -> Unit) {
     val problem = adding.problem
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (problem == null) "Adding ${adding.name}…" else "${adding.name} is in the list") },
+        title = { Text(if (problem == null) stringResource(R.string.adding, adding.name) else stringResource(R.string.added, adding.name)) },
         text = {
-            if (problem == null) LoadingIndicator() else Text("But this phone is not paired with Geppetto Helper there. $problem")
+            if (problem == null) LoadingIndicator() else Text(stringResource(R.string.added_not_paired, problem.text()))
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text(if (problem == null) "Cancel" else "OK") } },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(if (problem == null) stringResource(R.string.action_cancel) else stringResource(R.string.ok)) } },
     )
 }
 
@@ -167,9 +169,9 @@ fun SignInSheet(
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).imePadding().navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text("Sign in to $macName", style = MaterialTheme.typography.headlineSmall)
+            Text(stringResource(R.string.sign_in_title, macName), style = MaterialTheme.typography.headlineSmall)
             Text(
-                "Use the name and password of an account on the Mac.",
+                stringResource(R.string.sign_in_text),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -181,7 +183,7 @@ fun SignInSheet(
             OutlinedTextField(
                 value = username,
                 onValueChange = { username = it },
-                label = { Text("User name") },
+                label = { Text(stringResource(R.string.user_name)) },
                 singleLine = true,
                 shape = RoundedCornerShape(16.dp),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Next),
@@ -190,7 +192,7 @@ fun SignInSheet(
             OutlinedTextField(
                 value = password,
                 onValueChange = { password = it },
-                label = { Text("Password") },
+                label = { Text(stringResource(R.string.password)) },
                 singleLine = true,
                 shape = RoundedCornerShape(16.dp),
                 visualTransformation = PasswordVisualTransformation(),
@@ -200,13 +202,13 @@ fun SignInSheet(
             )
             Surface(color = MaterialTheme.colorScheme.surfaceContainerHighest, shape = RoundedCornerShape(20.dp)) {
                 SwitchRow(
-                    title = "Remember the password",
-                    detail = "Kept on this phone only, encrypted with a key from Android's keystore. It is never backed up.",
+                    title = stringResource(R.string.remember_password),
+                    detail = stringResource(R.string.remember_password_detail),
                     checked = remember,
                     onChange = { remember = it },
                 )
             }
-            SheetButtons("Connect", onAction = { onSignIn(username.trim(), password, remember) }, enabled = canSignIn, onCancel = onDismiss)
+            SheetButtons(stringResource(R.string.connect), onAction = { onSignIn(username.trim(), password, remember) }, enabled = canSignIn, onCancel = onDismiss)
         }
     }
 }
@@ -220,7 +222,7 @@ private fun SheetButtons(action: String, onAction: () -> Unit, enabled: Boolean,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        TextButton(onClick = onCancel, shapes = ButtonDefaults.shapes(), modifier = Modifier.heightIn(min = 56.dp)) { Text("Cancel") }
+        TextButton(onClick = onCancel, shapes = ButtonDefaults.shapes(), modifier = Modifier.heightIn(min = 56.dp)) { Text(stringResource(R.string.action_cancel)) }
         Button(onClick = onAction, shapes = ButtonDefaults.shapes(), enabled = enabled, modifier = Modifier.weight(1f).heightIn(min = 56.dp)) {
             Text(action, style = MaterialTheme.typography.titleMedium)
         }

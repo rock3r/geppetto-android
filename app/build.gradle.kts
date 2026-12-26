@@ -35,7 +35,11 @@ android {
         }
     }
     buildTypes {
-        debug { applicationIdSuffix = ".debug" }
+        debug {
+            applicationIdSuffix = ".debug"
+            // English (XA) puts accents on every text from the resources, so one that is still in the code stands out.
+            isPseudoLocalesEnabled = true
+        }
         release {
             signingConfigs.findByName("release")?.let { signingConfig = it }
             isMinifyEnabled = true

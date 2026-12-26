@@ -11,6 +11,7 @@ import dev.sebastiano.geppetto.app.data.MacCode
 import dev.sebastiano.geppetto.app.data.MacModelQuery
 import dev.sebastiano.geppetto.app.helper.addScanned
 import android.os.Build
+import dev.sebastiano.geppetto.app.ui.UiText
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.asStateFlow
 import dev.sebastiano.geppetto.app.data.PhoneVpn
@@ -36,7 +37,7 @@ import kotlinx.coroutines.launch
 import javax.crypto.Cipher
 
 /** A scanned Mac on its way into the list. With a [problem], it is there, but its helper is not paired. */
-data class Adding(val name: String, val problem: String? = null)
+data class Adding(val name: String, val problem: UiText? = null)
 
 class MacListViewModel(private val graph: AppGraph) : ViewModel() {
     private val resolving = MutableStateFlow<String?>(null)

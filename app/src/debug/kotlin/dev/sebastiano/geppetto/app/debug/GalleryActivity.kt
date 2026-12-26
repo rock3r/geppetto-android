@@ -140,7 +140,7 @@ private fun Scene(scene: String) = when (scene) {
                 delay(2_000)
                 status = HelperStatus.Connected(studio.name, true, "0.3.0")
                 delay(7_000)
-                status = HelperStatus.Failed("The helper disconnected.")
+                status = HelperStatus.Failed(UiText(R.string.helper_disconnected))
                 delay(5_000)
             }
         }
@@ -316,7 +316,7 @@ private fun rememberHelperSetup(scene: String): HelperSetup {
             override suspend fun update(zip: ByteArray, progress: (Float) -> Unit) =
                 throw HelperException.Remote("update-refused", "the new helper is not signed by the same developer")
             override fun retry() = Unit
-                override suspend fun lookNow(): String? = null
+                override suspend fun lookNow(): UiText? = null
         }
         HelperSetup(
             link, HelperBundle("0.3.0", ::sampleApp), scope, mayOffer = { true }, stopOffering = {}, mayAskToPair = { true }, stopAskingToPair = {},

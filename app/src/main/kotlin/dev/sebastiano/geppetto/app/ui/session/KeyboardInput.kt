@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 package dev.sebastiano.geppetto.app.ui.session
 
+import androidx.annotation.StringRes
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.mutableStateMapOf
+import dev.sebastiano.geppetto.app.R
 import dev.sebastiano.geppetto.app.session.RemoteSession
 
 /**
@@ -14,12 +16,12 @@ import dev.sebastiano.geppetto.app.session.RemoteSession
  */
 @Stable
 class KeyboardInput(private val session: () -> RemoteSession) {
-    enum class Modifier(val keysym: Int, val description: String) {
-        Control(0xffe3, "Control"),
+    enum class Modifier(val keysym: Int, @field:StringRes val description: Int) {
+        Control(0xffe3, R.string.key_control),
         // A Mac's server reads Meta as Option and Super as Command (X11Keysym.ModifierStyle.mac).
-        Option(0xffe7, "Option"),
-        Command(0xffeb, "Command"),
-        Shift(0xffe1, "Shift"),
+        Option(0xffe7, R.string.key_option),
+        Command(0xffeb, R.string.key_command),
+        Shift(0xffe1, R.string.key_shift),
     }
 
     enum class Latch { Off, Once, Locked }

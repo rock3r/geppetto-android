@@ -25,10 +25,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import dev.sebastiano.geppetto.app.R
 import dev.sebastiano.geppetto.app.ui.session.DisplaySize
 import dev.sebastiano.geppetto.app.ui.session.MIN_LONG
 import dev.sebastiano.geppetto.app.ui.session.MIN_SHORT
@@ -44,14 +46,14 @@ fun DisplaySizeSection(size: DisplaySize, onChange: (DisplaySize) -> Unit) {
         Column(Modifier.selectableGroup().padding(vertical = 8.dp)) {
             Choice(
                 selected = size == DisplaySize.MatchPhone,
-                title = "Match this phone",
-                detail = "The display takes the phone's shape and turns with it. It is at least $MIN_LONG × $MIN_SHORT points, at Retina sharpness.",
+                title = stringResource(R.string.size_match),
+                detail = stringResource(R.string.size_match_detail, MIN_LONG, MIN_SHORT),
                 onClick = { onChange(DisplaySize.MatchPhone) },
             )
             Choice(
                 selected = size is DisplaySize.Fixed,
-                title = "Fixed size",
-                detail = "The same size every time. It still turns with the phone. Zoom in to read small text.",
+                title = stringResource(R.string.size_fixed),
+                detail = stringResource(R.string.size_fixed_detail),
                 onClick = { onChange(fixed) },
             )
         }
@@ -80,10 +82,9 @@ private fun FixedSize(size: DisplaySize.Fixed, fits: (Int, Int) -> Boolean, choo
         CustomSize(size, onApply = choose, fits = fits)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Retina", style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.size_retina), style = MaterialTheme.typography.titleMedium)
                 Text(
-                    "Twice the pixels, for sharp text. Off gives the same space at a quarter of the pixels, " +
-                        "which the Mac sends faster.",
+                    stringResource(R.string.size_retina_detail),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -97,8 +98,7 @@ private fun FixedSize(size: DisplaySize.Fixed, fits: (Int, Int) -> Boolean, choo
             )
         }
         Text(
-            "The Mac gets ${size.longPoints} × ${size.shortPoints} points, " +
-                "${size.longPoints * size.scale} × ${size.shortPoints * size.scale} pixels.",
+            stringResource(R.string.size_result, size.longPoints, size.shortPoints, size.longPoints * size.scale, size.shortPoints * size.scale),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -132,7 +132,7 @@ private fun CustomSize(size: DisplaySize.Fixed, onApply: (DisplaySize.Fixed) -> 
         OutlinedTextField(
             value = long,
             onValueChange = { long = it.filter(Char::isDigit).take(4) },
-            label = { Text("Width") },
+            label = { Text(stringResource(R.string.size_width)) },
             singleLine = true,
             keyboardOptions = numbers,
             modifier = Modifier.width(104.dp),
@@ -142,15 +142,15 @@ private fun CustomSize(size: DisplaySize.Fixed, onApply: (DisplaySize.Fixed) -> 
         OutlinedTextField(
             value = short,
             onValueChange = { short = it.filter(Char::isDigit).take(4) },
-            label = { Text("Height") },
+            label = { Text(stringResource(R.string.size_height)) },
             singleLine = true,
             keyboardOptions = numbers,
             modifier = Modifier.width(104.dp),
         )
-        FilledTonalButton(onClick = { onApply(typed) }, enabled = problem == null && !unchanged, modifier = Modifier.padding(top = 8.dp)) { Text("Use") }
+        FilledTonalButton(onClick = { onApply(typed) }, enabled = problem == null && !unchanged, modifier = Modifier.padding(top = 8.dp)) { Text(stringResource(R.string.size_use)) }
     }
     if (problem != null && !unchanged) {
-        Text(problem, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+        Text(problem.text(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
     }
 }
 

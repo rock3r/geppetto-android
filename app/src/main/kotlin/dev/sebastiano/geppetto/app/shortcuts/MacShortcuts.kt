@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 package dev.sebastiano.geppetto.app.shortcuts
 
+import dev.sebastiano.geppetto.app.R
 import dev.sebastiano.geppetto.app.session.RemoteSession
+import dev.sebastiano.geppetto.app.ui.UiText
 import org.json.JSONObject
 
 /** A Mac modifier key, with the keysym a Mac's screen-sharing server reads as that key. */
@@ -34,35 +36,35 @@ data class KeyCombo(val keysym: Int, val label: String, val modifiers: Set<MacMo
  * [default] is the macOS default, used when the Mac's settings cannot be read; `null` when the
  * action has no combination by default.
  */
-enum class MacAction(val label: String, val hotKeyId: Int?, val default: KeyCombo?) {
-    MissionControl("Mission Control", 32, KeyCombo(MacKeys.UP, "↑", setOf(MacModifier.Control))),
-    ApplicationWindows("Application windows", 33, KeyCombo(MacKeys.DOWN, "↓", setOf(MacModifier.Control))),
-    ShowDesktop("Show Desktop", 36, KeyCombo(MacKeys.F1 + 10, "F11", emptySet())),
-    DesktopLeft("Desktop on the left", 79, KeyCombo(MacKeys.LEFT, "←", setOf(MacModifier.Control))),
-    DesktopRight("Desktop on the right", 81, KeyCombo(MacKeys.RIGHT, "→", setOf(MacModifier.Control))),
-    Desktop1("Desktop 1", 118, null),
-    Desktop2("Desktop 2", 119, null),
-    Desktop3("Desktop 3", 120, null),
-    Desktop4("Desktop 4", 121, null),
-    Desktop5("Desktop 5", 122, null),
-    Desktop6("Desktop 6", 123, null),
-    Desktop7("Desktop 7", 124, null),
-    Desktop8("Desktop 8", 125, null),
-    Desktop9("Desktop 9", 126, null),
-    Spotlight("Spotlight", 64, KeyCombo(' '.code, "Space", setOf(MacModifier.Command))),
-    Apps("Apps (Launchpad)", 160, null),
+enum class MacAction(val label: UiText, val hotKeyId: Int?, val default: KeyCombo?) {
+    MissionControl(UiText(R.string.shortcut_mission_control), 32, KeyCombo(MacKeys.UP, "↑", setOf(MacModifier.Control))),
+    ApplicationWindows(UiText(R.string.shortcut_windows), 33, KeyCombo(MacKeys.DOWN, "↓", setOf(MacModifier.Control))),
+    ShowDesktop(UiText(R.string.shortcut_show_desktop), 36, KeyCombo(MacKeys.F1 + 10, "F11", emptySet())),
+    DesktopLeft(UiText(R.string.shortcut_desktop_left), 79, KeyCombo(MacKeys.LEFT, "←", setOf(MacModifier.Control))),
+    DesktopRight(UiText(R.string.shortcut_desktop_right), 81, KeyCombo(MacKeys.RIGHT, "→", setOf(MacModifier.Control))),
+    Desktop1(UiText(R.string.shortcut_desktop, 1), 118, null),
+    Desktop2(UiText(R.string.shortcut_desktop, 2), 119, null),
+    Desktop3(UiText(R.string.shortcut_desktop, 3), 120, null),
+    Desktop4(UiText(R.string.shortcut_desktop, 4), 121, null),
+    Desktop5(UiText(R.string.shortcut_desktop, 5), 122, null),
+    Desktop6(UiText(R.string.shortcut_desktop, 6), 123, null),
+    Desktop7(UiText(R.string.shortcut_desktop, 7), 124, null),
+    Desktop8(UiText(R.string.shortcut_desktop, 8), 125, null),
+    Desktop9(UiText(R.string.shortcut_desktop, 9), 126, null),
+    Spotlight(UiText(R.string.shortcut_spotlight), 64, KeyCombo(' '.code, "Space", setOf(MacModifier.Command))),
+    Apps(UiText(R.string.shortcut_apps), 160, null),
     // These two have no entry in the Mac's shortcut settings; a user cannot change them there.
-    AppSwitcher("Switch apps", null, KeyCombo(MacKeys.TAB, "⇥", setOf(MacModifier.Command))),
-    LockScreen("Lock Screen", null, KeyCombo('q'.code, "Q", setOf(MacModifier.Control, MacModifier.Command))),
+    AppSwitcher(UiText(R.string.shortcut_switch_apps), null, KeyCombo(MacKeys.TAB, "⇥", setOf(MacModifier.Command))),
+    LockScreen(UiText(R.string.shortcut_lock_screen), null, KeyCombo('q'.code, "Q", setOf(MacModifier.Control, MacModifier.Command))),
 }
 
 /** Where the combinations in a [ShortcutSet] came from. */
 enum class ShortcutSource { Mac, Defaults }
 
 /** The actions the Shortcuts sheet offers for one Mac, each with the combination to send. */
-data class ShortcutSet(val source: ShortcutSource, val shortcuts: List<Pair<MacAction, KeyCombo>>, val note: String? = null) {
+data class ShortcutSet(val source: ShortcutSource, val shortcuts: List<Pair<MacAction, KeyCombo>>, val note: UiText? = null) {
     companion object {
-        fun defaults(note: String? = null) = ShortcutSet(
+        fun defaults(note: UiText? = null) = ShortcutSet(
             ShortcutSource.Defaults,
             MacAction.entries.mapNotNull { action -> action.default?.let { action to it } },
             note,

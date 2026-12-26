@@ -61,8 +61,434 @@
     <string name="action_sign_in_again">Sign in again</string>
     <string name="action_try_again">Try again</string>
     <string name="action_back_to_macs">Back to Macs</string>
-    <string name="action_report_problem">Report a problem</string>
 
     <!-- On the card of a Mac that Geppetto cannot use -->
     <string name="mac_is_intel">Intel Mac. Geppetto needs Apple silicon.</string>
+
+    <!-- The card about files that another app shared with Geppetto. The first text has a file name, the others a count -->
+    <string name="shared_title_named">Send “%1$s” to a Mac</string>
+    <plurals name="shared_title">
+        <item quantity="one">Send %1$d file to a Mac</item>
+        <item quantity="other">Send %1$d files to a Mac</item>
+    </plurals>
+    <plurals name="shared_detail">
+        <item quantity="one">Choose a Mac below. Once it is on screen, Geppetto offers to send it.</item>
+        <item quantity="other">Choose a Mac below. Once it is on screen, Geppetto offers to send them.</item>
+    </plurals>
+
+    <!-- How the phone can reach a Mac now -->
+    <string name="reach_this_network">On this network</string>
+    <string name="reach_tailscale">Over Tailscale</string>
+    <string name="reach_vpn">Over VPN</string>
+
+    <!-- The kinds of Mac, for people who do not see the icon -->
+    <string name="kind_laptop">laptop</string>
+    <string name="kind_imac">iMac</string>
+    <string name="kind_mini">Mac mini</string>
+    <string name="kind_studio">Mac Studio</string>
+    <string name="kind_pro">Mac Pro</string>
+
+    <!-- The title of Android’s fingerprint or screen lock dialog. %1$s: the name of the Mac -->
+    <string name="confirm_connect">Connect to %1$s</string>
+    <string name="confirm_save">Save the password for %1$s</string>
+
+    <!-- Buttons and labels that several screens use -->
+    <string name="back">Back</string>
+    <string name="close">Close</string>
+    <string name="settings">Settings</string>
+    <string name="geppetto_helper">Geppetto Helper</string>
+    <string name="report_problem">Report a problem</string>
+
+    <!-- The settings screen -->
+    <string name="settings_display">Mac display</string>
+    <string name="settings_sound">Sound</string>
+    <string name="settings_play_sound">Play the Mac’s sound</string>
+    <string name="settings_play_sound_detail">The Mac’s sound plays on this phone during a session, together with anything the phone plays already.</string>
+    <string name="settings_keyboard">Keyboard</string>
+    <string name="settings_autocorrect">Autocorrect and suggestions</string>
+    <string name="settings_autocorrect_detail">Your phone’s keyboard corrects words as you type on the Mac. With Geppetto Helper, password fields and terminals get plain keys. Without it, turn this off before you type there.</string>
+    <string name="settings_sharing">Sharing and passwords</string>
+    <string name="settings_clipboard">Share the clipboard</string>
+    <string name="settings_clipboard_detail">Text and pictures you copy on the Mac arrive on this phone, and what you copy here goes to the Mac. Passwords copied here are never sent.</string>
+    <string name="settings_confirm">Confirm before using a saved password</string>
+    <string name="settings_confirm_detail">Asks for your fingerprint, face or screen lock each time. Changing this forgets saved passwords.</string>
+    <string name="settings_confirm_no_lock">Set up a fingerprint, face or screen lock on this phone to use this.</string>
+    <string name="settings_no_helpers">Not paired with any Mac. To pair, open the controls during a session and tap Helper.</string>
+    <string name="settings_forget">Forget</string>
+    <string name="settings_help">Help</string>
+    <string name="settings_about">About</string>
+    <string name="settings_about_text">Geppetto %1$s, under the Apache License 2.0. Parts of it are a Kotlin port of Marionette by Turing Software.</string>
+    <string name="licences">Open-source licences</string>
+    <string name="settings_own_licence">Geppetto’s licence</string>
+    <string name="apache_licence">Apache License 2.0</string>
+
+    <!-- The size of the display that Geppetto asks the Mac for -->
+    <string name="size_match">Match this phone</string>
+    <string name="size_match_detail">The display takes the phone’s shape and turns with it. It is at least %1$s × %2$s points, at Retina sharpness.</string>
+    <string name="size_fixed">Fixed size</string>
+    <string name="size_fixed_detail">The same size every time. It still turns with the phone. Zoom in to read small text.</string>
+    <string name="size_retina">Retina</string>
+    <string name="size_retina_detail">Twice the pixels, for sharp text. Off gives the same space at a quarter of the pixels, which the Mac sends faster.</string>
+    <string name="size_result">The Mac gets %1$s × %2$s points, %3$s × %4$s pixels.</string>
+    <string name="size_width">Width</string>
+    <string name="size_height">Height</string>
+    <string name="size_use">Use</string>
+    <string name="size_problem_order">Put the longer side first.</string>
+    <string name="size_problem_small">Each side needs at least %1$s points.</string>
+    <string name="size_problem_large">Each side can have at most %1$s points.</string>
+    <string name="size_problem_decoder_retina">This phone cannot show that many pixels. Turn off Retina or choose a smaller size.</string>
+    <string name="size_problem_decoder">This phone cannot show that many pixels. Choose a smaller size.</string>
+
+    <!-- The open-source licences -->
+    <string name="licences_version">Geppetto %1$s</string>
+    <string name="licences_title">Built on open source</string>
+    <string name="licences_text">Geppetto is free software under the Apache License 2.0. Its Screen Sharing code is a Kotlin port of Marionette, which builds on remotex and rootshell-vnc. These three come first. After them is every library the app includes. Tap one to read its licence.</string>
+
+    <!-- The scanner for the code that Geppetto Helper shows -->
+    <string name="scan_title">Scan a code</string>
+    <string name="scan_text">On the Mac, open the Geppetto Helper menu and choose Pair a Phone. Point the camera at the code.</string>
+    <string name="scan_camera_failed">The camera does not work: %1$s</string>
+    <string name="scan_no_camera">Geppetto cannot use a camera on this device.</string>
+    <string name="scan_camera_refused">Geppetto needs the camera for this, and uses it only on this screen. You can also go back and type the Mac’s address.</string>
+    <string name="scan_open_settings">Open settings</string>
+    <string name="scan_other_code">This is another kind of code. Geppetto Helper shows the right one.</string>
+    <string name="sign_in_refused">The Mac did not accept that user name and password.</string>
+
+    <!-- The report of a problem -->
+    <string name="report_text">Geppetto puts what it knows about the last sessions in one zip file. Nothing leaves this phone until you send it.</string>
+    <string name="report_privacy">Geppetto replaces the names and addresses it knows with labels such as “Mac 1”. It never logs passwords, what you type or what you copy.</string>
+    <string name="report_email">Send by email</string>
+    <string name="report_share">Share</string>
+    <string name="report_hide_parts">Hide the parts</string>
+    <string name="report_show_parts">Show the parts</string>
+    <string name="state_expanded">Expanded</string>
+    <string name="state_collapsed">Collapsed</string>
+    <string name="report_contents">What is in it</string>
+    <string name="report_not_saved">The report could not be saved: %1$s</string>
+    <string name="report_share_title">Share the report</string>
+    <string name="report_no_email_app">No email app found. Share the report instead, and send it to %1$s.</string>
+
+    <!-- The list of Macs -->
+    <string name="macs">Macs</string>
+    <string name="add_mac">Add a Mac</string>
+    <string name="found_only">Found on this network</string>
+    <string name="found_also">Also on this network</string>
+    <string name="remove_title">Remove %1$s?</string>
+    <string name="remove_text">Geppetto forgets this Mac’s address and user name, and its saved password if there is one.</string>
+    <string name="remove">Remove</string>
+    <string name="more_options">More options for %1$s</string>
+    <string name="edit">Edit</string>
+    <string name="found_resolving">Looking up its address…</string>
+    <string name="found_add">Tap to add it</string>
+    <string name="do_not_send">Don’t send</string>
+    <string name="no_macs">No Macs yet</string>
+    <string name="no_macs_text">Turn on Screen Sharing on your Mac (System Settings › General › Sharing), then add it here. Macs on this network show up by themselves.</string>
+
+    <!-- Adding, editing and signing in to a Mac -->
+    <string name="edit_mac">Edit Mac</string>
+    <string name="mac_address">Address</string>
+    <string name="mac_address_hint">Host name or IP address, for example mac-studio.local</string>
+    <string name="mac_vpn_address">VPN address (optional)</string>
+    <string name="mac_vpn_address_hint">Geppetto uses this address when the first one doesn’t answer. For example, the Mac’s Tailscale name or IP address.</string>
+    <string name="mac_name">Name (optional)</string>
+    <string name="mac_user">User name on the Mac (optional)</string>
+    <string name="mac_port">Port</string>
+    <string name="mac_port_wrong">Enter a port from 1 to 65535</string>
+    <string name="mac_port_hint">Screen Sharing uses 5900</string>
+    <string name="save">Save</string>
+    <string name="scan_offer">Geppetto Helper shows the code on the Mac when you choose Pair a Phone. Without the helper, type the address.</string>
+    <string name="adding">Adding %1$s…</string>
+    <string name="added">%1$s is in the list</string>
+    <string name="added_not_paired">But this phone is not paired with Geppetto Helper there. %1$s</string>
+    <string name="ok">OK</string>
+    <string name="sign_in_title">Sign in to %1$s</string>
+    <string name="sign_in_text">Use the name and password of an account on the Mac.</string>
+    <string name="user_name">User name</string>
+    <string name="password">Password</string>
+    <string name="remember_password">Remember the password</string>
+    <string name="remember_password_detail">Kept on this phone only, encrypted with a key from Android’s keystore. It is never backed up.</string>
+    <string name="connect">Connect</string>
+
+    <!-- The notification of an open session -->
+    <string name="notification_channel">Open sessions</string>
+    <string name="notification_channel_detail">Shown while Geppetto keeps a connection to a Mac open.</string>
+    <string name="notification_connected">Connected to %1$s</string>
+    <string name="notification_connecting">Connecting to %1$s</string>
+    <string name="notification_connected_text">The session stays open for 3 minutes while you use other apps.</string>
+    <string name="notification_connecting_text">Waiting for the Mac’s screen.</string>
+    <string name="disconnect">Disconnect</string>
+
+    <!-- The report: what it holds. %1$d: how many sessions -->
+    <string name="report_summary_no_sessions">Details of this phone, Geppetto’s settings, no sessions yet, and Android’s notes about Geppetto.</string>
+    <plurals name="report_summary">
+        <item quantity="one">Details of this phone, Geppetto’s settings, a log of the last session, and Android’s notes about Geppetto.</item>
+        <item quantity="other">Details of this phone, Geppetto’s settings, logs of the last %1$d sessions, and Android’s notes about Geppetto.</item>
+    </plurals>
+    <!-- The start of the email with the report. %1$s: the versions of Geppetto and Android, and the phone -->
+    <string name="report_email_text">What did you do?\n\n\nWhat did you expect?\n\n\nWhat happened instead?\n\n\n---\n%1$s\n</string>
+    <!-- %1$s: a day such as 25 December, %2$s: a time -->
+    <string name="report_session_started">Started on %1$s at %2$s</string>
+
+    <!-- Sending files to the Mac and getting files from it -->
+    <plurals name="files_sent">
+        <item quantity="one">Sent %1$d file to %2$s.</item>
+        <item quantity="other">Sent %1$d files to %2$s.</item>
+    </plurals>
+    <plurals name="files_stopped_after">
+        <item quantity="one">Stopped after %1$d file.</item>
+        <item quantity="other">Stopped after %1$d files.</item>
+    </plurals>
+    <plurals name="files_shared">
+        <item quantity="one">Shared with Geppetto: %1$d file</item>
+        <item quantity="other">Shared with Geppetto: %1$d files</item>
+    </plurals>
+    <!-- %1$s: a folder on the Mac -->
+    <string name="files_send_to">Send to %1$s</string>
+    <!-- %1$s: the name of a file -->
+    <string name="files_get_one">Get “%1$s”</string>
+    <string name="size_bytes">%1$s bytes</string>
+    <string name="size_kb">%1$s KB</string>
+    <string name="size_mb">%1$s MB</string>
+    <string name="size_gb">%1$s GB</string>
+    <string name="transfer_failed">The transfer failed: %1$s.</string>
+    <string name="transfer_not_found">“%1$s” isn’t on the Mac, or this account can’t read it.</string>
+    <string name="transfer_refused">The Mac couldn’t save to “%1$s”. This account may not be allowed to write there.</string>
+    <string name="transfer_no_answer">The Mac stopped responding to the transfer.</string>
+    <!-- %1$s: the number of an error -->
+    <string name="transfer_aborted">The Mac stopped sending part way (error %1$s).</string>
+    <string name="transfer_session_ended">The session ended before the transfer finished.</string>
+    <string name="transfer_malformed">The Mac sent something unexpected (%1$s).</string>
+    <string name="transfer_source_changed">“%1$s” changed while it was being sent.</string>
+
+    <!-- Installing, updating and pairing Geppetto Helper. %1$s in the first two: a sentence that says why -->
+    <string name="setup_not_copied">The helper could not be copied. %1$s</string>
+    <string name="setup_not_updated">The helper was not updated. %1$s</string>
+    <!-- %1$s: the name of the app on the Mac -->
+    <string name="setup_open_app">Open “%1$s” in the Applications folder. Geppetto then pairs with it.</string>
+    <string name="pair_no_code">The Mac did not show a code.</string>
+    <plurals name="pair_wrong_code">
+        <item quantity="one">That code is wrong. %1$d try left.</item>
+        <item quantity="other">That code is wrong. %1$d tries left.</item>
+    </plurals>
+    <string name="pair_unreachable">Could not reach the helper: %1$s</string>
+    <string name="island_connected">Geppetto Helper is connected</string>
+    <string name="island_disconnected">Geppetto Helper is disconnected</string>
+    <string name="connected">Connected</string>
+    <string name="disconnected">Disconnected</string>
+    <string name="desktops_full_screen">Full screen</string>
+
+    <!-- Shortcuts. %1$s: keys such as ⌃↑ -->
+    <string name="shortcuts_send">Send %1$s to the Mac</string>
+    <string name="shortcuts_keys">Keys: %1$s</string>
+    <!-- %1$s: a number from 1 to 9 -->
+    <string name="shortcut_desktop">Desktop %1$s</string>
+
+    <!-- Names of keys on a Mac’s keyboard -->
+    <string name="key_control">Control</string>
+    <string name="key_option">Option</string>
+    <string name="key_command">Command</string>
+    <string name="key_shift">Shift</string>
+    <string name="key_space">Space</string>
+    <string name="key_left">Left arrow</string>
+    <string name="key_right">Right arrow</string>
+    <string name="key_up">Up arrow</string>
+    <string name="key_down">Down arrow</string>
+    <string name="key_tab">Tab</string>
+    <string name="key_return">Return</string>
+    <string name="key_escape">Escape</string>
+    <string name="key_delete">Delete</string>
+    <string name="key_forward_delete">Forward delete</string>
+    <string name="key_home">Home</string>
+    <string name="key_end">End</string>
+    <string name="key_page_up">Page up</string>
+    <string name="key_page_down">Page down</string>
+
+    <!-- The session’s controls and the row of extra keys -->
+    <string name="controls_hide">Hide session controls</string>
+    <string name="controls_show">Show session controls</string>
+    <string name="controls_hide_keyboard">Hide keyboard</string>
+    <string name="controls_keyboard">Keyboard</string>
+    <string name="controls_open">Open</string>
+    <string name="controls_closed">Closed</string>
+    <string name="controls_shortcuts">Shortcuts</string>
+    <string name="files">Files</string>
+    <string name="helper">Helper</string>
+    <string name="controls_trackpad">Trackpad</string>
+    <string name="controls_direct">Direct</string>
+    <string name="controls_trackpad_mode">Trackpad mode</string>
+    <string name="controls_direct_mode">Direct mode</string>
+    <string name="controls_show_on_phone">Show on phone</string>
+    <string name="controls_show_external">Show on external screen</string>
+    <string name="controls_showing_external">Showing on %1$s</string>
+    <string name="controls_showing_phone">Showing on this phone</string>
+    <string name="controls_fit">Fit</string>
+    <string name="controls_screenshot">Screenshot</string>
+    <string name="controls_stop_recording">Stop recording</string>
+    <string name="controls_record">Record</string>
+    <string name="key_delete_forward">Delete forward</string>
+    <string name="keys_show_main">Show the main keys</string>
+    <string name="keys_show_more">Show F-keys and navigation keys</string>
+    <string name="latch_off">Off</string>
+    <string name="latch_once">On for the next key</string>
+    <string name="latch_locked">Locked on</string>
+
+    <!-- The session screen -->
+    <string name="recording_nothing">Nothing was recorded</string>
+    <string name="recording_saved_because">%1$s Recording saved to %2$s</string>
+    <string name="recording_saved">Recording saved to %1$s</string>
+    <string name="recording_session_stopped">The session stopped.</string>
+    <string name="recording_size_changed">The Mac’s screen changed size.</string>
+    <string name="recording_background">Geppetto went to the background.</string>
+    <string name="helper_unavailable">The helper is not available.</string>
+    <string name="external_hint">The Mac is on %1$s. Use this screen as a trackpad.</string>
+    <string name="someone_title">%1$s is using this Mac</string>
+    <string name="someone_text">You can open a session of your own. %1$s stays signed in and does not see your screen.</string>
+    <string name="someone_own_session">Use my own session</string>
+    <string name="screenshot_saved">Screenshot saved to %1$s</string>
+    <string name="screenshot_failed">Could not take a screenshot</string>
+    <string name="recording_failed">Could not start recording</string>
+    <string name="recording_stop_description">Recording. Tap to stop.</string>
+    <string name="recording_stop">● Stop</string>
+    <string name="transfer_description_percent">%1$s %2$s%%. Tap for details.</string>
+    <string name="transfer_description">%1$s. Tap for details.</string>
+    <string name="files_percent">Files %1$s%%</string>
+    <string name="pause_resizing">Resizing the Mac’s display…</string>
+    <string name="pause_restarting">Getting the picture back…</string>
+
+    <!-- The Files sheet -->
+    <string name="files_sending">Sending %1$s</string>
+    <string name="files_sending_of">Sending %1$s (%2$s of %3$s)</string>
+    <string name="files_sent_one">Sent to %1$s as “%2$s”.</string>
+    <string name="files_stopped_partial">Stopped. The Mac may keep part of the file.</string>
+    <string name="files_getting">Getting %1$s</string>
+    <string name="files_saved">Saved to %1$s.</string>
+    <string name="files_stopped">Stopped. Nothing was saved.</string>
+    <string name="files_unnamed">File from Android</string>
+    <string name="files_send">Send to the Mac</string>
+    <string name="files_folder">Folder on the Mac</string>
+    <string name="files_folder_hint">The Mac makes the folder if it is missing. A taken name gets a number.</string>
+    <string name="files_choose">Choose files to send</string>
+    <string name="files_get">Get from the Mac</string>
+    <string name="files_get_text">Files are saved to Download/Geppetto on this phone. Screen Sharing can’t list the Mac’s folders, so give the full path, or copy the files in Finder first.</string>
+    <string name="files_checking">Checking the Mac’s clipboard…</string>
+    <string name="files_none_copied">No files are copied on the Mac. In Finder, select files and press Command-C, then open this sheet again.</string>
+    <string name="files_copied">Copied on the Mac:</string>
+    <string name="files_path">Path on the Mac</string>
+    <string name="files_get_button">Get file or folder</string>
+    <string name="files_progress">%1$s of %2$s</string>
+    <string name="stop">Stop</string>
+    <string name="helper_open">Open Geppetto Helper</string>
+
+    <!-- The card that offers, updates and pairs Geppetto Helper -->
+    <string name="setup_offer">Add Geppetto Helper to %1$s?</string>
+    <string name="setup_offer_text">This small Mac app opens the keyboard when you click a text field, and reads the Mac’s shortcuts and desktops. Already installed? Open it on the Mac to pair.</string>
+    <string name="setup_never">Don’t ask again</string>
+    <string name="setup_not_now">Not now</string>
+    <string name="setup_add">Add</string>
+    <string name="setup_open_title">Now open it on the Mac</string>
+    <string name="setup_open_zip">This account can’t add apps to Applications. Open “%1$s” in the Downloads folder, then open Geppetto Helper.</string>
+    <string name="setup_hide">Hide</string>
+    <string name="setup_pair">Pair with Geppetto Helper</string>
+    <string name="setup_update">Update Geppetto Helper on %1$s?</string>
+    <string name="setup_update_text">The Mac has version %1$s. This app has version %2$s.</string>
+    <string name="setup_update_text_unknown">This app has version %1$s.</string>
+    <string name="setup_update_button">Update</string>
+    <string name="setup_failed">That did not work</string>
+    <string name="setup_copying">Copying Geppetto Helper to the Mac…</string>
+    <string name="setup_updating">Updating Geppetto Helper…</string>
+    <string name="setup_restarting">Geppetto Helper is starting again…</string>
+    <string name="setup_updated">Geppetto Helper is now version %1$s.</string>
+    <string name="setup_no_answer">The new version is installed, but it does not answer. Open Geppetto Helper from the Mac’s Applications folder.</string>
+
+    <!-- The connection to Geppetto Helper, and pairing with it -->
+    <string name="helper_no_answer">No helper answered at %1$s. On the Mac, open Geppetto Helper so that it shows a code. It must be version 0.2.0 or later to pair over a VPN, and the VPN and the Mac’s firewall must let TCP ports %2$s to %3$s through.</string>
+    <string name="helper_not_pairing">The helper is not open for pairing.</string>
+    <string name="helper_not_connected">Could not connect to the helper on %1$s.</string>
+    <string name="helper_disconnected">The helper disconnected.</string>
+    <string name="pair_wrong_code_last">That code is wrong. Choose Pair a Phone on the Mac again.</string>
+    <string name="pair_closed">Pairing has closed on the Mac. Choose Pair a Phone again.</string>
+    <string name="pair_busy">Another phone is pairing with this Mac. Try again in a moment.</string>
+    <string name="pair_not_proved">The helper could not prove itself. Check that you typed the code from the right Mac.</string>
+    <string name="pair_six_digits">The code has six digits.</string>
+    <string name="scan_unreachable">The phone cannot reach it from this network. Use the Mac’s network, or a VPN.</string>
+    <string name="scan_too_old">The code is too old. Choose Pair a Phone on the Mac, and scan again.</string>
+    <string name="desktops_on">Desktops on %1$s</string>
+    <string name="desktops">Desktops</string>
+    <string name="desktops_full_screen_app">Full-screen app</string>
+    <string name="desktops_hint">To switch by tapping, turn on \"Switch to Desktop\" shortcuts in the Mac’s Keyboard settings, or give them keys with Edit.</string>
+    <string name="helper_state_not_found">Not found</string>
+    <string name="helper_state_ready">Ready to pair</string>
+    <string name="helper_state_not_paired">Not paired</string>
+    <string name="helper_state_not_connected">Not connected</string>
+    <string name="helper_text">Geppetto Helper on the Mac reads its shortcuts and desktops, and opens this keyboard when you click a text field. To pair it, choose Pair a Phone in its menu on the Mac, or open the Geppetto Helper app again.</string>
+    <string name="helper_add">Add the helper to this Mac</string>
+    <string name="helper_connected_watching">Connected on %1$s. The keyboard opens when you click a text field.</string>
+    <string name="helper_connected_not_watching">Connected on %1$s. To open the keyboard by itself, choose Allow Accessibility… in Geppetto Helper’s menu on the Mac.</string>
+    <string name="helper_update">Update the helper</string>
+    <string name="helper_looking">Looking for the helper…</string>
+    <string name="helper_pair">Pair with the helper</string>
+    <string name="pair_working">Pairing…</string>
+    <string name="pair_asking">Asking the Mac…</string>
+    <string name="pair_reading">Reading the code…</string>
+    <string name="pair_not_read">Geppetto could not read the code from the picture.</string>
+    <string name="pair_helper">The helper on %1$s</string>
+    <string name="pair_helper_user">The helper on %1$s for %2$s</string>
+    <string name="pair_type_code">%1$s is ready to pair. Type the six-digit code it shows on the Mac.</string>
+    <string name="pair_ask_failed">%1$s is not paired with this phone. %2$s Try again, or choose Pair a Phone in its menu on the Mac.</string>
+    <string name="pair_ask">%1$s is not paired with this phone. Tap Pair: the Mac shows a code, and Geppetto reads it for you.</string>
+    <string name="pair_get_code_type">%1$s is not paired with this phone. To get a code, open Geppetto Helper on the Mac again, or choose Pair a Phone in its menu. Then type the code here.</string>
+    <string name="pair_get_code_asked">%1$s is not paired with this phone. To get a code, open Geppetto Helper on the Mac again, or choose Pair a Phone in its menu. Geppetto then asks for the code.</string>
+    <string name="pair_code">Code</string>
+    <string name="pair_type_button">Type the code</string>
+    <string name="pair">Pair</string>
+
+    <!-- The Shortcuts sheet -->
+    <string name="shortcuts_title">Mac shortcuts</string>
+    <string name="done">Done</string>
+    <string name="shortcuts_reading">Reading this Mac’s shortcut settings…</string>
+    <string name="shortcuts_edit_hint">Untick an action to hide it. Tap an action to change its keys. Changes are kept for this Mac on this phone.</string>
+    <string name="shortcuts_change">Change the keys for %1$s</string>
+    <string name="shortcuts_show">Show %1$s</string>
+    <string name="shortcuts_not_set">Not set</string>
+    <string name="shortcuts_yours">Yours</string>
+    <string name="shortcuts_undo">Undo all my changes</string>
+    <string name="shortcuts_none">No actions to show. Tap Edit to show some, or to give them keys.</string>
+    <string name="shortcuts_no_key">Keys: choose a key</string>
+    <string name="shortcuts_modifiers">Modifiers</string>
+    <string name="shortcuts_key">Key</string>
+    <string name="shortcuts_character">A letter, digit or sign</string>
+    <string name="shortcuts_named_key">Or a named key:</string>
+    <string name="shortcuts_use_macs">Use the Mac’s</string>
+    <string name="shortcut_mission_control">Mission Control</string>
+    <string name="shortcut_windows">Application windows</string>
+    <string name="shortcut_show_desktop">Show Desktop</string>
+    <string name="shortcut_desktop_left">Desktop on the left</string>
+    <string name="shortcut_desktop_right">Desktop on the right</string>
+    <string name="shortcut_spotlight">Spotlight</string>
+    <string name="shortcut_apps">Apps (Launchpad)</string>
+    <string name="shortcut_switch_apps">Switch apps</string>
+    <string name="shortcut_lock_screen">Lock Screen</string>
+    <string name="shortcuts_note_remote_login">These are the macOS defaults. To use this Mac’s own shortcuts, turn on Remote Login on the Mac (System Settings › General › Sharing).</string>
+    <string name="shortcuts_note_identity">These are the macOS defaults. This Mac’s SSH identity changed since Geppetto last read its shortcuts, so Geppetto did not trust it.</string>
+    <string name="shortcuts_note_keys_only">These are the macOS defaults. This Mac’s SSH accepts only keys, not passwords, so Geppetto cannot read its own shortcuts.</string>
+    <string name="shortcuts_note_password">These are the macOS defaults. The Mac did not accept the password over SSH.</string>
+    <string name="shortcuts_note_other">These are the macOS defaults. Geppetto could not read this Mac’s own shortcuts.</string>
+
+    <!-- The parts of a report: a title and what is in it -->
+    <string name="report_phone">This phone</string>
+    <string name="report_phone_text">Model, Android version, network type and decoders</string>
+    <string name="report_settings">Geppetto’s settings</string>
+    <string name="report_settings_text">Your choices, and what kind of address each Mac has</string>
+    <string name="report_session_latest">Latest session</string>
+    <string name="report_session_earlier">Earlier session</string>
+    <string name="report_mac">The Mac</string>
+    <string name="report_mac_text">macOS version, displays and other remote desktop apps</string>
+    <string name="report_mac_log">The Mac’s log</string>
+    <string name="report_mac_log_text">What macOS wrote about Screen Sharing in the last 20 minutes</string>
+    <string name="report_exits">Crashes and freezes</string>
+    <string name="report_exits_text">Why Android closed Geppetto the last few times</string>
+    <string name="report_app_log">App log</string>
+    <string name="report_app_log_text">Android’s log of Geppetto, and of no other app</string>
+    <string name="report_session_text">What Geppetto did, step by step</string>
+    <string name="transfer_unsupported">This connection can’t transfer files.</string>
 </resources>

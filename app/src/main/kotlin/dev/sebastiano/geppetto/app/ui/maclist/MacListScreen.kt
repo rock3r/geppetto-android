@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package dev.sebastiano.geppetto.app.ui.maclist
 
+import androidx.annotation.StringRes
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -64,6 +65,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -93,10 +95,10 @@ data class MacListState(
 )
 
 /** How the phone can reach a Mac now. */
-enum class Reach(val words: String, val icon: ImageVector) {
-    ThisNetwork("On this network", StageIcons.LocalNetwork),
-    Tailscale("Over Tailscale", StageIcons.Mesh),
-    Vpn("Over VPN", StageIcons.Shield),
+enum class Reach(@field:StringRes val words: Int, val icon: ImageVector) {
+    ThisNetwork(R.string.reach_this_network, StageIcons.LocalNetwork),
+    Tailscale(R.string.reach_tailscale, StageIcons.Mesh),
+    Vpn(R.string.reach_vpn, StageIcons.Shield),
 }
 
 private val MacKind?.icon: ImageVector get() = when (this) {
@@ -124,13 +126,14 @@ fun MacListScreen(
     shared: SharedFilesHint? = null,
     onDiscardShared: () -> Unit = {},
 ) {
+    val addLabel = stringResource(R.string.add_mac)
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
             LargeFlexibleTopAppBar(
-                title = { Text("Macs") },
-                actions = { IconButton(onClick = onSettings) { Icon(Icons.Filled.Settings, contentDescription = "Settings") } },
+                title = { Text(stringResource(R.string.macs)) },
+                actions = { IconButton(onClick = onSettings) { Icon(Icons.Filled.Settings, contentDescription = stringResource(R.string.settings)) } },
                 scrollBehavior = scrollBehavior,
             )
         },
@@ -138,11 +141,11 @@ fun MacListScreen(
             ExtendedFloatingActionButton(
                 onClick = onAdd,
                 // This Material version leaves the button's text out of what a screen reader hears.
-                modifier = Modifier.semantics { contentDescription = "Add a Mac" },
+                modifier = Modifier.semantics { contentDescription = addLabel },
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
                 icon = { Icon(Icons.Filled.Add, contentDescription = null) },
-                text = { Text("Add a Mac", style = MaterialTheme.typography.titleMedium) },
+                text = { Text(addLabel, style = MaterialTheme.typography.titleMedium) },
             )
         },
         // Cards also keep clear of the camera cutout when the phone lies on its side.
@@ -178,7 +181,7 @@ fun MacListScreen(
             if (state.found.isNotEmpty()) {
                 item(span = { GridItemSpan(maxLineSpan) }, key = "found-header") {
                     Text(
-                        if (state.saved.isEmpty()) "Found on this network" else "Also on this network",
+                        if (state.saved.isEmpty()) stringResource(R.string.found_only) else stringResource(R.string.found_also),
                         style = MaterialTheme.typography.titleMedium,
                         modifier = Modifier.padding(start = 4.dp, top = 12.dp).semantics { heading() },
                     )
@@ -212,10 +215,10 @@ internal fun SavedMacCard(
         // A saved password can't be brought back, so ask first.
         AlertDialog(
             onDismissRequest = { confirmRemove = false },
-            title = { Text("Remove ${mac.name}?") },
-            text = { Text("Geppetto forgets this Mac's address and user name, and its saved password if there is one.") },
-            confirmButton = { TextButton(onClick = { confirmRemove = false; onRemove() }) { Text("Remove") } },
-            dismissButton = { TextButton(onClick = { confirmRemove = false }) { Text("Cancel") } },
+            title = { Text(stringResource(R.string.remove_title, mac.name)) },
+            text = { Text(stringResource(R.string.remove_text)) },
+            confirmButton = { TextButton(onClick = { confirmRemove = false; onRemove() }) { Text(stringResource(R.string.remove)) } },
+            dismissButton = { TextButton(onClick = { confirmRemove = false }) { Text(stringResource(R.string.action_cancel)) } },
         )
     }
     val nearby = reach != null
@@ -235,7 +238,7 @@ internal fun SavedMacCard(
                 if (reach != null) {
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(reach.icon, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Text(reach.words, style = MaterialTheme.typography.labelLarge)
+                        Text(stringResource(reach.words), style = MaterialTheme.typography.labelLarge)
                     }
                 }
                 Text(mac.name, style = MaterialTheme.typography.headlineSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -258,7 +261,7 @@ internal fun SavedMacCard(
                         .background(if (nearby) content else colors.surfaceContainerHighest, if (nearby) MaterialShapes.Sunny.toShape() else CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(mac.kind.icon, contentDescription = mac.kind?.words, tint = if (nearby) container else content, modifier = Modifier.size(24.dp))
+                    Icon(mac.kind.icon, contentDescription = mac.kind?.let { stringResource(it.words) }, tint = if (nearby) container else content, modifier = Modifier.size(24.dp))
                 }
             }
         }
@@ -269,12 +272,12 @@ internal fun SavedMacCard(
 private fun MacMenu(mac: SavedMac, onEdit: () -> Unit, onRemove: () -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
-        IconButton(onClick = { open = true }, modifier = Modifier.semantics { contentDescription = "More options for ${mac.name}" }) {
-            Icon(Icons.Filled.MoreVert, contentDescription = null)
+        IconButton(onClick = { open = true }) {
+            Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.more_options, mac.name))
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            DropdownMenuItem(text = { Text("Edit") }, onClick = { open = false; onEdit() })
-            DropdownMenuItem(text = { Text("Remove") }, onClick = { open = false; onRemove() })
+            DropdownMenuItem(text = { Text(stringResource(R.string.edit)) }, onClick = { open = false; onEdit() })
+            DropdownMenuItem(text = { Text(stringResource(R.string.remove)) }, onClick = { open = false; onRemove() })
         }
     }
 }
@@ -285,14 +288,14 @@ internal fun FoundMacCard(name: String, model: String?, resolving: Boolean, onCl
     val kind = MacKind.of(model)
     OutlinedCard(onClick = onClick, enabled = !resolving, shape = RoundedCornerShape(28.dp), modifier = modifier.fillMaxWidth()) {
         Row(Modifier.padding(start = 24.dp, top = 16.dp, bottom = 16.dp, end = 24.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(kind.icon, contentDescription = kind?.words)
+            Icon(kind.icon, contentDescription = kind?.let { stringResource(it.words) })
             Column(Modifier.weight(1f)) {
                 Text(name, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
                     when {
-                        resolving -> "Looking up its address…"
+                        resolving -> stringResource(R.string.found_resolving)
                         isIntelMac(model) -> stringResource(R.string.mac_is_intel)
-                        else -> "Tap to add it"
+                        else -> stringResource(R.string.found_add)
                     },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -309,11 +312,7 @@ data class SharedFilesHint(val count: Int, val name: String?)
 /** Says that shared files are waiting, so the list is not mistaken for a plain start. */
 @Composable
 private fun SharedFilesCard(shared: SharedFilesHint, onDiscard: () -> Unit, modifier: Modifier = Modifier) {
-    val what = when {
-        shared.count > 1 -> "${shared.count} files"
-        shared.name != null -> "\u201C${shared.name}\u201D"
-        else -> "1 file"
-    }
+    val name = shared.name.takeIf { shared.count == 1 }
     Card(
         modifier.fillMaxWidth(),
         shape = RoundedCornerShape(28.dp),
@@ -321,13 +320,16 @@ private fun SharedFilesCard(shared: SharedFilesHint, onDiscard: () -> Unit, modi
     ) {
         Row(Modifier.padding(start = 24.dp, top = 16.dp, bottom = 16.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("Send $what to a Mac", style = MaterialTheme.typography.titleSmall)
                 Text(
-                    "Choose a Mac below. Once it is on screen, Geppetto offers to send ${if (shared.count > 1) "them" else "it"}.",
+                    if (name != null) stringResource(R.string.shared_title_named, name) else pluralStringResource(R.plurals.shared_title, shared.count, shared.count),
+                    style = MaterialTheme.typography.titleSmall,
+                )
+                Text(
+                    pluralStringResource(R.plurals.shared_detail, shared.count),
                     style = MaterialTheme.typography.bodyMedium,
                 )
             }
-            TextButton(onClick = onDiscard) { Text("Don't send") }
+            TextButton(onClick = onDiscard) { Text(stringResource(R.string.do_not_send)) }
         }
     }
 }
@@ -340,10 +342,9 @@ private fun EmptyMacList(modifier: Modifier = Modifier) {
     ) {
         HangingMac(Puppet.Still, Modifier.fillMaxWidth().height(260.dp))
         Column(Modifier.widthIn(max = 480.dp).padding(horizontal = 32.dp, vertical = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("No Macs yet", style = MaterialTheme.typography.headlineSmall)
+            Text(stringResource(R.string.no_macs), style = MaterialTheme.typography.headlineSmall)
             Text(
-                "Turn on Screen Sharing on your Mac (System Settings › General › Sharing), then add it here. " +
-                    "Macs on this network show up by themselves.",
+                stringResource(R.string.no_macs_text),
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

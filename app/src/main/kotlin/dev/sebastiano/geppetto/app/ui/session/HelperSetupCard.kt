@@ -22,11 +22,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import dev.sebastiano.geppetto.app.R
 import dev.sebastiano.geppetto.app.helper.HelperSetup.Step
 import kotlinx.coroutines.delay
 
@@ -64,16 +66,16 @@ fun HelperSetupCard(macName: String, step: Step, actions: HelperSetupActions, mo
         ) {
             when (step) {
                 Step.Offer -> {
-                    Title("Add Geppetto Helper to $macName?")
-                    Body("This small Mac app opens the keyboard when you click a text field, and reads the Mac’s shortcuts and desktops. Already installed? Open it on the Mac to pair.")
+                    Title(stringResource(R.string.setup_offer, macName))
+                    Body(stringResource(R.string.setup_offer_text))
                     Buttons {
-                        TextButton(onClick = actions.onNeverOffer) { Text("Don’t ask again") }
-                        TextButton(onClick = actions.onDismiss) { Text("Not now") }
-                        Button(onClick = actions.onInstall) { Text("Add") }
+                        TextButton(onClick = actions.onNeverOffer) { Text(stringResource(R.string.setup_never)) }
+                        TextButton(onClick = actions.onDismiss) { Text(stringResource(R.string.setup_not_now)) }
+                        Button(onClick = actions.onInstall) { Text(stringResource(R.string.setup_add)) }
                     }
                 }
                 is Step.Working -> {
-                    Title(step.message)
+                    Title(step.message.text())
                     if (step.progress != null) {
                         LinearProgressIndicator(progress = { step.progress }, Modifier.fillMaxWidth().padding(vertical = 8.dp))
                     } else {
@@ -81,42 +83,41 @@ fun HelperSetupCard(macName: String, step: Step, actions: HelperSetupActions, mo
                     }
                 }
                 is Step.OpenOnMac -> {
-                    Title("Now open it on the Mac")
+                    Title(stringResource(R.string.setup_open_title))
                     Body(
                         if (step.inApplications) {
-                            "Open “${step.fileName.removeSuffix(".app")}” in the Applications folder. Geppetto then pairs with it."
+                            stringResource(R.string.setup_open_app, step.fileName.removeSuffix(".app"))
                         } else {
-                            "This account can’t add apps to Applications. Open “${step.fileName}” in the Downloads folder, then open Geppetto Helper."
+                            stringResource(R.string.setup_open_zip, step.fileName)
                         },
                     )
-                    Buttons { TextButton(onClick = actions.onDismiss) { Text("Hide") } }
+                    Buttons { TextButton(onClick = actions.onDismiss) { Text(stringResource(R.string.setup_hide)) } }
                 }
                 is Step.Pair -> {
-                    Title("Pair with Geppetto Helper")
+                    Title(stringResource(R.string.setup_pair))
                     PairForm(step.helper, actions.pairing, fieldWithoutCode = false, onField = actions.onCodeField)
                     Buttons {
                         // Someone who opened the code on the Mac wants to pair.
-                        if (!step.helper.showsCode) TextButton(onClick = actions.onNeverOffer) { Text("Don’t ask again") }
-                        TextButton(onClick = actions.onDismiss) { Text("Not now") }
+                        if (!step.helper.showsCode) TextButton(onClick = actions.onNeverOffer) { Text(stringResource(R.string.setup_never)) }
+                        TextButton(onClick = actions.onDismiss) { Text(stringResource(R.string.setup_not_now)) }
                     }
                 }
                 is Step.OfferUpdate -> {
-                    Title("Update Geppetto Helper on $macName?")
-                    val from = step.from?.let { "The Mac has version $it. " }.orEmpty()
-                    Body("${from}This app has version ${step.to}.")
+                    Title(stringResource(R.string.setup_update, macName))
+                    Body(if (step.from != null) stringResource(R.string.setup_update_text, step.from, step.to) else stringResource(R.string.setup_update_text_unknown, step.to))
                     Buttons {
-                        TextButton(onClick = actions.onDismiss) { Text("Not now") }
-                        Button(onClick = actions.onUpdate) { Text("Update") }
+                        TextButton(onClick = actions.onDismiss) { Text(stringResource(R.string.setup_not_now)) }
+                        Button(onClick = actions.onUpdate) { Text(stringResource(R.string.setup_update_button)) }
                     }
                 }
                 is Step.Done -> {
-                    Title(step.message)
-                    Buttons { TextButton(onClick = actions.onDismiss) { Text("OK") } }
+                    Title(step.message.text())
+                    Buttons { TextButton(onClick = actions.onDismiss) { Text(stringResource(R.string.ok)) } }
                 }
                 is Step.Failed -> {
-                    Title("That did not work")
-                    Body(step.message)
-                    Buttons { TextButton(onClick = actions.onDismiss) { Text("OK") } }
+                    Title(stringResource(R.string.setup_failed))
+                    Body(step.message.text())
+                    Buttons { TextButton(onClick = actions.onDismiss) { Text(stringResource(R.string.ok)) } }
                 }
             }
         }
