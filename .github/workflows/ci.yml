@@ -103,10 +103,13 @@ jobs:
           api-level: 35
           target: google_apis
           arch: x86_64
-          profile: pixel_7_pro
+          profile: pixel_5
           cores: 4
           ram-size: 4096M
-          script: ./gradlew :app:connectedDebugAndroidTest
+          # This emulator is slow, so Android's own "isn't responding" messages would cover the app.
+          script: |
+            adb shell settings put global hide_error_dialogs 1
+            ./gradlew :app:connectedDebugAndroidTest
 
       - name: Upload test reports
         if: failure()
@@ -116,6 +119,7 @@ jobs:
           path: |
             app/build/reports/androidTests/
             app/build/outputs/androidTest-results/
+            app/build/outputs/connected_android_test_additional_output/
           if-no-files-found: ignore
           retention-days: 7
 

@@ -5,9 +5,11 @@ import android.Manifest
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.os.Build
+import android.view.accessibility.AccessibilityNodeInfo
 import androidx.annotation.StringRes
 import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
@@ -15,6 +17,8 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -27,11 +31,13 @@ import dev.sebastiano.geppetto.app.helper.FakeHelper
 import dev.sebastiano.geppetto.app.helper.HelperProbe
 import dev.sebastiano.geppetto.session.testing.ScriptedMac
 import dev.sebastiano.geppetto.session.testing.ScriptedMediaPath
+import java.io.File
 import kotlin.math.abs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TestName
 import org.junit.runner.RunWith
 
 /** What people do with Geppetto, from the Mac list to the picture, with a scripted Mac (see [ScriptedStage]). */
@@ -41,6 +47,9 @@ class MainFlowsTest {
     @get:Rule(order = 0)
     val notifications: GrantPermissionRule =
         if (Build.VERSION.SDK_INT >= 33) GrantPermissionRule.grant(Manifest.permission.POST_NOTIFICATIONS) else GrantPermissionRule.grant()
+
+    @get:Rule(order = 0)
+    val test = TestName()
 
     @get:Rule(order = 1)
     val stage = ScriptedStage()
@@ -56,14 +65,14 @@ class MainFlowsTest {
         type(R.string.mac_address, HOST)
         type(R.string.mac_name, MAC)
         type(R.string.mac_port, stage.server.port.toString())
-        tap(R.string.save)
+        tapUntil(R.string.save, "the sheet for a new Mac to close") { !isShown(hasText(text(R.string.mac_port))) }
 
         signIn("wrong")
         see(R.string.ended_bad_credentials)
         tap(R.string.action_sign_in_again)
         see(R.string.sign_in_refused)
         type(R.string.password, PASSWORD)
-        tap(R.string.connect)
+        connect()
 
         seePicture()
         waitFor("the Mac to hear that its pictures are shown") { stage.media.acknowledgements.isNotEmpty() }
@@ -101,11 +110,9 @@ class MainFlowsTest {
         signIn()
 
         see(R.string.setup_pair)
-        type(R.string.pair_code, "654321")
-        tap(R.string.pair)
+        typeCode("654321")
         see(context.resources.getQuantityString(R.plurals.pair_wrong_code, 2, 2))
-        type(R.string.pair_code, "123456")
-        tap(R.string.pair)
+        typeCode("123456")
 
         waitFor("the notice that the helper is connected") {
             compose.onAllNodes(hasContentDescription(text(R.string.island_connected))).fetchSemanticsNodes().isNotEmpty()
@@ -179,12 +186,40 @@ class MainFlowsTest {
 
     private fun signIn(password: String = PASSWORD) {
         see(MAC)
-        compose.onNode(hasText(MAC) and hasClickAction()).performClick()
-        see(text(R.string.sign_in_title, MAC))
+        tapUntil(hasText(MAC) and hasClickAction(), "the sign-in sheet") { isShown(hasText(text(R.string.sign_in_title, MAC))) }
         type(R.string.user_name, USER)
         type(R.string.password, password)
-        tap(R.string.connect)
+        connect()
     }
+
+    private fun connect() = tapUntil(R.string.connect, "the sign-in sheet to close") { !isShown(hasText(text(R.string.sign_in_title, MAC))) }
+
+    private fun tapUntil(@StringRes id: Int, what: String, done: () -> Boolean) =
+        tapUntil(hasText(text(id)) and hasClickAction() and isEnabled(), what, done)
+
+    /**
+     * Taps until the result is there. A sheet or a keyboard that is still moving can hide the button or take the tap,
+     * so one tap can miss. A person would tap again too.
+     */
+    private fun tapUntil(button: SemanticsMatcher, what: String, done: () -> Boolean) = waitFor(what) {
+        val isDone = done()
+        if (!isDone) {
+            // Not everything scrolls, and the button can go away between the look and the tap.
+            runCatching { compose.onNode(button).performScrollTo() }
+            runCatching { compose.onNode(button).performClick() }
+        }
+        isDone
+    }
+
+    /** Whether the button is there and no animation or keyboard is moving it. */
+    private fun standsStill(button: SemanticsMatcher): Boolean {
+        fun place() = compose.onAllNodes(button).fetchSemanticsNodes().singleOrNull()?.boundsInWindow
+        val before = place() ?: return false
+        Thread.sleep(150)
+        return place() == before
+    }
+
+    private fun isShown(matcher: SemanticsMatcher) = compose.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty()
 
     private val context get() = InstrumentationRegistry.getInstrumentation().targetContext
 
@@ -197,7 +232,7 @@ class MainFlowsTest {
     /** Taps the button that shows this text, or that a screen reader calls so. */
     private fun tap(@StringRes id: Int) {
         val button = (hasText(text(id)) or hasContentDescription(text(id))) and hasClickAction() and isEnabled()
-        waitFor("the button “${text(id)}”") { compose.onAllNodes(button).fetchSemanticsNodes().isNotEmpty() }
+        waitFor("the button “${text(id)}” to stand still") { standsStill(button) }
         compose.onNode(button).performClick()
     }
 
@@ -207,19 +242,59 @@ class MainFlowsTest {
         compose.onNode(field).performTextReplacement(value)
     }
 
-    /** Waits until the film of the scripted Mac is on the phone's screen: orange above blue. */
-    private fun seePicture() = waitFor("the Mac's picture on the screen") {
-        val screen = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()?.copy(Bitmap.Config.ARGB_8888, false)
-            ?: return@waitFor false
-        // Off the middle, where the pointer, the white square and the cards are.
-        val x = screen.width / 8
-        isNear(screen.getPixel(x, screen.height * 3 / 8), ORANGE) && isNear(screen.getPixel(x, screen.height * 5 / 8), BLUE)
+    /** The keyboard's Done key pairs too. The Pair button moves while the keyboard opens, and a tap can miss it. */
+    private fun typeCode(code: String) {
+        type(R.string.pair_code, code)
+        compose.onNode(hasText(text(R.string.pair_code)) and hasSetTextAction()).performImeAction()
     }
 
-    private fun waitFor(what: String, condition: () -> Boolean) = try {
+    /** Waits until the film of the scripted Mac is on the phone's screen: orange above blue. */
+    private fun seePicture() {
+        var last = "nothing"
+        waitFor("the Mac's picture on the screen", { "At the last look there was $last.\n" }) {
+            // A screenshot is a lot of work for an emulator without a graphics card. It also has to draw the pictures.
+            Thread.sleep(500)
+            val screen = screenshot() ?: return@waitFor false
+            // Off the middle, where the pointer, the white square and the cards are.
+            val x = screen.width / 8
+            val upper = screen.getPixel(x, screen.height * 3 / 8)
+            val lower = screen.getPixel(x, screen.height * 5 / 8)
+            last = "#%08x above #%08x, on a screen of %d × %d".format(upper, lower, screen.width, screen.height)
+            val seen = isNear(upper, ORANGE) && isNear(lower, BLUE)
+            if (!seen) dismissAndroidsOwnMessage()
+            seen
+        }
+    }
+
+    /**
+     * Taps away a message of Android itself that covers the app: how to leave full screen, which a new device shows
+     * once, or that some other app does not respond, which happens on a slow emulator.
+     */
+    private fun dismissAndroidsOwnMessage() {
+        val window = InstrumentationRegistry.getInstrumentation().uiAutomation.rootInActiveWindow ?: return
+        if (window.packageName == context.packageName) return
+        listOf("android:id/ok", "com.android.systemui:id/ok", "android:id/aerr_wait")
+            .firstNotNullOfOrNull { window.findAccessibilityNodeInfosByViewId(it).firstOrNull() }
+            ?.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+    }
+
+    private fun screenshot(): Bitmap? =
+        InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()?.copy(Bitmap.Config.ARGB_8888, false)
+
+    private fun waitFor(what: String, details: () -> String = { "" }, condition: () -> Boolean) = try {
         compose.waitUntil(conditionDescription = what, timeoutMillis = PATIENCE) { condition() }
     } catch (error: ComposeTimeoutException) {
-        throw AssertionError("Did not see $what.\n${stage.whatHappened()}", error)
+        keepScreenshot()
+        throw AssertionError("Did not see $what.\n${details()}${stage.whatHappened()}", error)
+    }
+
+    /** Gradle copies this folder to app/build/outputs/connected_android_test_additional_output. */
+    private fun keepScreenshot() {
+        val folder = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir") ?: return
+        runCatching {
+            File(folder).mkdirs()
+            File(folder, "${test.methodName}.png").outputStream().use { screenshot()?.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }
     }
 
     private companion object {

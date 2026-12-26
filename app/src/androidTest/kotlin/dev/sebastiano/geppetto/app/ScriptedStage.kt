@@ -72,7 +72,8 @@ class ScriptedStage : ExternalResource() {
     fun whatHappened(): String {
         val logs = context.noBackupFilesDir.resolve("session-log").listFiles().orEmpty().sortedBy { it.name }.joinToString("\n") { it.readText() }
         val mac = if (::server.isInitialized) server.transport.failure?.stackTraceToString() else null
-        return "The app's log:\n$logs\nThe Mac's failure: $mac"
+        val shown = if (::media.isInitialized) media.acknowledgements.size else 0
+        return "The app told the Mac that it showed $shown pictures.\nThe app's log:\n$logs\nThe Mac's failure: $mac"
     }
 
     companion object {
