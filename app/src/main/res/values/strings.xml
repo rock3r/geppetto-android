@@ -306,6 +306,10 @@
     <!-- The session’s controls and the row of extra keys -->
     <string name="controls_hide">Hide session controls</string>
     <string name="controls_show">Show session controls</string>
+    <!-- For screen readers. %1$s is the Mac's name. -->
+    <string name="picture_description">Screen of %1$s. Geppetto cannot read it aloud.</string>
+    <string name="picture_click">Click where the Mac’s pointer is</string>
+    <string name="picture_secondary_click">Right-click where the Mac’s pointer is</string>
     <string name="controls_hide_keyboard">Hide keyboard</string>
     <string name="controls_keyboard">Keyboard</string>
     <string name="controls_open">Open</string>

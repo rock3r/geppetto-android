@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilledTonalButton
@@ -80,7 +81,18 @@ private fun FixedSize(size: DisplaySize.Fixed, fits: (Int, Int) -> Boolean, choo
             }
         }
         CustomSize(size, onApply = choose, fits = fits)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+        val withRetina = size.copy(retina = !size.retina)
+        Row(
+            Modifier.fillMaxWidth().toggleable(
+                value = size.retina,
+                // A size this phone can show only without Retina cannot turn it on.
+                enabled = size.retina || DisplaySize.problemWith(withRetina, fits) == null,
+                role = Role.Switch,
+                onValueChange = { choose(withRetina) },
+            ),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Column(Modifier.weight(1f)) {
                 Text(stringResource(R.string.size_retina), style = MaterialTheme.typography.titleMedium)
                 Text(
@@ -89,13 +101,7 @@ private fun FixedSize(size: DisplaySize.Fixed, fits: (Int, Int) -> Boolean, choo
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            val withRetina = size.copy(retina = !size.retina)
-            Switch(
-                checked = size.retina,
-                onCheckedChange = { choose(withRetina) },
-                // A size this phone can show only without Retina cannot turn it on.
-                enabled = size.retina || DisplaySize.problemWith(withRetina, fits) == null,
-            )
+            Switch(checked = size.retina, onCheckedChange = null, enabled = size.retina || DisplaySize.problemWith(withRetina, fits) == null)
         }
         Text(
             stringResource(R.string.size_result, size.longPoints, size.shortPoints, size.longPoints * size.scale, size.shortPoints * size.scale),
@@ -108,7 +114,7 @@ private fun FixedSize(size: DisplaySize.Fixed, fits: (Int, Int) -> Boolean, choo
 @Composable
 private fun Choice(selected: Boolean, title: String, detail: String, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().selectable(selected = selected, onClick = onClick, role = Role.RadioButton).padding(horizontal = 20.dp, vertical = 10.dp),
+        Modifier.fillMaxWidth().selectable(selected = selected, onClick = onClick, role = Role.RadioButton, interactionSource = null, indication = rowIndication()).padding(horizontal = 20.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         RadioButton(selected = selected, onClick = null)

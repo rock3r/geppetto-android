@@ -5,8 +5,13 @@ import android.Manifest
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.os.Build
+import android.os.SystemClock
+import android.view.InputDevice
+import android.view.KeyCharacterMap
+import android.view.KeyEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.annotation.StringRes
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
@@ -15,10 +20,13 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isEnabled
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -100,6 +108,79 @@ class MainFlowsTest {
         val shown = stage.media.acknowledgements.size
         waitFor("new pictures to be shown") { stage.media.acknowledgements.size > shown }
         seePicture()
+    }
+
+    /** Every key goes to the Mac but one, which gives the keyboard to Geppetto's own controls. */
+    @Test
+    fun aHardwareKeyboardReachesTheControls() {
+        stage.startMac()
+        stage.saveMac()
+        signIn()
+        seePicture()
+        press(KeyEvent.KEYCODE_A)
+        waitFor("the A on the Mac") { ('a'.code.toUInt() to false) in keysOnTheMac() }
+
+        // A shortcut, with Control let go first.
+        key(KeyEvent.KEYCODE_CTRL_LEFT, KeyEvent.ACTION_DOWN)
+        key(KeyEvent.KEYCODE_C, KeyEvent.ACTION_DOWN, KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON)
+        key(KeyEvent.KEYCODE_CTRL_LEFT, KeyEvent.ACTION_UP)
+        key(KeyEvent.KEYCODE_C, KeyEvent.ACTION_UP)
+        waitFor("Control-C on the Mac") { ('c'.code.toUInt() to false) in keysOnTheMac() }
+
+        val controlAndShift = listOf(KeyEvent.KEYCODE_CTRL_LEFT, KeyEvent.KEYCODE_SHIFT_LEFT)
+        for (key in controlAndShift) key(key, KeyEvent.ACTION_DOWN)
+        press(KeyEvent.KEYCODE_ESCAPE, KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON or KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON)
+        for (key in controlAndShift) key(key, KeyEvent.ACTION_UP)
+        // Android may show a small bar for typing with a hardware keyboard, which counts as an open keyboard.
+        waitFor("the focus on the first control") { isShown((hasText(text(R.string.controls_keyboard)) or hasText(text(R.string.controls_hide_keyboard))) and isFocused()) }
+        press(KeyEvent.KEYCODE_TAB)
+        waitFor("the focus on the second control") { isShown(hasText(text(R.string.controls_shortcuts)) and isFocused()) }
+
+        press(KeyEvent.KEYCODE_ESCAPE)
+        waitFor("the controls to close") { !isShown(hasText(text(R.string.controls_shortcuts))) }
+        press(KeyEvent.KEYCODE_B)
+        waitFor("the B on the Mac") { ('b'.code.toUInt() to false) in keysOnTheMac() }
+
+        val keys = keysOnTheMac()
+        val control = 0xffe3u
+        val shift = 0xffe1u
+        assertEquals("keys pressed on the Mac", listOf('a'.code.toUInt(), control, 'c'.code.toUInt(), control, shift, 'b'.code.toUInt()), keys.filter { it.second }.map { it.first })
+        assertEquals("keys still held on the Mac", emptySet<UInt>(), keys.toMap().filterValues { it }.keys)
+    }
+
+    /** With TalkBack, a touch does not reach the Mac's picture. What TalkBack does there instead has to. */
+    @Test
+    fun aScreenReaderCanClickAndOpenTheControls() {
+        stage.startMac()
+        stage.saveMac()
+        signIn()
+        seePicture()
+        val picture = compose.onNodeWithContentDescription(text(R.string.picture_description, "Stage Mac"))
+        picture.performSemanticsAction(SemanticsActions.OnClick)
+        waitFor("a click on the Mac") { buttonsOnTheMac().containsAll(listOf(1, 0)) }
+        val open = picture.fetchSemanticsNode().config[SemanticsActions.CustomActions].single { it.label == text(R.string.controls_show) }
+        compose.runOnUiThread { open.action() }
+        see(R.string.disconnect)
+    }
+
+    private fun buttonsOnTheMac() = stage.server.transport.latest.record { record ->
+        record.messages.filterIsInstance<ScriptedMac.Received.Pointer>().map { it.mask }
+    }
+
+    /** Each key that the Mac got, and whether it went down. */
+    private fun keysOnTheMac(): List<Pair<UInt, Boolean>> = stage.server.transport.latest.record { record ->
+        record.messages.filterIsInstance<ScriptedMac.Received.Key>().map { it.keysym to it.isDown }
+    }
+
+    private fun press(keyCode: Int, modifiers: Int = 0) {
+        key(keyCode, KeyEvent.ACTION_DOWN, modifiers)
+        key(keyCode, KeyEvent.ACTION_UP, modifiers)
+    }
+
+    private fun key(keyCode: Int, action: Int, modifiers: Int = 0) {
+        val time = SystemClock.uptimeMillis()
+        val event = KeyEvent(time, time, action, keyCode, 0, modifiers, KeyCharacterMap.VIRTUAL_KEYBOARD, 0, 0, InputDevice.SOURCE_KEYBOARD)
+        InstrumentationRegistry.getInstrumentation().uiAutomation.injectInputEvent(event, true)
     }
 
     @Test

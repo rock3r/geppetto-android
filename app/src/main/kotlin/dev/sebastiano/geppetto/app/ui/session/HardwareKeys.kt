@@ -16,6 +16,18 @@ import dev.sebastiano.geppetto.app.session.RemoteSession
 object HardwareKeys {
     private val pressed = PressedKeys()
 
+    /**
+     * Whether this key opens Geppetto's own controls, for people who cannot touch the screen: Control+Shift+Escape.
+     * Every other key goes to the Mac, so there has to be one that does not.
+     */
+    fun opensControls(event: AndroidKeyEvent): Boolean =
+        event.action == AndroidKeyEvent.ACTION_DOWN && event.keyCode == AndroidKeyEvent.KEYCODE_ESCAPE &&
+            event.isCtrlPressed && event.isShiftPressed && !event.isAltPressed && !event.isMetaPressed
+
+    /** Whether the phone's keyboard must not see this key first: it types nothing, or it is part of a shortcut. */
+    fun skipsPhoneKeyboard(event: AndroidKeyEvent): Boolean =
+        event.isCtrlPressed || event.isAltPressed || event.isMetaPressed || (event.keyCode in SPECIAL && event.keyCode !in TYPING)
+
     fun send(session: RemoteSession, event: KeyEvent): Boolean {
         val native = event.nativeKeyEvent
         val down = when (event.type) {
@@ -36,6 +48,9 @@ object HardwareKeys {
         if (character <= 0) return null
         return if (character in 0x20..0x7e || character in 0xa0..0xff) character else 0x0100_0000 or character
     }
+
+    /** Keys that the phone's keyboard needs to see, to know which word is being typed. */
+    private val TYPING = setOf(AndroidKeyEvent.KEYCODE_SPACE, AndroidKeyEvent.KEYCODE_ENTER, AndroidKeyEvent.KEYCODE_NUMPAD_ENTER, AndroidKeyEvent.KEYCODE_DEL)
 
     private val SPECIAL = mapOf(
         AndroidKeyEvent.KEYCODE_ENTER to 0xff0d,

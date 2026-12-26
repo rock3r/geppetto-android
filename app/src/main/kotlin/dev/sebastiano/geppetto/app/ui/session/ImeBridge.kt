@@ -65,6 +65,9 @@ fun ImeBridge(
             view.plainKeys = plainKeys
             view.onHardwareKey = onHardwareKey
             controller.view = view
+            // Not focusable meanwhile, or Tab would come back here from the controls.
+            view.isFocusable = holdFocus
+            view.isFocusableInTouchMode = holdFocus
             if (holdFocus && !view.hasFocus()) view.requestFocus()
         },
         onRelease = { if (controller.view === it) controller.view = null },
@@ -88,6 +91,8 @@ internal class RemoteImeView(context: Context) : View(context) {
     private val connections = mutableListOf<Connection>()
 
     init {
+        // It has nothing to show or say. A screen reader would stop at it without a name.
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
         isFocusable = true
         isFocusableInTouchMode = true
     }
@@ -109,6 +114,26 @@ internal class RemoteImeView(context: Context) : View(context) {
         outAttrs.initialSelStart = 0
         outAttrs.initialSelEnd = 0
         return Connection().also { connections += it }
+    }
+
+    /** The keys that [dispatchKeyEventPreIme] took, until they are let go. */
+    private val takenKeys = mutableSetOf<Int>()
+
+    /**
+     * The phone's keyboard gets a hardware keyboard's keys first, and some keep shortcuts for themselves: Gboard on
+     * Android 17 does. So those keys go to the Mac before it sees them. Plain typing still goes through it.
+     */
+    override fun dispatchKeyEventPreIme(event: KeyEvent): Boolean {
+        val take = when (event.action) {
+            KeyEvent.ACTION_DOWN -> HardwareKeys.skipsPhoneKeyboard(event)
+            // A key goes up the way it went down, also when Control was let go first. Or the Mac keeps it held.
+            else -> event.keyCode in takenKeys
+        }
+        if (take && onHardwareKey?.invoke(event) == true) {
+            if (event.action == KeyEvent.ACTION_DOWN) takenKeys += event.keyCode else takenKeys -= event.keyCode
+            return true
+        }
+        return super.dispatchKeyEventPreIme(event)
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean =

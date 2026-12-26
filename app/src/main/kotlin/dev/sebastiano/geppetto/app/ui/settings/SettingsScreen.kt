@@ -31,6 +31,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -190,13 +191,17 @@ internal fun SettingsGroup(title: String, vararg items: @Composable () -> Unit) 
     }
 }
 
+/** Material's own, with a ring that stays inside the roundest card a row can be in. Otherwise the card cuts its corners. */
+@Composable
+internal fun rowIndication() = ripple(focusRingShape = RoundedCornerShape(24.dp))
+
 /** A setting that is on or off. The whole row switches it. */
 @Composable
 internal fun SwitchRow(title: String, detail: String, checked: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
     Row(
         modifier
             .fillMaxWidth()
-            .toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onChange)
+            .toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onChange, interactionSource = null, indication = rowIndication())
             .padding(horizontal = 20.dp, vertical = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -220,7 +225,7 @@ private fun HelperRow(description: String, onForget: () -> Unit) {
 @Composable
 private fun LinkRow(title: String, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).heightIn(min = 56.dp).padding(start = 20.dp, end = 16.dp),
+        Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick, interactionSource = null, indication = rowIndication()).heightIn(min = 56.dp).padding(start = 20.dp, end = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))

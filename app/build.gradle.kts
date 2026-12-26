@@ -111,6 +111,9 @@ dependencies {
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.test.rules)
     androidTestImplementation(libs.androidx.test.ext.junit)
+    androidTestImplementation(libs.accessibility.test.framework)
+    // The checks return its collections, but do not bring it along for the compiler. The version is the one in the app.
+    androidTestImplementation(libs.guava)
     androidTestImplementation(testFixtures(project(":ard-session")))
 }
 

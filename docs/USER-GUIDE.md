@@ -119,7 +119,16 @@ Esc, Tab, Command, Option, Control and the arrows.
 - To type in a terminal without Geppetto Helper, first turn off **Autocorrect and suggestions** in Settings. With
   the helper, Geppetto does this by itself in terminals and password fields.
 
-A keyboard and a mouse that are connected to the phone work too.
+A keyboard and a mouse that are connected to the phone work too. Every key goes to the Mac. To use Geppetto's own
+controls from that keyboard, press Control-Shift-Escape. Then use Tab and Enter, and press Escape to go back to the Mac.
+
+## Use a screen reader
+
+TalkBack reads all of Geppetto's own screens and controls. It cannot read the Mac's screen, because the phone gets that
+as video.
+
+In a session, select the Mac's screen with TalkBack. Double-tap to click where the Mac's pointer is. TalkBack's actions
+menu can also right-click and open the session controls.
 
 ## Move files, text and pictures
 

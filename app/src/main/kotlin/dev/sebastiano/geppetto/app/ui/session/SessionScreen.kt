@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
@@ -76,11 +77,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -88,6 +92,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.DialogProperties
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -101,6 +106,7 @@ import dev.sebastiano.geppetto.app.helper.HelperLink
 import dev.sebastiano.geppetto.app.helper.HelperRect
 import dev.sebastiano.geppetto.app.helper.HelperSetup
 import dev.sebastiano.geppetto.app.helper.HelperStatus
+import dev.sebastiano.geppetto.app.session.PointerButton
 import dev.sebastiano.geppetto.app.session.RemoteSession
 import dev.sebastiano.geppetto.app.session.SessionState
 import dev.sebastiano.geppetto.app.shortcuts.MacAction
@@ -224,6 +230,9 @@ fun SessionScreen(
         snapshotFlow { viewport.obscuredBottom to viewport.content }.collect { viewport.reveal(target, FIELD_MARGIN) }
     }
     var controlsOpen by rememberSaveable { mutableStateOf(false) }
+    // The hardware keyboard works on Geppetto's own controls now, and not on the Mac.
+    var keyboardOnControls by remember { mutableStateOf(false) }
+    LaunchedEffect(controlsOpen) { if (!controlsOpen) keyboardOnControls = false }
     var shortcutsOpen by rememberSaveable { mutableStateOf(false) }
     var filesOpen by rememberSaveable { mutableStateOf(false) }
     var helperOpen by rememberSaveable { mutableStateOf(false) }
@@ -266,10 +275,19 @@ fun SessionScreen(
             controller = ime,
             keyboard = keyboard,
             onHardwareKey = { event ->
-                (streaming && HardwareKeys.send(currentSession, KeyEvent(event))).also { if (it) keyboard.cursorMoved() }
+                if (streaming && HardwareKeys.opensControls(event)) {
+                    // The Mac has Control and Shift down, and their release goes to the controls.
+                    currentSession.releaseAll()
+                    controlsOpen = true
+                    keyboardOnControls = true
+                    true
+                } else {
+                    (streaming && HardwareKeys.send(currentSession, KeyEvent(event))).also { if (it) keyboard.cursorMoved() }
+                }
             },
             modifier = Modifier.size(1.dp),
-            holdFocus = !typingCode,
+            // Without a picture, the keyboard is for the buttons on the screen.
+            holdFocus = streaming && !typingCode && !keyboardOnControls,
             plainKeys = needsPlainKeys(autocorrect, helperFocus),
         )
         Box(Modifier.fillMaxSize()) {
@@ -278,6 +296,7 @@ fun SessionScreen(
             // gets a new one. With the phone's keyboard open, the picture sits above it.
             key(session) {
                 RemoteSurface(
+                    macName,
                     session,
                     state as? SessionState.Streaming,
                     viewport,
@@ -288,6 +307,7 @@ fun SessionScreen(
                         controlsOpen = false
                         keyboard.cursorMoved()
                     },
+                    onOpenControls = { controlsOpen = true },
                     onSwipe = { action ->
                         // Hidden actions still work by gesture: hiding only tidies the sheet.
                         shortcutEdits.comboFor(action, shortcuts ?: ShortcutSet.defaults())?.send(session)
@@ -320,6 +340,9 @@ fun SessionScreen(
         when (state) {
             is SessionState.SomeoneElseSignedIn -> AlertDialog(
                 onDismissRequest = onLeave,
+                // As wide as Material allows: with large text in landscape, a narrow one has no room for its buttons.
+                modifier = Modifier.widthIn(max = 560.dp).padding(horizontal = 24.dp),
+                properties = DialogProperties(usePlatformDefaultWidth = false),
                 title = { Text(stringResource(R.string.someone_title, state.consoleUser)) },
                 text = { Text(stringResource(R.string.someone_text, state.consoleUser)) },
                 confirmButton = { Button(onClick = session::logInAsSelf) { Text(stringResource(R.string.someone_own_session)) } },
@@ -328,6 +351,7 @@ fun SessionScreen(
             is SessionState.Streaming -> ControlStrip(
                 open = controlsOpen,
                 onOpenChange = { controlsOpen = it },
+                takesFocus = keyboardOnControls,
                 keyboardOpen = imeOpen,
                 onKeyboard = { if (imeOpen) ime.hide() else ime.show() },
                 onShortcuts = {
@@ -477,6 +501,7 @@ fun SessionScreen(
 
 @Composable
 private fun RemoteSurface(
+    macName: String,
     session: RemoteSession,
     streaming: SessionState.Streaming?,
     viewport: Viewport,
@@ -484,6 +509,7 @@ private fun RemoteSurface(
     surface: PictureSurface,
     showPicture: Boolean,
     onTouch: () -> Unit,
+    onOpenControls: () -> Unit,
     onSwipe: (MacAction) -> Unit,
     modifier: Modifier,
 ) {
@@ -497,9 +523,33 @@ private fun RemoteSurface(
         if (streamWidth > 0 && streamHeight > 0) viewport.content = Size(streamWidth.toFloat(), streamHeight.toFloat())
         viewport.fit()
     }
+    val description = stringResource(R.string.picture_description, macName)
+    val openControls = stringResource(R.string.controls_show)
+    val click = stringResource(R.string.picture_click)
+    val secondaryClick = stringResource(R.string.picture_secondary_click)
+    fun clickAtPointer(button: PointerButton): Boolean {
+        val point = pointer.position ?: Offset(streamWidth / 2f, streamHeight / 2f)
+        session.pressPointer(button, point.x.toInt(), point.y.toInt())
+        session.releasePointer(button, point.x.toInt(), point.y.toInt())
+        return true
+    }
     Box(
         modifier
             .fillMaxSize()
+            // The picture is video, so a screen reader gets its name and what it can do there.
+            .semantics {
+                if (streamWidth > 0) {
+                    contentDescription = description
+                    onClick(click) { clickAtPointer(PointerButton.Primary) }
+                    customActions = listOf(
+                        CustomAccessibilityAction(openControls) {
+                            onOpenControls()
+                            true
+                        },
+                        CustomAccessibilityAction(secondaryClick) { clickAtPointer(PointerButton.Secondary) },
+                    )
+                }
+            }
             .clipToBounds()
             .onSizeChanged { viewport.container = Size(it.width.toFloat(), it.height.toFloat()) }
             // Any touch on the Mac's screen closes the controls; the touch itself still goes to the Mac.

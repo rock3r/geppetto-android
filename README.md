@@ -116,7 +116,7 @@ To run the unit tests:
 ./gradlew :ard:test :ard-session:test :app:testDebugUnitTest
 ```
 
-To test the main flows, start an emulator. You do not need a Mac: the tests bring a scripted one. They delete the Macs saved
+To test the main flows and the accessibility of every screen, start an emulator. You do not need a Mac: the tests bring a scripted one. They delete the Macs saved
 in the debug app, so use an emulator and not your own phone.
 
 ```bash

@@ -35,20 +35,31 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.Role
@@ -71,6 +82,8 @@ import kotlin.math.roundToInt
 fun ControlStrip(
     open: Boolean,
     onOpenChange: (Boolean) -> Unit,
+    /** A hardware keyboard opened the controls: the first one gets the focus, and Escape closes them. */
+    takesFocus: Boolean,
     keyboardOpen: Boolean,
     onKeyboard: () -> Unit,
     onShortcuts: () -> Unit,
@@ -98,7 +111,26 @@ fun ControlStrip(
     var width by remember { mutableStateOf(0) }
     var ownWidth by remember { mutableStateOf(0) }
     val handle = if (open) stringResource(R.string.controls_hide) else stringResource(R.string.controls_show)
-    Box(modifier.fillMaxWidth().onSizeChanged { width = it.width }) {
+    val firstControl = remember { FocusRequester() }
+    val inputMode = LocalInputModeManager.current
+    var escapePressed by remember(takesFocus) { mutableStateOf(false) }
+    LaunchedEffect(takesFocus, open) {
+        if (!takesFocus || !open) return@LaunchedEffect
+        // After a touch, Android lets no button take the focus until this.
+        inputMode.requestInputMode(InputMode.Keyboard)
+        // The buttons come with the animation, a frame later.
+        withFrameNanos {}
+        firstControl.requestFocus()
+    }
+    Box(
+        modifier.fillMaxWidth().onSizeChanged { width = it.width }.onPreviewKeyEvent { event ->
+            if (!takesFocus || event.key != Key.Escape) return@onPreviewKeyEvent false
+            // Not on the release of the Escape that opened the controls. And not on the press: its release would go to the Mac.
+            if (event.type == KeyEventType.KeyDown) escapePressed = true
+            if (event.type == KeyEventType.KeyUp && escapePressed) onOpenChange(false)
+            true
+        },
+    ) {
         val limit = ((width - ownWidth) / 2f).coerceAtLeast(0f)
         Column(
             Modifier
@@ -129,6 +161,7 @@ fun ControlStrip(
                             StageIcons.Keyboard,
                             if (keyboardOpen) stringResource(R.string.controls_hide_keyboard) else stringResource(R.string.controls_keyboard),
                             onKeyboard,
+                            Modifier.focusRequester(firstControl),
                             active = keyboardOpen,
                             state = if (keyboardOpen) stringResource(R.string.controls_open) else stringResource(R.string.controls_closed),
                         )
