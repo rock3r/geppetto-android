@@ -481,7 +481,7 @@ class HighPerformanceSession(
     private var negotiation: Negotiation? = null
     private var layout: DisplayLayout? = null
 
-    /** The Mac's id for the session's display, from a layout with no other display. The display keeps it through a resize. */
+    /** The Mac's id for the session's display, which keeps it through a resize. */
     private var ownScreenID: UInt? = null
     private var cursors = CursorCache()
     private var transport: TransportProvider? = null
@@ -647,11 +647,23 @@ class HighPerformanceSession(
     private fun ownScreen(layout: DisplayLayout): DisplayLayout.Screen? =
         layout.screens.find { it.id == ownScreenID } ?: layout.screens.firstOrNull()
 
+    /**
+     * Finds the session's display when its id is not known, or not in the layout: the display of the
+     * size asked for. The Mac may choose another size, so the first time an only display will do.
+     */
+    private fun learnOwnScreen(layout: DisplayLayout) {
+        if (layout.screens.any { it.id == ownScreenID }) return
+        val applied = negotiation?.applied
+        val screen = layout.screens.find { it.pixelWidth.toUInt() == applied?.pixelWidth && it.pixelHeight.toUInt() == applied.pixelHeight }
+            ?: layout.screens.singleOrNull().takeIf { ownScreenID == null }
+        if (screen != null) ownScreenID = screen.id
+    }
+
     private suspend fun apply(newLayout: DisplayLayout) {
         val connection = connection ?: return
         layout = newLayout
         val isVirtual = DisplayLayout.Flags.onVirtualDisplay in newLayout.flags
-        if (isVirtual) newLayout.screens.singleOrNull()?.let { ownScreenID = it.id }
+        if (isVirtual) learnOwnScreen(newLayout)
         val screen = ownScreen(newLayout)
         synchronized(inputLock) {
             geometry = screen?.let {
@@ -1429,18 +1441,27 @@ class HighPerformanceSession(
         }
     }
 
+    /** Where on the session's display a position from the Mac is, or `null` when it is on another app's display. */
+    private fun shownPosition(point: Pair<Int, Int>): PixelPoint? {
+        val geometry = geometry ?: return PixelPoint(point.first.toDouble(), point.second.toDouble())
+        val x = point.first * geometry.serverScale - geometry.originX
+        val y = point.second * geometry.serverScale - geometry.originY
+        val isInside = x >= 0 && x < geometry.width && y >= 0 && y < geometry.height
+        return if (isInside) PixelPoint(x, y) else null
+    }
+
     private fun movePointerFromRemote(x: UShort, y: UShort) {
         val point = x.toInt() to y.toInt()
-        val scale = synchronized(inputLock) {
+        val position = synchronized(inputLock) {
             // The Mac reports this viewer's own moves too, once they have taken effect.
             if (point == lastPointer) return
             lastPointer = point
             restingPointer = null
-            geometry?.serverScale ?: 1.0
+            shownPosition(point)
         }
         _cursor.update { current ->
             current.copy(
-                position = PixelPoint(point.first * scale, point.second * scale),
+                position = position,
                 remoteMoves = current.remoteMoves + 1uL,
             )
         }

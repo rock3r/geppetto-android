@@ -32,6 +32,7 @@
 // (no move coalescing), aButtonReleaseFromAnOldLayoutStillReachesTheMac (positions carry no layout generation).
 package dev.sebastiano.geppetto.session.engine
 
+import dev.sebastiano.geppetto.ard.core.PixelPoint
 import dev.sebastiano.geppetto.ard.protocol.DisplayLayout
 import dev.sebastiano.geppetto.ard.protocol.Encoding
 import dev.sebastiano.geppetto.ard.protocol.VirtualDisplayMode
@@ -350,7 +351,54 @@ class HighPerformanceSessionTest {
             until("the click") { pointers(harness.mac).isNotEmpty() }
             val left = if (otherIsFirst) 1512 else 0
             assertEquals(Received.Pointer(1, left + 5, 6), pointers(harness.mac).first(), "other display first: $otherIsFirst")
+            harness.mac.sendCursorPosition(left + 50, 60)
+            until("the pointer moved on the Mac") { harness.session.cursor.value.remoteMoves > 0uL }
+            assertEquals(PixelPoint(50.0, 60.0), harness.session.cursor.value.position, "other display first: $otherIsFirst")
         }
+    }
+
+    @Test
+    fun aPointerOnAnotherAppsDisplayIsNotShown() {
+        val harness = Harness().start()
+        harness.streaming()
+        harness.mac.addOtherDisplay(mode(1512, 948), first = false)
+        harness.mac.sendCursorPosition(319, 60)
+        until("the pointer at the edge of the picture") { harness.session.cursor.value.position == PixelPoint(319.0, 60.0) }
+        harness.mac.sendCursorPosition(320, 60)
+        until("the pointer on the other display") { harness.session.cursor.value.remoteMoves == 2uL }
+        assertEquals(null, harness.session.cursor.value.position)
+    }
+
+    /** The phone is folded while another app's display is there, whether or not the Mac keeps the display's id. */
+    @Test
+    fun aResizeWithAnotherAppsDisplayKeepsToTheSessionsOwn() {
+        for (renewsIDs in listOf(false, true)) for (otherIsFirst in listOf(false, true)) {
+            val case = "new ids: $renewsIDs, other display first: $otherIsFirst"
+            val harness = Harness(script = { it.copy(renewsDisplayIDs = renewsIDs) }).start()
+            harness.streaming()
+            val firstStream = harness.pictures.first().ssrc
+            harness.mac.addOtherDisplay(mode(1512, 948), first = otherIsFirst)
+            until("a picture of the new stream, $case") { harness.pictures.last().ssrc != firstStream }
+            harness.session.requestDisplaySize(400, 300, 1)
+            until("a picture after the resize, $case") { harness.pictures.last().width !in listOf(320, 1512 + 320) }
+            val picture = harness.pictures.last()
+            assertEquals(400 to 300, picture.width to picture.height, case)
+        }
+    }
+
+    /** A layout without the session's display must not make the other app's display the session's. */
+    @Test
+    fun aLayoutWithOnlyAnotherAppsDisplayDoesNotReplaceTheSessionsOwn() {
+        val harness = Harness().start()
+        harness.streaming()
+        val firstStream = harness.pictures.first().ssrc
+        val own = harness.mac.media { state -> state.screens.also { state.screens = emptyList() } }
+        harness.mac.addOtherDisplay(mode(1512, 948), first = true, namesPorts = false)
+        harness.mac.media { it.screens = own }
+        harness.mac.addOtherDisplay(mode(1512, 948), first = true)
+        until("a picture of the new stream") { harness.pictures.last().ssrc != firstStream }
+        val picture = harness.pictures.last()
+        assertEquals(320 to 200, picture.width to picture.height)
     }
 
     @Test
