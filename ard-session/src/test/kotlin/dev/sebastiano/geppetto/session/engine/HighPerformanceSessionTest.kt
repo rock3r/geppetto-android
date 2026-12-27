@@ -617,10 +617,11 @@ class HighPerformanceSessionTest {
 
     /** With Jump Desktop connected first, a Mac can accept the offer and then capture no pictures. */
     @Test
-    fun aMacThatSendsReportsButNoPicturesIsAskedForItsDisplayAgain() {
+    fun aMacThatSendsReportsButNoPicturesIsAskedForAnotherSizeAndThenTheRightOne() {
         val harness = Harness(streamsWithoutPictures = 1, timing = impatient).start()
+        until("three display configurations") { runCatching { harness.mac.configurations.size == 3 }.getOrDefault(false) }
+        assertEquals(listOf(mode(320, 200), mode(304, 200), mode(320, 200)), harness.mac.configurations.map { it.single() })
         harness.streaming()
-        assertEquals("coco", negotiation(harness.mac))
         assertTrue(harness.notes.any { "first picture came after asking again" in it }, "${harness.notes}")
     }
 
@@ -628,7 +629,7 @@ class HighPerformanceSessionTest {
     fun aMacThatNeverSendsPicturesIsAskedAgainOnlyOnce() {
         val harness = Harness(streamsWithoutPictures = Int.MAX_VALUE, timing = impatient).start()
         assertEquals(State.Ended(EndReason.NoPicture, canRetry = true), harness.ended())
-        assertEquals("coco", negotiation(harness.mac))
+        assertEquals("cococo", negotiation(harness.mac))
     }
 
     /** A first login to a session of one's own can be slow: asking again must not take back the time it was given. */
@@ -641,7 +642,7 @@ class HighPerformanceSessionTest {
         ).start()
         until("the choice of session") { harness.session.state.value is State.SomeoneElseSignedIn }
         harness.session.chooseOwnSession()
-        until("the display to be asked for again") { negotiation(harness.mac) == "coco" }
+        until("the display to be asked for again") { negotiation(harness.mac) == "cococo" }
         Thread.sleep(1500)
         assertFalse(harness.session.state.value is State.Ended, "${harness.notes.takeLast(3)}")
     }

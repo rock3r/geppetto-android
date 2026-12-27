@@ -499,7 +499,7 @@ class HighPerformanceSession(
     @Volatile
     private var answeredAt: TimeSource.Monotonic.ValueTimeMark? = null
 
-    /** The first stream brought no picture, so the display was asked for again. Once per session. */
+    /** The first stream brought no picture, so the display's size was changed and changed back. Once per session. */
     @Volatile
     private var askedAgainForPictures = false
 
@@ -911,19 +911,21 @@ class HighPerformanceSession(
     }
 
     /**
-     * Sends the desired display configuration. The change stops the stream, and the Mac answers with
-     * a layout and its ports, on which the stream is offered again.
+     * Sends a display configuration, the desired one unless told otherwise. The change stops the
+     * stream, and the Mac answers with a layout and its ports, on which the stream is offered again.
+     * After the answer to that offer a display of another size than desired is changed to the desired one.
      */
-    private fun sendDisplayChange(isReassertion: Boolean = false) {
+    private fun sendDisplayChange(isReassertion: Boolean = false, mode: VirtualDisplayMode? = null) {
         val state = negotiation ?: return
         val connection = connection ?: return
-        connection.send(ClientMessage.setDisplayConfiguration(listOf(state.desired), dynamic = true))
+        val wanted = mode ?: state.desired
+        connection.send(ClientMessage.setDisplayConfiguration(listOf(wanted), dynamic = true))
         // The stream that was answered ends here. The next one's answer starts the wait for pictures.
         answeredAt = null
         if (!isReassertion && mediaWatchEpoch != null) mediaWatchEpoch = clock.markNow()
-        note((if (isReassertion) "asked again for a virtual display: " else "asked for a virtual display: ") + describe(state.desired))
-        val sameDisplay = isReassertion && (state.applied == null || state.applied == state.desired)
-        state.applied = state.desired
+        note((if (isReassertion) "asked again for a virtual display: " else "asked for a virtual display: ") + describe(wanted))
+        val sameDisplay = isReassertion && (state.applied == null || state.applied == wanted)
+        state.applied = wanted
         state.changeOutstanding = true
         state.portsDuringOffer = null
         // Only a change while pictures arrive is one the user sees; the first display has its own
@@ -938,6 +940,14 @@ class HighPerformanceSession(
         // Input sent while the Mac makes the display is lost with the old one; it waits for the
         // new layout, and a while after it.
         holdInputAfterDisplayChange(clock.markNow() + options.timing.displayChangeTimeout)
+    }
+
+    /** The mode with its long side 16 points shorter: another size to the Mac, about the same to the eye. */
+    private fun slightlySmaller(mode: VirtualDisplayMode): VirtualDisplayMode {
+        val width = mode.pointWidth.toInt()
+        val height = mode.pointHeight.toInt()
+        val scale = (mode.pixelWidth / mode.pointWidth).toInt()
+        return if (width >= height) mode(width - 16, height, scale) else mode(width, height - 16, scale)
     }
 
     /** Asks for the session's display again, now or once the request that is out is answered. */
@@ -1070,7 +1080,7 @@ class HighPerformanceSession(
                 setState(State.Streaming(width, height))
                 if (mediaWatchEpoch == null) {
                     mediaWatchEpoch = clock.markNow()
-                    if (askedAgainForPictures) note("the first picture came after asking again")
+                    if (askedAgainForPictures) note("the first picture came after asking again, at $width × $height")
                 }
                 onPicture(Picture(unit.annexB, unit.timestamp, unit.isKeyframe, unit.isRefresh, width, height, unit.ssrc, unit))
             }
@@ -1170,15 +1180,17 @@ class HighPerformanceSession(
                     }
                 }
                 // The Mac can accept an offer and then capture nothing, as with Jump Desktop connected
-                // first. Its reports still arrive, so the path is fine: ask for the display once more.
-                if (!askedAgainForPictures && answered != null && statistics != null && statistics.packets == 0L &&
-                    now - answered >= options.timing.firstPacketLimit
+                // first. Its reports still arrive, so the path is fine. In the sessions that did get a
+                // picture there, the display's size had changed after it was made: change it once here too.
+                val state = negotiation
+                if (!askedAgainForPictures && state != null && !state.offerOutstanding && answered != null &&
+                    statistics != null && statistics.packets == 0L && now - answered >= options.timing.firstPacketLimit
                 ) {
                     note("no picture packet in ${options.timing.firstPacketLimit} after the answer, but ${statistics.reportsFromServer} reports")
                     askedAgainForPictures = true
                     // A first login to a session of one's own has more time than this already.
                     firstPictureDeadline = maxOf(firstPictureDeadline, now + options.timing.firstPictureTimeout)
-                    reassertVirtualDisplays()
+                    sendDisplayChange(mode = slightlySmaller(state.desired))
                     continue
                 }
                 if (now >= firstPictureDeadline) {
