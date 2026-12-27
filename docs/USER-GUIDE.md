@@ -280,6 +280,7 @@ Tap the gear in the Mac list.
 | "Tailscale no longer accepts your key" | Someone revoked the credential in Tailscale. [Make a new one](#list-your-macs-from-tailscale) and add it in Settings. |
 | "Your Tailscale key can't read the list of devices" | Make a new credential, and select **Read** for **Devices › Core**. |
 | Clicks do nothing | Close other remote desktop apps that are connected to the Mac. |
+| The Mac's Dock is missing | Jump Desktop was connected to the Mac before Geppetto. Disconnect both, then connect Geppetto first. |
 | The picture is slow or not sharp | Move closer to the Wi-Fi access point. Or choose **Fixed size** in Settings and turn **Retina** off. |
 | Geppetto does not find the helper | Open Geppetto Helper on the Mac. Then tap **Helper** in the controls and **Pair with the helper**. |
 | Connecting is slow, and the Mac has a network filter such as Little Snitch | The filter can hold back the first messages for some seconds. Try again with the filter off to see if it is the cause. |
