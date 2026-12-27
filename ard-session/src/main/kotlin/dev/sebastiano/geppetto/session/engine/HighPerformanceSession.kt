@@ -499,6 +499,10 @@ class HighPerformanceSession(
     @Volatile
     private var answeredAt: TimeSource.Monotonic.ValueTimeMark? = null
 
+    /** The first stream brought no picture, so the display was asked for again. Once per session. */
+    @Volatile
+    private var askedAgainForPictures = false
+
     /** The size of the display the stream now running was offered for. */
     @Volatile
     private var streamSize: Pair<Int, Int> = 0 to 0
@@ -914,6 +918,8 @@ class HighPerformanceSession(
         val state = negotiation ?: return
         val connection = connection ?: return
         connection.send(ClientMessage.setDisplayConfiguration(listOf(state.desired), dynamic = true))
+        // The stream that was answered ends here. The next one's answer starts the wait for pictures.
+        answeredAt = null
         if (!isReassertion && mediaWatchEpoch != null) mediaWatchEpoch = clock.markNow()
         note((if (isReassertion) "asked again for a virtual display: " else "asked for a virtual display: ") + describe(state.desired))
         val sameDisplay = isReassertion && (state.applied == null || state.applied == state.desired)
@@ -1062,7 +1068,10 @@ class HighPerformanceSession(
                 // old one do not end the change.
                 if (unit.isKeyframe) _picturePause.value = null
                 setState(State.Streaming(width, height))
-                if (mediaWatchEpoch == null) mediaWatchEpoch = clock.markNow()
+                if (mediaWatchEpoch == null) {
+                    mediaWatchEpoch = clock.markNow()
+                    if (askedAgainForPictures) note("the first picture came after asking again")
+                }
                 onPicture(Picture(unit.annexB, unit.timestamp, unit.isKeyframe, unit.isRefresh, width, height, unit.ssrc, unit))
             }
             is MediaStreamEvent.PictureLoss -> note("packets lost; asked the Mac for a picture to restart from")
@@ -1128,7 +1137,6 @@ class HighPerformanceSession(
         // The picture leg's counts when the stream was last started again, to measure loss since.
         var countsAtRestart = 0L to 0L
         var checksSinceTraffic = 0
-        var askedAgainForPictures = false
         while (scope.isActive && !isFinished.get()) {
             delay(options.timing.healthCheckInterval)
             val now = clock.markNow()
@@ -1163,15 +1171,13 @@ class HighPerformanceSession(
                 }
                 // The Mac can accept an offer and then capture nothing, as with Jump Desktop connected
                 // first. Its reports still arrive, so the path is fine: ask for the display once more.
-                if (answered != null && statistics != null && statistics.packets == 0L && now - answered >= options.timing.firstPacketLimit) {
+                if (!askedAgainForPictures && answered != null && statistics != null && statistics.packets == 0L &&
+                    now - answered >= options.timing.firstPacketLimit
+                ) {
                     note("no picture packet in ${options.timing.firstPacketLimit} after the answer, but ${statistics.reportsFromServer} reports")
-                    if (askedAgainForPictures) {
-                        finish(State.Ended(EndReason.NoPicture, canRetry = true))
-                        return
-                    }
                     askedAgainForPictures = true
-                    firstPictureDeadline = now + options.timing.firstPictureTimeout
-                    answeredAt = null
+                    // A first login to a session of one's own has more time than this already.
+                    firstPictureDeadline = maxOf(firstPictureDeadline, now + options.timing.firstPictureTimeout)
                     reassertVirtualDisplays()
                     continue
                 }

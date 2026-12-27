@@ -71,7 +71,7 @@ class HighPerformanceSessionTest {
     }
 
     /** Gives up on a stream without pictures soon. */
-    private val impatient = quick.copy(firstPacketLimit = 500.milliseconds, healthCheckInterval = 100.milliseconds)
+    private val impatient = quick.copy(firstPacketLimit = 500.milliseconds, firstPictureTimeout = 3.seconds, healthCheckInterval = 100.milliseconds)
 
     /** A scripted Mac with a media path, and a session to it. */
     private inner class Harness(
@@ -621,12 +621,43 @@ class HighPerformanceSessionTest {
         val harness = Harness(streamsWithoutPictures = 1, timing = impatient).start()
         harness.streaming()
         assertEquals("coco", negotiation(harness.mac))
+        assertTrue(harness.notes.any { "first picture came after asking again" in it }, "${harness.notes}")
     }
 
     @Test
     fun aMacThatNeverSendsPicturesIsAskedAgainOnlyOnce() {
         val harness = Harness(streamsWithoutPictures = Int.MAX_VALUE, timing = impatient).start()
         assertEquals(State.Ended(EndReason.NoPicture, canRetry = true), harness.ended())
+        assertEquals("coco", negotiation(harness.mac))
+    }
+
+    /** A first login to a session of one's own can be slow: asking again must not take back the time it was given. */
+    @Test
+    fun askingAgainDoesNotShortenTheTimeForAFirstLogin() {
+        val harness = Harness(
+            streamsWithoutPictures = Int.MAX_VALUE,
+            timing = impatient.copy(firstPictureTimeout = 200.milliseconds, sessionLoginTimeout = 4.seconds),
+            macOptions = ScriptedMac.Options(consoleUser = "Ada"),
+        ).start()
+        until("the choice of session") { harness.session.state.value is State.SomeoneElseSignedIn }
+        harness.session.chooseOwnSession()
+        until("the display to be asked for again") { negotiation(harness.mac) == "coco" }
+        Thread.sleep(1500)
+        assertFalse(harness.session.state.value is State.Ended, "${harness.notes.takeLast(3)}")
+    }
+
+    /** The phone is folded before the first picture: the wait for pictures starts again with the new stream. */
+    @Test
+    fun aResizeBeforeTheFirstPictureIsNotAskedForTwice() {
+        val harness = Harness(
+            script = { it.copy(layoutDelay = 1.seconds) },
+            streamsWithoutPictures = 1,
+            timing = impatient.copy(firstPictureTimeout = 10.seconds),
+        ).start()
+        until("the first configuration") { runCatching { harness.mac.configurations.size == 1 }.getOrDefault(false) }
+        harness.session.requestDisplaySize(400, 300, 1)
+        harness.streaming(400, 300)
+        Thread.sleep(300)
         assertEquals("coco", negotiation(harness.mac))
     }
 
