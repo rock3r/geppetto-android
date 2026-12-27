@@ -224,6 +224,11 @@ class HighPerformanceSession(
         val mediaRepairLimit: Duration = 15.seconds,
         /** How long after an answer the picture leg may stay without one authentic datagram. */
         val mediaArrivalLimit: Duration = 3.seconds,
+        /**
+         * How long after an answer the first picture packet may take, while the Mac's reports arrive.
+         * The slowest of 20 good starts took 1.5 seconds.
+         */
+        val firstPacketLimit: Duration = 5.seconds,
         /** How long the Mac may send nothing at all before the connection counts as lost. */
         val controlSilenceLimit: Duration = 15.seconds,
         val closeDrainLimit: Duration = 1.seconds,
@@ -1123,6 +1128,7 @@ class HighPerformanceSession(
         // The picture leg's counts when the stream was last started again, to measure loss since.
         var countsAtRestart = 0L to 0L
         var checksSinceTraffic = 0
+        var askedAgainForPictures = false
         while (scope.isActive && !isFinished.get()) {
             delay(options.timing.healthCheckInterval)
             val now = clock.markNow()
@@ -1154,6 +1160,20 @@ class HighPerformanceSession(
                         finish(State.Ended(EndReason.PicturesBlocked, canRetry = true))
                         return
                     }
+                }
+                // The Mac can accept an offer and then capture nothing, as with Jump Desktop connected
+                // first. Its reports still arrive, so the path is fine: ask for the display once more.
+                if (answered != null && statistics != null && statistics.packets == 0L && now - answered >= options.timing.firstPacketLimit) {
+                    note("no picture packet in ${options.timing.firstPacketLimit} after the answer, but ${statistics.reportsFromServer} reports")
+                    if (askedAgainForPictures) {
+                        finish(State.Ended(EndReason.NoPicture, canRetry = true))
+                        return
+                    }
+                    askedAgainForPictures = true
+                    firstPictureDeadline = now + options.timing.firstPictureTimeout
+                    answeredAt = null
+                    reassertVirtualDisplays()
+                    continue
                 }
                 if (now >= firstPictureDeadline) {
                     note("no picture in time; ${describeStart()}")
@@ -1207,7 +1227,7 @@ class HighPerformanceSession(
         if (picture == null && presses == 0) return
         note(
             "traffic: ${picture?.packets ?: 0} of ${picture?.expectedPackets ?: 0} picture packets, ${picture?.pictures ?: 0} pictures, " +
-                "${picture?.keyframes ?: 0} keyframes, ${picture?.losses ?: 0} restarts after a loss, ${picture?.rejected ?: 0} rejected, " +
+                "${picture?.keyframes ?: 0} keyframes, ${picture?.losses ?: 0} restarts after a loss, ${picture?.rejected ?: 0} rejected, ${picture?.reportsFromServer ?: 0} reports, " +
                 "${picture?.bandwidthEstimate ?: 0} kbit/s; $presses clicks sent, $held input messages held back",
         )
     }

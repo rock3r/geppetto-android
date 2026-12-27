@@ -10,6 +10,7 @@
 package dev.sebastiano.geppetto.session.testing
 
 import dev.sebastiano.geppetto.ard.media.MediaLegKeys
+import dev.sebastiano.geppetto.ard.media.RTCPMessage
 import dev.sebastiano.geppetto.ard.srtp.SRTPSession
 import dev.sebastiano.geppetto.session.transport.DatagramChannel
 import dev.sebastiano.geppetto.session.transport.DatagramOptions
@@ -97,6 +98,10 @@ class ScriptedMediaPath(
     @Volatile
     var sendsMedia = true
 
+    /** This many streams, from the first, carry the Mac's reports but no picture, as when its screen capture gives none. */
+    @Volatile
+    var streamsWithoutPictures = 0
+
     private val lock = Any()
     private var sender: ScheduledExecutorService? = null
     private var readers = ArrayList<Thread>()
@@ -143,7 +148,8 @@ class ScriptedMediaPath(
         if (!sendsMedia) return
         val executor = Executors.newSingleThreadScheduledExecutor { Thread(it, "scripted-mac-media").apply { isDaemon = true } }
         synchronized(lock) { sender = executor }
-        executor.scheduleAtFixedRate({ runCatching { sendPicture(socket) } }, 0, pictureInterval.inWholeMilliseconds, TimeUnit.MILLISECONDS)
+        val send = if (streamCount <= streamsWithoutPictures) ::sendReport else ::sendPicture
+        executor.scheduleAtFixedRate({ runCatching { send(socket) } }, 0, pictureInterval.inWholeMilliseconds, TimeUnit.MILLISECONDS)
         startReader(socket)
     }
 
@@ -202,6 +208,11 @@ class ScriptedMediaPath(
                 offset += length
             }
         }
+    }
+
+    private fun sendReport(socket: NioDatagramChannel) {
+        val report = synchronized(lock) { outbound?.protectRTCP(RTCPMessage.receiverReport(mediaSSRC)) } ?: return
+        socket.write(ByteBuffer.wrap(report))
     }
 
     private fun sendPicture(socket: NioDatagramChannel) {

@@ -19,7 +19,7 @@
 // teardownLetsGoOfHeldInputAndClosesBeforeReturning, aSessionEndedByAProtocolViolationStillLetsGoOfHeldKeys,
 // mediaThatNeverArrivesIsReportedAsBlockedSoon, inputIsHeldUntilTheMacWillTakeItThenArrivesInOrder.
 // Added: the end-to-end test, the pointer nudge, viewer-side key repeat, sealed input,
-// acknowledgements, another app's display, and the paused stream (in place of returningFromTheBackgroundStartsAFreshStream).
+// acknowledgements, another app's display, a Mac that captures no pictures, and the paused stream (in place of returningFromTheBackgroundStartsAFreshStream).
 //
 // Left out, because this session does not have what they test: theComputersOwnDisplaysAreMadeAsVirtualOnesOfTheirSize
 // and virtualDisplaysAreAskedForLikeTheMacsOwnScreens (the session always asks for a size),
@@ -70,15 +70,22 @@ class HighPerformanceSessionTest {
         val quick = HighPerformanceSession.Timing(inputSettlingTime = Duration.ZERO, displayChangeInputHold = 100.milliseconds)
     }
 
+    /** Gives up on a stream without pictures soon. */
+    private val impatient = quick.copy(firstPacketLimit = 500.milliseconds, healthCheckInterval = 100.milliseconds)
+
     /** A scripted Mac with a media path, and a session to it. */
     private inner class Harness(
         script: (ScriptedMac.HighPerformanceScript) -> ScriptedMac.HighPerformanceScript = { it },
         timing: HighPerformanceSession.Timing = quick,
         macOptions: ScriptedMac.Options = ScriptedMac.Options(),
         sendsMedia: Boolean = true,
+        streamsWithoutPictures: Int = 0,
         acknowledges: Boolean = true,
     ) {
-        val media = ScriptedMediaPath().also { it.sendsMedia = sendsMedia }
+        val media = ScriptedMediaPath().also {
+            it.sendsMedia = sendsMedia
+            it.streamsWithoutPictures = streamsWithoutPictures
+        }
         val transport = ScriptedMacTransport(
             macOptions.copy(highPerformance = script(macOptions.highPerformance.copy(ports = media.namedPorts))),
         )
@@ -605,6 +612,22 @@ class HighPerformanceSessionTest {
         assertFalse(ended.connectionLost, "$ended")
         assertEquals(EndReason.PicturesBlocked, ended.reason)
         assertTrue(started.elapsedNow() < 8.seconds)
+        assertEquals("co", negotiation(harness.mac), "asking again does not open a blocked path")
+    }
+
+    /** With Jump Desktop connected first, a Mac can accept the offer and then capture no pictures. */
+    @Test
+    fun aMacThatSendsReportsButNoPicturesIsAskedForItsDisplayAgain() {
+        val harness = Harness(streamsWithoutPictures = 1, timing = impatient).start()
+        harness.streaming()
+        assertEquals("coco", negotiation(harness.mac))
+    }
+
+    @Test
+    fun aMacThatNeverSendsPicturesIsAskedAgainOnlyOnce() {
+        val harness = Harness(streamsWithoutPictures = Int.MAX_VALUE, timing = impatient).start()
+        assertEquals(State.Ended(EndReason.NoPicture, canRetry = true), harness.ended())
+        assertEquals("coco", negotiation(harness.mac))
     }
 
     /** After a move the pointer is nudged a point aside and back, so the Mac sends the cursor shape the move led to. */
