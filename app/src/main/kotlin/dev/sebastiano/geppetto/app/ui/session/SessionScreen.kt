@@ -606,7 +606,7 @@ private fun RemoteSurface(
             },
         )
         if (streaming != null) {
-            PointerOverlay(cursor, viewport)
+            PointerOverlay(cursor, viewport, isPrecise = pointer.precise)
             Loupe(pointer, cursor, viewport, surface)
         }
     }

@@ -7,6 +7,7 @@ import dev.sebastiano.geppetto.app.AppGraph
 import dev.sebastiano.geppetto.app.R
 import dev.sebastiano.geppetto.app.data.SavedMac
 import dev.sebastiano.geppetto.app.session.ConnectionRequest
+import dev.sebastiano.geppetto.app.session.PointerShownWhileMoved
 import dev.sebastiano.geppetto.app.session.RemoteSession
 import dev.sebastiano.geppetto.app.session.SessionState
 import dev.sebastiano.geppetto.app.session.UnavailableSession
@@ -208,7 +209,7 @@ class SessionViewModel(
         // A link from an earlier try can look alive long after the phone changed networks, so start again.
         if (lookedForHelper) helper.retry() else helper.start()
         lookedForHelper = true
-        val session = graph.sessionFactory.open(
+        val opened = graph.sessionFactory.open(
             ConnectionRequest(
                 host, mac.port, mac.username, password, display.widthPoints, display.heightPoints, display.scale,
                 // At another address only the login that never gives the password away.
@@ -220,6 +221,7 @@ class SessionViewModel(
             host != mac.host && host == saved.vpnHost -> graph.sessionLog.note("route: the usual address did not answer; the VPN address that the user gave did")
             host != mac.host -> graph.sessionLog.note("route: the usual address did not answer; the helper proved itself at another")
         }
+        val session = PointerShownWhileMoved(opened, viewModelScope)
         val vpn = graph.vpn()
         val hint = when {
             saved.isAtTailnetAddress && vpn?.isTailscale != true -> R.string.ended_hint_tailscale

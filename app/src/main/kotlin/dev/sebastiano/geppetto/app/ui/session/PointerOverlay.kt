@@ -47,10 +47,11 @@ class PictureSurface {
  * pointer out of the video, so without this the user cannot see where it is.
  */
 @Composable
-fun PointerOverlay(cursor: CursorState, viewport: Viewport, modifier: Modifier = Modifier) {
+fun PointerOverlay(cursor: CursorState, viewport: Viewport, modifier: Modifier = Modifier, isPrecise: Boolean = false) {
     val shape = rememberCursorBitmap(cursor.image)
     val position = cursor.position ?: return
-    if (!cursor.isVisible || cursor.isCompositedInFrames) return
+    // The loupe always draws the pointer, so in precise mode the picture does too.
+    if (!cursor.isVisible && !isPrecise || cursor.isCompositedInFrames) return
     Canvas(modifier.fillMaxSize()) {
         val at = viewport.fromContent(Offset(position.x.toFloat(), position.y.toFloat()))
         drawCursor(shape, cursor.image, at, 1f / viewport.contentPerScreenPixel)
