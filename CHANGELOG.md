@@ -15,6 +15,7 @@ notes are the section for that version, and then a closed list of the commits si
 ### Fixed
 
 - The picture is no longer squashed when Jump Desktop connects to the same Mac during a session.
+- The pointer stays visible while you move it from the phone, also when Jump Desktop is connected to the same Mac.
 
 ## [0.4.0] - 2026-12-27
 
