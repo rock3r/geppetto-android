@@ -187,6 +187,8 @@ class ScriptedMac(private val stream: PipeStream, val options: Options = Options
          * `onVirtualDisplay`, as at the Login Window after a logout.
          */
         val physicalFromConfiguration: Int = Int.MAX_VALUE,
+        /** Gives the displays new ids with every configuration. A Mac on macOS 27 keeps them through a resize. */
+        val renewsDisplayIDs: Boolean = false,
         /** Extra bytes appended to every answer, as a later macOS might add a field. */
         val answerTrailer: ByteArray = ByteArray(0),
     )
@@ -1302,13 +1304,13 @@ class ScriptedMac(private val stream: PipeStream, val options: Options = Options
      * Another remote desktop app adds a display of its own, as Jump Desktop does. The Mac lists it
      * with the session's display, which keeps its id, and names its ports for a new stream.
      */
-    fun addOtherDisplay(mode: VirtualDisplayMode, first: Boolean) {
+    fun addOtherDisplay(mode: VirtualDisplayMode, first: Boolean, namesPorts: Boolean = true) {
         media { state ->
             state.otherDisplay = mode
             state.otherDisplayIsFirst = first
         }
         sendLayout(options.highPerformance.layoutFlags)
-        sendPorts()
+        if (namesPorts) sendPorts()
     }
 
     /** Names the media ports, as the Mac does once a configuration has taken effect. */
@@ -1342,10 +1344,10 @@ class ScriptedMac(private val stream: PipeStream, val options: Options = Options
         if (index in script.unansweredConfigurations) return
         enqueue {
             delay(script.layoutDelay)
-            // Making new displays stops the stream; new ones get new ids.
+            // Making new displays stops the stream.
             media { state ->
                 state.screens = modes
-                state.nextScreenID += modes.size.toUInt()
+                if (script.renewsDisplayIDs) state.nextScreenID += modes.size.toUInt()
             }
             if (script.portsBeforeLayout) sendPorts()
             val flags = if (index >= script.physicalFromConfiguration) {
