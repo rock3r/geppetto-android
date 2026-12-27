@@ -480,6 +480,9 @@ class HighPerformanceSession(
 
     private var negotiation: Negotiation? = null
     private var layout: DisplayLayout? = null
+
+    /** The Mac's id for the session's display, from a layout with no other display. The display keeps it through a resize. */
+    private var ownScreenID: UInt? = null
     private var cursors = CursorCache()
     private var transport: TransportProvider? = null
     private var establishedAt = clock.markNow()
@@ -617,7 +620,9 @@ class HighPerformanceSession(
             is RectangleBody.DisplayLayout -> {
                 val newLayout = body.layout
                 note(
-                    "layout: " + newLayout.screens.joinToString { "${it.pixelWidth} × ${it.pixelHeight}" } +
+                    "layout: " + newLayout.screens.joinToString {
+                        "${it.pixelWidth} × ${it.pixelHeight} at ${it.pixelLeft}, ${it.pixelTop} (id ${it.id}, flags 0x${it.flags.rawValue.toString(16)})"
+                    } +
                         ", flags 0x" + newLayout.flags.rawValue.toString(16),
                 )
                 apply(newLayout)
@@ -635,11 +640,19 @@ class HighPerformanceSession(
         }
     }
 
+    /**
+     * The session's own display, the only one the Mac streams. Another remote desktop app, such as
+     * Jump Desktop, can add a display of its own, which the Mac lists too.
+     */
+    private fun ownScreen(layout: DisplayLayout): DisplayLayout.Screen? =
+        layout.screens.find { it.id == ownScreenID } ?: layout.screens.firstOrNull()
+
     private suspend fun apply(newLayout: DisplayLayout) {
         val connection = connection ?: return
         layout = newLayout
         val isVirtual = DisplayLayout.Flags.onVirtualDisplay in newLayout.flags
-        val screen = newLayout.screens.firstOrNull()
+        if (isVirtual) newLayout.screens.singleOrNull()?.let { ownScreenID = it.id }
+        val screen = ownScreen(newLayout)
         synchronized(inputLock) {
             geometry = screen?.let {
                 Geometry(
@@ -761,16 +774,16 @@ class HighPerformanceSession(
         val ports = state.ports ?: return false
         val connection = connection ?: return false
         if (!state.portsAnnounced || state.offerOutstanding || DisplayLayout.Flags.onVirtualDisplay !in layout.flags) return false
-        val screen = layout.screens.firstOrNull() ?: return false
+        val screen = ownScreen(layout) ?: return false
         // Ports may come before the layout they are for. Without a layout since the request, the
         // one showing is the right one only if it already has the size asked for.
         if (!state.layoutSinceChange) {
             val applied = state.applied ?: return false
             if (screen.pixelWidth.toUInt() != applied.pixelWidth || screen.pixelHeight.toUInt() != applied.pixelHeight) return false
         }
-        // The size of the stream is the framebuffer's, which is the one display's.
-        val width = layout.framebufferWidth.coerceIn(0, 0xFFFF)
-        val height = layout.framebufferHeight.coerceIn(0, 0xFFFF)
+        // Not the framebuffer's size: that covers the displays of other apps too.
+        val width = screen.pixelWidth
+        val height = screen.pixelHeight
         val fresh = renewed(state.offer)
         val offer = fresh.copy(videos = fresh.videos.map { it.copy(width = width.toUShort(), height = height.toUShort()) })
         state.portsAnnounced = false

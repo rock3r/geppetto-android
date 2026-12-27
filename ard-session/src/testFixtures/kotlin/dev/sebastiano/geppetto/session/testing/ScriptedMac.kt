@@ -301,6 +301,10 @@ class ScriptedMac(private val stream: PipeStream, val options: Options = Options
         /** The displays the latest configuration made. */
         var screens: List<VirtualDisplayMode> = emptyList()
         var nextScreenID: UInt = 0x4000u
+
+        /** The display of another remote desktop app, which the session did not ask for. */
+        var otherDisplay: VirtualDisplayMode? = null
+        var otherDisplayIsFirst = false
     }
 
     private val recordLock = Any()
@@ -347,6 +351,8 @@ class ScriptedMac(private val stream: PipeStream, val options: Options = Options
     val isConnectionClosed: Boolean get() = stream.isIncomingClosed
 
     companion object {
+        private const val OTHER_DISPLAY_ID: UInt = 0x100u
+
         /** The pixel the Mac shows at a position: blue, green, red and an unused byte. */
         fun pixel(x: Int, y: Int, generation: Int): ByteArray =
             byteArrayOf((x * 3 + generation * 40).toByte(), (y * 5 + 1).toByte(), (x xor y).toByte(), 0xff.toByte())
@@ -404,7 +410,8 @@ class ScriptedMac(private val stream: PipeStream, val options: Options = Options
 
         private fun clamp16(value: Long): Int = value.coerceIn(0, 0xFFFF).toInt()
 
-        private fun layout(modes: List<VirtualDisplayMode>, flags: DisplayLayout.Flags, firstID: UInt): ByteArray {
+        private fun layout(displays: List<Pair<UInt, VirtualDisplayMode>>, flags: DisplayLayout.Flags): ByteArray {
+            val modes = displays.map { it.second }
             val payload = WireWriter()
             payload.u16(1)
             payload.u16(clamp16(modes.sumOf { it.pointWidth.toLong() }))
@@ -416,10 +423,11 @@ class ScriptedMac(private val stream: PipeStream, val options: Options = Options
             payload.u16(modes.size)
             var pointLeft = 0
             var pixelLeft = 0
-            for ((index, mode) in modes.withIndex()) {
+            for ((index, display) in displays.withIndex()) {
+                val (id, mode) = display
                 payload.f64(mode.pixelWidth.toDouble() / mode.pointWidth.toDouble())
                 payload.f64(1.0)
-                payload.u32(firstID + index.toUInt())
+                payload.u32(id)
                 for (edge in listOf(0, pointLeft, mode.pointHeight.toInt(), pointLeft + mode.pointWidth.toInt())) payload.i16(edge.coerceIn(-32768, 32767).toShort())
                 for (edge in listOf(0, pixelLeft, mode.pixelHeight.toInt(), pixelLeft + mode.pixelWidth.toInt())) payload.i16(edge.coerceIn(-32768, 32767).toShort())
                 val screenFlags = (if (index == 0) DisplayLayout.Screen.Flags.main.rawValue else 0u) or DisplayLayout.Screen.Flags.dynamicVirtual.rawValue
@@ -1282,8 +1290,25 @@ class ScriptedMac(private val stream: PipeStream, val options: Options = Options
 
     /** Sends a layout of the displays now made, with these flags. */
     fun sendLayout(flags: DisplayLayout.Flags) {
-        val (screens, firstID) = media { it.screens to it.nextScreenID }
-        send(layout(screens, flags, firstID))
+        val displays = media { state ->
+            val own = state.screens.mapIndexed { index, mode -> state.nextScreenID + index.toUInt() to mode }
+            val other = state.otherDisplay?.let { listOf(OTHER_DISPLAY_ID to it) }.orEmpty()
+            if (state.otherDisplayIsFirst) other + own else own + other
+        }
+        send(layout(displays, flags))
+    }
+
+    /**
+     * Another remote desktop app adds a display of its own, as Jump Desktop does. The Mac lists it
+     * with the session's display, which keeps its id, and names its ports for a new stream.
+     */
+    fun addOtherDisplay(mode: VirtualDisplayMode, first: Boolean) {
+        media { state ->
+            state.otherDisplay = mode
+            state.otherDisplayIsFirst = first
+        }
+        sendLayout(options.highPerformance.layoutFlags)
+        sendPorts()
     }
 
     /** Names the media ports, as the Mac does once a configuration has taken effect. */
