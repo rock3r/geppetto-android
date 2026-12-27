@@ -6,6 +6,7 @@ import dev.sebastiano.geppetto.ard.core.CursorState
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -19,9 +20,11 @@ import kotlinx.coroutines.launch
  * moment after, so that they see where a tap will land. While Jump Desktop is connected to the same
  * Mac, the Mac says so most of the time. Moves made at the Mac do not show it.
  *
- * Call it on one thread, the one [scope] runs on.
+ * Call it on one thread, the one [parent] runs on.
  */
-internal class PointerShownWhileMoved(private val session: RemoteSession, private val scope: CoroutineScope) : RemoteSession by session {
+internal class PointerShownWhileMoved(private val session: RemoteSession, parent: CoroutineScope) : RemoteSession by session {
+    /** Ends with this session: each reconnect makes a new one, and [parent] outlives them all. */
+    private val scope = CoroutineScope(parent.coroutineContext + Job(parent.coroutineContext[Job]))
     private val isMoved = MutableStateFlow(false)
     private val held = mutableSetOf<PointerButton>()
     private var rest: Job? = null
@@ -45,6 +48,18 @@ internal class PointerShownWhileMoved(private val session: RemoteSession, privat
         session.releasePointer(button, x, y)
         held -= button
         moved()
+    }
+
+    override fun releaseAll() {
+        session.releaseAll()
+        held.clear()
+        // Letting go is not a move: it only starts the time of a pointer that already shows.
+        if (isMoved.value) moved()
+    }
+
+    override fun close() {
+        session.close()
+        scope.cancel()
     }
 
     private fun moved() {

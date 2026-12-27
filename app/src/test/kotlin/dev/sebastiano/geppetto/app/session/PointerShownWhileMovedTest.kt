@@ -75,6 +75,30 @@ class PointerShownWhileMovedTest {
         assertFalse(isShown(session))
     }
 
+    /** The app goes to the background during a drag: every button is let go at once. */
+    @Test
+    fun aButtonLetGoWithAllOthersNoLongerKeepsThePointer() = runTest {
+        val session = PointerShownWhileMoved(inner, backgroundScope)
+        session.pressPointer(PointerButton.Primary, 20, 30)
+        session.releaseAll()
+        advanceTimeBy(1_500)
+        assertTrue(isShown(session))
+        advanceTimeBy(1_000)
+        assertFalse(isShown(session))
+        session.releaseAll()
+        assertFalse("letting go is not a move", isShown(session))
+    }
+
+    /** Each reconnect makes a new session. The old one must not stay in memory for its pointer. */
+    @Test
+    fun aClosedSessionNoLongerFollowsThePointer() = runTest {
+        val session = PointerShownWhileMoved(inner, backgroundScope)
+        runCurrent()
+        session.close()
+        runCurrent()
+        assertEquals(0, mac.subscriptionCount.value)
+    }
+
     @Test
     fun aPointerTheMacShowsStaysAfterTheTwoSeconds() = runTest {
         val session = PointerShownWhileMoved(inner, backgroundScope)
