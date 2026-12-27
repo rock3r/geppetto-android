@@ -19,7 +19,7 @@
 // teardownLetsGoOfHeldInputAndClosesBeforeReturning, aSessionEndedByAProtocolViolationStillLetsGoOfHeldKeys,
 // mediaThatNeverArrivesIsReportedAsBlockedSoon, inputIsHeldUntilTheMacWillTakeItThenArrivesInOrder.
 // Added: the end-to-end test, the pointer nudge, viewer-side key repeat, sealed input,
-// acknowledgements, and the paused stream (in place of returningFromTheBackgroundStartsAFreshStream).
+// acknowledgements, another app's display, and the paused stream (in place of returningFromTheBackgroundStartsAFreshStream).
 //
 // Left out, because this session does not have what they test: theComputersOwnDisplaysAreMadeAsVirtualOnesOfTheirSize
 // and virtualDisplaysAreAskedForLikeTheMacsOwnScreens (the session always asks for a size),
@@ -332,6 +332,24 @@ class HighPerformanceSessionTest {
             val ended = harness.ended()
             assertIs<EndReason.UnusablePorts>(ended.reason)
             assertFalse(ended.canRetry)
+        }
+    }
+
+    /** Jump Desktop adds a display next to the session's. The Mac still sends only the session's. */
+    @Test
+    fun anotherAppsDisplayChangesNeitherThePictureSizeNorWhereClicksLand() {
+        for (otherIsFirst in listOf(false, true)) {
+            val harness = Harness().start()
+            harness.streaming()
+            val firstStream = harness.pictures.first().ssrc
+            harness.mac.addOtherDisplay(mode(1512, 948), first = otherIsFirst)
+            until("a picture of the new stream") { harness.pictures.last().ssrc != firstStream }
+            val picture = harness.pictures.last()
+            assertEquals(320 to 200, picture.width to picture.height, "other display first: $otherIsFirst")
+            harness.session.pressPointer(HighPerformanceSession.PointerButton.Primary, 5, 6)
+            until("the click") { pointers(harness.mac).isNotEmpty() }
+            val left = if (otherIsFirst) 1512 else 0
+            assertEquals(Received.Pointer(1, left + 5, 6), pointers(harness.mac).first(), "other display first: $otherIsFirst")
         }
     }
 

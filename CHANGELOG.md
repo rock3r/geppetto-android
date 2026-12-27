@@ -12,6 +12,10 @@ notes are the section for that version, and then a closed list of the commits si
 
 ## [Unreleased]
 
+### Fixed
+
+- The picture is no longer squashed when Jump Desktop connects to the same Mac during a session.
+
 ## [0.4.0] - 2026-12-27
 
 Geppetto can now list your Macs from Tailscale, without any app on the Mac. When something cannot work, it tells you
