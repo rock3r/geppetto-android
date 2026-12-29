@@ -755,7 +755,8 @@ class HighPerformanceSession(
                     return
                 }
                 state.ports = ports
-                state.portsDuringOffer = null
+                // Said again before the layout that they are for.
+                if (state.portsDuringOffer != null) state.portsDuringOffer = ports
                 state.portsAnnounced = true
                 // Ports are named once a configuration has taken effect.
                 state.changeOutstanding = false
@@ -826,7 +827,8 @@ class HighPerformanceSession(
         val fresh = renewed(state.offer)
         val offer = fresh.copy(videos = fresh.videos.map { it.copy(width = width.toUShort(), height = height.toUShort()) })
         state.portsAnnounced = false
-        state.portsDuringOffer = null
+        // Another offer for the old size does not use them up.
+        if (width to height != streamSize) state.portsDuringOffer = null
         state.offerOutstanding = true
         state.requestSerial += 1
 
@@ -912,6 +914,7 @@ class HighPerformanceSession(
         val sameDisplay = isReassertion && (state.applied == null || state.applied == state.desired)
         state.applied = state.desired
         state.changeOutstanding = true
+        state.portsDuringOffer = null
         // Only a change while pictures arrive is one the user sees; the first display has its own
         // progress card.
         if (state.hasStreamed) {

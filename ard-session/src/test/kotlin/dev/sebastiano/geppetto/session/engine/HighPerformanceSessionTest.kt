@@ -401,7 +401,13 @@ class HighPerformanceSessionTest {
 
     /** The same, when the Mac answers the offer for the old size before it says what the new size is. */
     @Test
-    fun aResizeIsNoticedWhenItsLayoutComesAfterTheAnswer() {
+    fun aResizeIsNoticedWhenItsLayoutComesAfterTheAnswer() = resizeWithALateLayout(portsAgain = false)
+
+    /** And when it names its ports once more in between, which makes another offer for the old size. */
+    @Test
+    fun aResizeIsNoticedAfterPortsNamedAgain() = resizeWithALateLayout(portsAgain = true)
+
+    private fun resizeWithALateLayout(portsAgain: Boolean) {
         val harness = Harness(script = { it.copy(answerDelay = 300.milliseconds, unansweredConfigurations = setOf(1)) }).start()
         harness.streaming()
         harness.session.requestDisplaySize(400, 300, 1)
@@ -410,6 +416,10 @@ class HighPerformanceSessionTest {
         until("the offer for the old size") { harness.mac.offerCount == 2 }
         harness.mac.sendPorts()
         until("its answer") { harness.notes.count { it == "the Mac accepted the media offer" } == 2 }
+        if (portsAgain) {
+            harness.mac.sendPorts()
+            until("another offer for the old size") { harness.mac.offerCount == 3 }
+        }
         harness.mac.media { it.screens = listOf(mode(400, 300)) }
         harness.mac.sendLayout(DisplayLayout.Flags.onVirtualDisplay + DisplayLayout.Flags.onConsole)
         harness.streaming(400, 300)

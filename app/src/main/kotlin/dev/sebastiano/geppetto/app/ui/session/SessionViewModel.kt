@@ -204,7 +204,7 @@ class SessionViewModel(
             return EndedSession(SessionState.Ended(UiText(R.string.ended_named_mac_no_answer, mac.name), canRetry = true))
         }
         host = found ?: mac.host
-        graph.lastSession = AppGraph.LastSession(mac.id, host)
+        graph.lastSession = AppGraph.LastSession(mac.id, host, mac.username)
         // Now, not when the picture arrives: the login takes a few seconds, and the helper does not need it.
         // A link from an earlier try can look alive long after the phone changed networks, so start again.
         if (lookedForHelper) helper.retry() else helper.start()

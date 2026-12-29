@@ -168,6 +168,8 @@ suspend fun PointerInputScope.touchInput(
             preciseFingerStart = at
             precisePointerStart = pointer.position ?: clamp(viewport.toContent(at))
             pointer.position = precisePointerStart
+            // A second finger can click before this one moves: show where.
+            if (isPointerAway) moveTo(precisePointerStart)
             pointer.finger = at
             pointer.precise = true
             onPreciseStart()

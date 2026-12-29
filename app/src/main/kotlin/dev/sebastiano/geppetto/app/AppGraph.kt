@@ -41,11 +41,11 @@ class AppGraph(val context: Context) {
 
     /** What happened in the last sessions, for the reports that the user can send. */
     val sessionLog = SessionLog(java.io.File(context.noBackupFilesDir, "session-log"), scrubber::scrub)
-    /** The Mac that the latest session was for, and the address it used, for the reports. */
+    /** The Mac that the latest session was for, and the address and user name it used, for the reports. */
     @Volatile
     var lastSession: LastSession? = null
 
-    data class LastSession(val macId: String, val host: String)
+    data class LastSession(val macId: String, val host: String, val userName: String)
 
     val sessionKeepAlive = SessionService.KeepAlive(context.applicationContext)
     /** Reads each Mac's keyboard shortcuts over SSH; host keys it trusted are kept here. */
