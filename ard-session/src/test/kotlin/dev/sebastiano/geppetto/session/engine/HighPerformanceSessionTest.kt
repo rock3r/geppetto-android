@@ -399,6 +399,22 @@ class HighPerformanceSessionTest {
         assertEquals("coco", negotiation(harness.mac).take(4))
     }
 
+    /** The same, when the Mac answers the offer for the old size before it says what the new size is. */
+    @Test
+    fun aResizeIsNoticedWhenItsLayoutComesAfterTheAnswer() {
+        val harness = Harness(script = { it.copy(answerDelay = 300.milliseconds, unansweredConfigurations = setOf(1)) }).start()
+        harness.streaming()
+        harness.session.requestDisplaySize(400, 300, 1)
+        until("the request for a new size") { harness.mac.configurations.last().single() == mode(400, 300) }
+        harness.mac.addOtherDisplay(mode(1512, 948), first = false)
+        until("the offer for the old size") { harness.mac.offerCount == 2 }
+        harness.mac.sendPorts()
+        until("its answer") { harness.notes.count { it == "the Mac accepted the media offer" } == 2 }
+        harness.mac.media { it.screens = listOf(mode(400, 300)) }
+        harness.mac.sendLayout(DisplayLayout.Flags.onVirtualDisplay + DisplayLayout.Flags.onConsole)
+        harness.streaming(400, 300)
+    }
+
     /** A layout without the session's display must not make the other app's display the session's. */
     @Test
     fun aLayoutWithOnlyAnotherAppsDisplayDoesNotReplaceTheSessionsOwn() {

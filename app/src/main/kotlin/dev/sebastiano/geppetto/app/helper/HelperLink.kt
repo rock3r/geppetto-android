@@ -8,6 +8,7 @@ import dev.sebastiano.geppetto.app.shortcuts.ShortcutSet
 import dev.sebastiano.geppetto.app.ui.UiText
 import java.io.IOException
 import java.net.InetAddress
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.measureTimedValue
 import kotlinx.coroutines.CancellationException
@@ -46,7 +47,7 @@ sealed interface HelperStatus {
         val version: String? = null,
         /** Whether it can install a newer version that this phone sends. */
         val updatesItself: Boolean = false,
-        /** Whether it is known to run for the session's user. What it says of the active field counts only then. */
+        /** Whether it is known to run for the session's user, on the session's Mac. What it says of the active field counts only then. */
         val isSessionUsers: Boolean = false,
     ) : HelperStatus
 
@@ -109,7 +110,7 @@ class HelperLink(
     @Volatile private var refusedBy: String? = null
 
     /** Paired helpers that run for another user of the Mac. They say nothing about this session. */
-    private val othersHelpers = mutableSetOf<String>()
+    private val othersHelpers = ConcurrentHashMap.newKeySet<String>()
 
     /** Whether the Mac's address answered the last time; `null` before the first. */
     private var answers: Boolean? = null
@@ -127,8 +128,12 @@ class HelperLink(
                 }
                 resolved.keys.retainAll(found.map { it.serviceName }.toSet())
                 log("helper: Bonjour found ${found.size}, ${resolved.size} with an address")
-                val match = matchHelper(resolved.values.toList(), macName, addresses(), userName) ?: return@collect
-                onFound(match)
+                // Another user's helper leaves the choice to the ones that remain.
+                do {
+                    val rest = resolved.values.filter { it.helperId !in othersHelpers }
+                    val match = matchHelper(rest, macName, addresses(), userName) ?: return@collect
+                    onFound(match)
+                } while (match.helperId in othersHelpers)
             }
         }
     }
@@ -138,14 +143,17 @@ class HelperLink(
         var asked = 0
         while (true) {
             // After a failure the user decides when to try again, and reads why until then.
-            if (_status.value is HelperStatus.NotFound || _status.value is HelperStatus.CanPair) askNow()
+            // Another user's helper is no reason to stop: the session's user can open theirs at any time.
+            val status = _status.value
+            val isOthers = status is HelperStatus.Failed && status.message.id == R.string.helper_other_user
+            if (status is HelperStatus.NotFound || status is HelperStatus.CanPair || isOthers) askNow()
             delay(if (asked++ < PROBES_IN_A_HURRY) PROBE_PAUSE else PROBE_LONG_PAUSE)
         }
     }
 
     /** Asks once. Returns whether a helper answered. */
     private suspend fun askNow(): Boolean {
-        val answer = HelperProbe.find(macHost(), userName, ports)
+        val answer = HelperProbe.find(macHost(), userName, ports, except = othersHelpers)
         val known = _status.value as? HelperStatus.CanPair
         if (answers != (answer != null)) log("helper: the Mac's address ${if (answer == null) "does not answer" else "answers on port ${answer.port}"}")
         answers = answer != null
@@ -228,44 +236,68 @@ class HelperLink(
             _status.value = HelperStatus.Failed(UiText(R.string.helper_not_connected, paired.computerName))
             return@withLock
         }
-        client = connected
-        refusedBy = null
         // Events are not replayed: listen before asking for focus events.
         scope.launch(start = CoroutineStart.UNDISPATCHED) { connected.events.collect { onEvent(connected, it) } }
-        val isSessionUsers = isSessionUsers(connected, paired)
+        // Until it is known whose helper this is, `client` stays as it was, so that another one can take its place.
+        val (isSessionUsers, addresses) = try {
+            isSessionUsers(connected, paired) to if ("addresses" in connected.features) toldAddresses(connected) else null
+        } catch (error: CancellationException) {
+            connected.close()
+            throw error
+        } catch (error: Exception) {
+            // No answer is not the answer "unknown": it could be anyone's helper.
+            log("helper: did not say whose it is: ${error.javaClass.simpleName}")
+            connected.close()
+            _status.value = HelperStatus.Failed(UiText(R.string.helper_not_connected, paired.computerName))
+            return@withLock
+        }
         if (isSessionUsers == false) {
             log("helper: it runs for another user of the Mac")
-            client = null
             connected.close()
             othersHelpers += paired.id
             _status.value = HelperStatus.Failed(UiText(R.string.helper_other_user, paired.computerName))
             return@withLock
         }
+        client = connected
+        refusedBy = null
+        if (!connected.isOpen) {
+            // It went away before anyone listened for that.
+            onEvent(connected, HelperEvent.Disconnected)
+            return@withLock
+        }
+        val isOnThisMac = isOnSessionsMac(helper.host, macHost(), addresses(), addresses.orEmpty())
         val watching = runCatching { connected.watchFocus() }.getOrDefault(false)
-        _status.value = HelperStatus.Connected(paired.computerName, watching, connected.version, "update" in connected.features, isSessionUsers == true)
-        log("helper: connected, version ${connected.version ?: "unknown"}, sees focus: $watching, for the session's user: ${isSessionUsers ?: "unknown"}")
+        _status.value = HelperStatus.Connected(
+            paired.computerName, watching, connected.version, "update" in connected.features, isSessionUsers == true && isOnThisMac,
+        )
+        log(
+            "helper: connected, version ${connected.version ?: "unknown"}, sees focus: $watching, " +
+                "for the session's user: ${isSessionUsers ?: "unknown"}, on the session's Mac: ${if (isOnThisMac) "yes" else "unknown"}",
+        )
         refresh(connected, shortcuts = true, displays = true, spaces = true)
         connected.model?.let { onModel(it) }
-        if ("addresses" in connected.features) learnAddresses(connected, paired.id)
+        // Two Macs can have the same name. Only this session's Mac has the session's address.
+        if (addresses != null && addresses.any { it.address in addresses() }) onAddresses(paired.id, addresses)
     }
 
-    /** `null` when it is not known, such as when the user signs in with a name that the Mac does not list. */
+    /**
+     * Whether the helper runs for the user that the session signed in as. `null` when the Mac cannot tell, such as
+     * for a name that it does not list. Throws when the helper does not answer.
+     */
     private suspend fun isSessionUsers(client: HelperClient, paired: PairedHelper): Boolean? {
         val user = userName?.takeIf { it.isNotBlank() } ?: return null
-        if ("account" in client.features) return runCatching { client.isAccountOf(user) }.getOrNull()
+        if ("account" in client.features) return client.isAccountOf(user)
         // A helper from before 0.5.0 told only its user's short name, when it was paired.
         return true.takeIf { paired.userName.equals(user, ignoreCase = true) }
     }
 
-    private suspend fun learnAddresses(client: HelperClient, helperId: String) {
-        val told = runCatching { client.addresses() }.getOrElse {
-            log("helper: did not tell its addresses: ${it.javaClass.simpleName}")
-            return
-        }
-        // Two Macs can have the same name. Only this session's Mac has the session's address.
-        val mine = told.any { it.address in addresses() }
-        log("helper: told ${told.size} addresses, ${told.count { it.vpn }} for a VPN${if (mine) "" else ", but not the one in use"}")
-        if (mine) onAddresses(helperId, told)
+    private suspend fun toldAddresses(client: HelperClient): List<MacAddress>? = try {
+        client.addresses().also { told -> log("helper: told ${told.size} addresses, ${told.count { it.vpn }} for a VPN") }
+    } catch (error: CancellationException) {
+        throw error
+    } catch (error: Exception) {
+        log("helper: did not tell its addresses: ${error.javaClass.simpleName}")
+        null
     }
 
     private suspend fun onEvent(client: HelperClient, event: HelperEvent) {
@@ -335,6 +367,13 @@ internal fun matchHelper(resolved: List<ResolvedHelper>, macName: String, macAdd
     return choose(resolved.filter { it.computerName.equals(macName, ignoreCase = true) })
         ?: choose(resolved.filter { it.host in macAddresses })
 }
+
+/**
+ * Whether a helper is known to run on the session's own Mac: it answers at the session's address, or
+ * [told] that address as one of its Mac's. A computer name is not enough, because two Macs can share one.
+ */
+internal fun isOnSessionsMac(helperHost: String, macHost: String, macAddresses: Set<String>, told: List<MacAddress>): Boolean =
+    helperHost.equals(macHost, ignoreCase = true) || helperHost in macAddresses || told.any { it.address in macAddresses }
 
 /** Why pairing failed, for the user. */
 internal fun whyNotPaired(error: Exception): UiText = when (error) {

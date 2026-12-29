@@ -22,7 +22,7 @@ internal class FakeHelper(
     /** 0 for any free port. The app looks only at [HelperProbe.PORTS]. */
     port: Int = 0,
     private val version: String = "0.1.0",
-    /** What it says of the name that the phone signs in with; `null` is a helper from before it could tell. */
+    /** What it says of the name that the phone signs in with; `null` is a helper from before it could tell. For "error" it does not say. */
     private val account: String? = "same",
 ) : AutoCloseable {
     val identity: KeyPair = P256.generate()
@@ -122,7 +122,9 @@ internal class FakeHelper(
                 "displays.list" -> reply.put("result", JSONObject("""{"displays":[{"id":1,"name":"Built-in","frame":{"x":0,"y":0,"width":1512,"height":982}}]}"""))
                 "spaces.list" -> reply.put("result", JSONObject("""{"displays":[{"display":"Main","current":1,"spaces":[{"id":1,"type":"desktop","index":1},{"id":2,"type":"desktop","index":2}]}]}"""))
                 "addresses.list" -> reply.put("result", JSONObject().put("addresses", JSONArray(addresses.map { JSONObject().put("address", it).put("vpn", true) })))
-                "account.check" -> reply.put("result", JSONObject().put("account", account))
+                "account.check" ->
+                    if (account == "error") reply.put("error", JSONObject().put("code", "internal").put("message", "no"))
+                    else reply.put("result", JSONObject().put("account", account))
                 "focus.watch" -> reply.put("result", JSONObject().put("active", true))
                 "update.begin" -> {
                     update = ByteArray(0)

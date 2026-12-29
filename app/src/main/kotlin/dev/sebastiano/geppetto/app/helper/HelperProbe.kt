@@ -30,8 +30,9 @@ object HelperProbe {
         val takesRequests: Boolean = false,
     )
 
-    /** The helper at [host] for a session of [userName], or `null` if none answers. */
-    suspend fun find(host: String, userName: String?, ports: List<Int> = PORTS): Answer? = choose(askAll(host, userName, ports))
+    /** The helper at [host] for a session of [userName], or `null` if none answers. Ignores the helpers with the IDs in [except]. */
+    suspend fun find(host: String, userName: String?, ports: List<Int> = PORTS, except: Set<String> = emptySet()): Answer? =
+        choose(askAll(host, userName, ports).filter { it.id !in except })
 
     /** The port at [host] of the helper that says it has this [id], or `null`. */
     suspend fun findById(host: String, id: String, ports: List<Int> = PORTS): Int? = askAll(host, null, ports).firstOrNull { it.id == id }?.port

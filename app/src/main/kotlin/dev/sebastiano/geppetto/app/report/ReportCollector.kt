@@ -58,7 +58,8 @@ class ReportCollector(private val context: Context, private val graph: AppGraph)
     /** The helper's report about the Mac of the latest session, or why there is none. */
     private suspend fun macReport(): MacReportText {
         val last = graph.lastSession ?: return MacReportText("Connect to a Mac first, and make the report after that. It then has the Mac's side too.")
-        val helper = graph.macStore.find(last.macId)?.helperId?.let(graph.helperStore::helper)
+        val mac = graph.macStore.find(last.macId)
+        val helper = mac?.helperId?.let(graph.helperStore::helper)
             ?: return MacReportText("This phone is not paired with Geppetto Helper on the Mac.")
         return try {
             withTimeoutOrNull(MAC_LIMIT) {
@@ -66,6 +67,9 @@ class ReportCollector(private val context: Context, private val graph: AppGraph)
                 val client = HelperClient.connect(last.host, port, helper, graph.helperStore)
                 client.use {
                     if ("report" !in it.features) return@use MacReportText("Geppetto Helper ${it.version} is too old for this. Update it first.")
+                    if ("account" in it.features && mac.username.isNotBlank() && it.isAccountOf(mac.username) == false) {
+                        return@use MacReportText("Geppetto Helper runs for another user of the Mac.")
+                    }
                     val report = it.report()
                     MacReportText(report.about, report.log)
                 }

@@ -232,13 +232,13 @@ class MainFlowsTest {
         seePicture()
         val picture = compose.onNodeWithContentDescription(text(R.string.picture_description, "Stage Mac"))
         picture.performTouchInput { click() }
-        waitFor("the pointer in the middle of the Mac's screen") { pointersOnTheMac().any { it.x == 640 && it.y == 360 } }
+        waitFor("the pointer in the middle of the Mac's screen") { pointersOnTheMac().any { it.x == 360 && it.y == 640 } }
         // Longer than a tap waits for a drag that may follow it.
         Thread.sleep(1_000)
         assertTrue("the first tap did not click", buttonsOnTheMac().all { it == 0 })
         picture.performTouchInput { click() }
         waitFor("a click on the Mac") { 1 in buttonsOnTheMac() }
-        assertEquals(640 to 360, pointersOnTheMac().first { it.mask == 1 }.let { it.x to it.y })
+        assertEquals(360 to 640, pointersOnTheMac().first { it.mask == 1 }.let { it.x to it.y })
     }
 
     private fun buttonsOnTheMac() = pointersOnTheMac().map { it.mask }

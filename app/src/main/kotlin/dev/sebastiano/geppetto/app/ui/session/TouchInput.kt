@@ -339,8 +339,10 @@ suspend fun PointerInputScope.touchInput(
         }
         if (cancelled) return@awaitEachGesture
         when {
-            isPointerAway && (phase == Phase.Undecided || phase == Phase.TwoFingers) ->
+            isPointerAway && (phase == Phase.Undecided || phase == Phase.TwoFingers) -> {
                 moveTo(pointer.position ?: Offset(contentSize.width / 2f, contentSize.height / 2f))
+                viewport.reveal(pointer.position!!, REVEAL_MARGIN)
+            }
             phase == Phase.TwoFingers && maxFingers == 2 && lastTime - down.uptimeMillis < longPress -> click(PointerButton.Secondary)
             phase != Phase.Undecided || !onPicture -> payOwedClick()
             mode == PointerMode.Direct -> {

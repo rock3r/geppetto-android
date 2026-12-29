@@ -191,6 +191,8 @@ class ScriptedMac(private val stream: PipeStream, val options: Options = Options
         val renewsDisplayIDs: Boolean = false,
         /** Extra bytes appended to every answer, as a later macOS might add a field. */
         val answerTrailer: ByteArray = ByteArray(0),
+        /** How long the Mac takes to answer an offer. */
+        val answerDelay: Duration = Duration.ZERO,
     )
 
     sealed interface Received {
@@ -1366,6 +1368,7 @@ class ScriptedMac(private val stream: PipeStream, val options: Options = Options
         val script = options.highPerformance
         val index = media { state -> state.offers.also { state.offers += 1 } }
         enqueue {
+            delay(script.answerDelay)
             val refusal = script.refusedOffers[index]
             if (refusal != null) {
                 val body = WireWriter()

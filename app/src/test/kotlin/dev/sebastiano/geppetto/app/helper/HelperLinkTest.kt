@@ -18,7 +18,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class HelperLinkTest {
@@ -127,6 +129,51 @@ class HelperLinkTest {
     @Test
     fun aHelperOfAnotherUserIsNotUsed() {
         assertEquals(HelperStatus.Failed(UiText(R.string.helper_other_user, "Coso")), statusWith("other", "seb"))
+    }
+
+    /** Without an answer it could be anyone's helper. */
+    @Test
+    fun aHelperThatDoesNotSayWhoseItIsIsNotUsed() {
+        assertEquals(HelperStatus.Failed(UiText(R.string.helper_not_connected, "Coso")), statusWith("error", "seb"))
+    }
+
+    @Test
+    fun theSessionUsersHelperIsFoundAfterAnotherUsers() = runBlocking {
+        val dir = Files.createTempDirectory("helper-link").toFile()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val nothingOnBonjour = object : HelperFinder {
+            override fun found() = flowOf(emptyList<FoundHelper>())
+            override suspend fun resolve(helper: FoundHelper): ResolvedHelper? = null
+        }
+        val store = HelperPairingStore(File(dir, "pairing.json"))
+        suspend fun pairWith(helper: FakeHelper) = HelperPairing.pair("127.0.0.1", helper.port, "246810", "Phone", store, helper.id)
+        val laterPort = java.net.ServerSocket(0).use { it.localPort }
+        try {
+            FakeHelper(code = "246810", account = "other").use { others ->
+                pairWith(others)
+                val link = HelperLink(store, nothingOnBonjour, scope, "Coso", { "127.0.0.1" }, "seb", ports = listOf(others.port, laterPort))
+                link.start()
+                withTimeout(5_000) { link.status.first { it == HelperStatus.Failed(UiText(R.string.helper_other_user, "Coso")) } }
+                FakeHelper(code = "246810", port = laterPort).use { own ->
+                    pairWith(own)
+                    withTimeout(10_000) { link.status.first { it is HelperStatus.Connected && it.isSessionUsers } }
+                }
+                link.close()
+            }
+        } finally {
+            scope.cancel()
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun aMacWithTheSameNameIsNotTheSessionsMac() {
+        val told = listOf(MacAddress("192.168.1.73", vpn = false), MacAddress("100.64.0.7", vpn = true))
+        assertTrue(isOnSessionsMac("192.168.1.73", "192.168.1.73", setOf("192.168.1.73"), emptyList()))
+        assertTrue(isOnSessionsMac("192.168.1.73", "coso.local", setOf("192.168.1.73"), emptyList()))
+        // Bonjour finds it on the local network, while the session goes over the VPN.
+        assertTrue(isOnSessionsMac("192.168.1.73", "100.64.0.7", setOf("100.64.0.7"), told))
+        assertFalse(isOnSessionsMac("192.168.1.73", "192.168.1.10", setOf("192.168.1.10"), told))
     }
 
     @Test

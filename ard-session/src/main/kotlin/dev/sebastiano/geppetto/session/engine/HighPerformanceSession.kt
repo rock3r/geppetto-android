@@ -695,7 +695,24 @@ class HighPerformanceSession(
         } else {
             note("the layout is not of this session's display, and asking for it again did not bring it back")
         }
+        takePortsOfAResize(state)
         offerIfReady()
+    }
+
+    /**
+     * The ports that the Mac named while an offer was out are for a new stream if the session's display
+     * has another size than the offer. Its layout can come before or after the answer to that offer.
+     */
+    private fun takePortsOfAResize(state: Negotiation) {
+        val ports = state.portsDuringOffer ?: return
+        if (state.offerOutstanding || state.changeOutstanding) return
+        // Only the session's own display counts, not one that stands in for it.
+        val screen = layout?.screens?.find { it.id == ownScreenID } ?: return
+        if (screen.pixelWidth to screen.pixelHeight == streamSize) return
+        note("the display changed while the offer was out; offering again")
+        state.portsDuringOffer = null
+        state.ports = ports
+        state.portsAnnounced = true
     }
 
     /**
@@ -738,6 +755,7 @@ class HighPerformanceSession(
                     return
                 }
                 state.ports = ports
+                state.portsDuringOffer = null
                 state.portsAnnounced = true
                 // Ports are named once a configuration has taken effect.
                 state.changeOutstanding = false
@@ -760,17 +778,13 @@ class HighPerformanceSession(
                 // Apple's viewer sends its encoding list again after every answer.
                 connection?.send(ClientMessage.setEncodings(Encoding.highPerformance))
                 state.hasStreamed = true
-                val laterPorts = state.portsDuringOffer
-                val screen = layout?.let(::ownScreen)
                 if (state.desired != state.applied) {
                     sendDisplayChange()
                 } else if (state.reassertPending) {
                     state.reassertPending = false
                     sendDisplayChange(isReassertion = true)
-                } else if (laterPorts != null && screen != null && screen.pixelWidth to screen.pixelHeight != streamSize) {
-                    note("the display changed while the offer was out; offering again")
-                    state.ports = laterPorts
-                    state.portsAnnounced = true
+                } else {
+                    takePortsOfAResize(state)
                     offerIfReady()
                 }
             }
