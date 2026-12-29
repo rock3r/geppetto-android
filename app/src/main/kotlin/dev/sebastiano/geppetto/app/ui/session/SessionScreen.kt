@@ -288,7 +288,7 @@ fun SessionScreen(
             modifier = Modifier.size(1.dp),
             // Without a picture, the keyboard is for the buttons on the screen.
             holdFocus = streaming && !typingCode && !keyboardOnControls,
-            plainKeys = needsPlainKeys(autocorrect, helperFocus),
+            typingStyle = typingStyle(autocorrect, helperFocus),
         )
         Box(Modifier.fillMaxSize()) {
             // One surface for the whole visit, ready while connecting, so the first picture has

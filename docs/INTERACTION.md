@@ -141,7 +141,8 @@ rows, so that none of them is out of sight. The open strip holds, in this order:
   Backspace and the new letters. The Mac can change its text without telling the phone, so only the
   last three words typed can be corrected. A touch, a shortcut, an arrow, Return or a hardware key
   ends that. Password fields and terminals get plain keys, if the helper reports them. A switch in
-  Settings turns corrections off. The keyboard is asked not to learn from what is typed.
+  Settings turns corrections off. The keyboard is asked not to learn from what is typed, unless the
+  helper reports a text field that is not for a password. Gboard takes dictation only when it may learn.
 - Above the keyboard, a row adds the keys a phone keyboard lacks: Esc, Tab, ⌘, ⌥, ⌃, ⇧, the four
   arrows, and a key that opens the F-keys and Delete-forward.
 - A modifier key is "sticky". One tap holds it for the next key only. Two taps lock it until it is

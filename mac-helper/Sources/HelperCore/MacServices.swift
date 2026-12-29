@@ -257,6 +257,8 @@ final class FocusWatcher {
     private var observedApp: AXUIElement?
     private var activationObserver: NSObjectProtocol?
     private var lastReport: Data?
+    /// The apps that had `AXEnhancedUserInterface` turned on here, to turn it off again at the end.
+    private var enhancedApps: [pid_t: AXUIElement] = [:]
 
     /// Whether the watcher may ask Electron apps to build their accessibility tree. Off in headless
     /// mode, so tests leave the apps on the Mac as they were.
@@ -291,15 +293,26 @@ final class FocusWatcher {
         if let activationObserver { NSWorkspace.shared.notificationCenter.removeObserver(activationObserver) }
         activationObserver = nil
         lastReport = nil
+        // VoiceOver sets the same switch, and still needs it.
+        if !NSWorkspace.shared.isVoiceOverEnabled {
+            for element in enhancedApps.values {
+                AXUIElementSetAttributeValue(element, FocusWatcher.enhancedInterface, kCFBooleanFalse)
+            }
+        }
+        enhancedApps = [:]
     }
 
     private func attachToFrontmost() {
         detach()
         guard let app = NSWorkspace.shared.frontmostApplication else { return }
         let element = AXUIElementCreateApplication(app.processIdentifier)
+        var isBuildingTree = false
         // Electron apps build their accessibility tree only when asked like this.
         if changesOtherApps {
-            AXUIElementSetAttributeValue(element, "AXManualAccessibility" as CFString, kCFBooleanTrue)
+            let answer = AXUIElementSetAttributeValue(element, "AXManualAccessibility" as CFString, kCFBooleanTrue)
+            if answer == .attributeUnsupported, FocusWatcher.isElectron(app.bundleURL) {
+                isBuildingTree = enhance(element, of: app.processIdentifier)
+            }
         }
         var created: AXObserver?
         guard AXObserverCreate(app.processIdentifier, focusCallback, &created) == .success, let created else { return }
@@ -309,6 +322,37 @@ final class FocusWatcher {
         observer = created
         observedApp = element
         report(bundleID: app.bundleIdentifier)
+        // Codex took 2.6 seconds to build its tree. The field that has the focus by then may never be announced.
+        if isBuildingTree {
+            for delay in [1.0, 2, 3, 4, 6] {
+                DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                    guard let self, self.observer === created else { return }
+                    self.focusChanged()
+                }
+            }
+        }
+    }
+
+    private static let enhancedInterface = "AXEnhancedUserInterface" as CFString
+
+    /// Some apps, such as Codex, have an Electron of their own that does not know `AXManualAccessibility`.
+    /// They still know Chromium's switch, the one that VoiceOver uses. It is not for every app: it can
+    /// change how an app moves its windows. False if something else had turned it on already.
+    private func enhance(_ element: AXUIElement, of pid: pid_t) -> Bool {
+        var value: CFTypeRef?
+        if AXUIElementCopyAttributeValue(element, FocusWatcher.enhancedInterface, &value) == .success, value as? Bool == true {
+            return enhancedApps[pid] != nil
+        }
+        // The answer is an error (kAXErrorNotImplemented) also when it worked.
+        AXUIElementSetAttributeValue(element, FocusWatcher.enhancedInterface, kCFBooleanTrue)
+        enhancedApps[pid] = element
+        return true
+    }
+
+    /// Whether the app is packed as Electron apps are.
+    static func isElectron(_ bundle: URL?) -> Bool {
+        guard let bundle else { return false }
+        return FileManager.default.fileExists(atPath: bundle.appendingPathComponent("Contents/Resources/app.asar").path)
     }
 
     private func detach() {

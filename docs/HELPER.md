@@ -421,7 +421,7 @@ How each fact is read, and what is known about it:
 | Display changes | `CGDisplayRegisterReconfigurationCallback` | Not checked by hand |
 | Desktops | Private `SLSCopyManagedDisplaySpaces` and `SLSMainConnectionID`, loaded with `dlsym` (falls back to the `CGS` names). If missing, `spaces.list` answers `unsupported`. | Read on this Mac (two desktops) |
 | Desktop changes | `NSWorkspace.activeSpaceDidChangeNotification`, plus a 3-second comparison for added or removed desktops | Not checked by hand |
-| Focus | `AXObserver` on the front app for `kAXFocusedUIElementChangedNotification`, moved on each app switch. The menu bar app also sets `AXManualAccessibility` on the front app, so Electron apps expose their fields. | The request worked in the live test; the reported values were not checked |
+| Focus | `AXObserver` on the front app for `kAXFocusedUIElementChangedNotification`, moved on each app switch. The menu bar app also sets `AXManualAccessibility` on the front app, so Electron apps expose their fields. Codex has an Electron of its own that does not know this attribute. For such apps it sets `AXEnhancedUserInterface`, and turns that off when no phone watches the focus any more. | The request worked in the live test; the reported values were not checked |
 
 Why desktops cannot be switched, added or removed in version 1: macOS has no public API for it.
 The private `CGSManagedDisplaySetCurrentSpace` changes the desktop without updating the Dock, which

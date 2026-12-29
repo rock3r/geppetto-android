@@ -54,15 +54,14 @@ fun ImeBridge(
     modifier: Modifier = Modifier,
     /** False while the session screen has a text field of its own, which needs the focus instead. */
     holdFocus: Boolean = true,
-    /** No autocorrect and no suggestions; see [needsPlainKeys]. */
-    plainKeys: Boolean = false,
+    typingStyle: TypingStyle = TypingStyle.PRIVATE,
 ) {
     AndroidView(
         factory = { context -> RemoteImeView(context).also { controller.view = it } },
         update = { view ->
             view.keyboard = keyboard
             keyboard.onCursorMoved = view::forgetText
-            view.plainKeys = plainKeys
+            view.typingStyle = typingStyle
             view.onHardwareKey = onHardwareKey
             controller.view = view
             // Not focusable meanwhile, or Tab would come back here from the controls.
@@ -80,7 +79,7 @@ internal class RemoteImeView(context: Context) : View(context) {
     var keyboard: KeyboardInput? = null
     var onHardwareKey: ((KeyEvent) -> Boolean)? = null
 
-    var plainKeys = false
+    var typingStyle = TypingStyle.PRIVATE
         set(value) {
             if (field == value) return
             field = value
@@ -101,15 +100,16 @@ internal class RemoteImeView(context: Context) : View(context) {
 
     override fun onCreateInputConnection(outAttrs: EditorInfo): InputConnection {
         // The visible password type is the one way to make every keyboard send plain keys.
-        outAttrs.inputType = InputType.TYPE_CLASS_TEXT or if (plainKeys) {
+        outAttrs.inputType = InputType.TYPE_CLASS_TEXT or if (typingStyle == TypingStyle.PLAIN_KEYS) {
             InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
         } else {
             InputType.TYPE_TEXT_FLAG_AUTO_CORRECT
         }
-        // The keyboard must not learn from what is typed: Geppetto can't always tell when it is a password.
+        // The keyboard may learn only from a field that is known not to be a password. Gboard takes no dictation without it.
+        val privacy = if (typingStyle == TypingStyle.NORMAL) 0 else EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
         outAttrs.imeOptions = EditorInfo.IME_FLAG_NO_FULLSCREEN or
             EditorInfo.IME_FLAG_NO_EXTRACT_UI or
-            EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING or
+            privacy or
             EditorInfo.IME_ACTION_NONE
         outAttrs.initialSelStart = 0
         outAttrs.initialSelEnd = 0

@@ -118,6 +118,8 @@ Esc, Tab, Command, Option, Control and the arrows.
 - To keep a key such as ⌘ held, tap it twice. Tap it again to let it go.
 - To type in a terminal without Geppetto Helper, first turn off **Autocorrect and suggestions** in Settings. With
   the helper, Geppetto does this by itself in terminals and password fields.
+- To dictate with Gboard, you need Geppetto Helper. Select a text field on the Mac first. In terminals and password
+  fields, and when Geppetto does not know which field is active, Gboard keeps its microphone off.
 
 A keyboard and a mouse that are connected to the phone work too. Every key goes to the Mac. To use Geppetto's own
 controls from that keyboard, press Control-Shift-Escape. Then use Tab and Enter, and press Escape to go back to the Mac.
