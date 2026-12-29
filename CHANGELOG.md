@@ -12,10 +12,33 @@ notes are the section for that version, and then a closed list of the commits si
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-29
+
+You can now dictate to your Mac with Gboard. The phone's keyboard also opens for text fields in Codex. Both need Geppetto Helper on the Mac, so update it when Geppetto offers it.
+
+### Dictate to your Mac
+
+- Select a text field on the Mac, and Gboard's microphone works. Before, it was always off.
+- In password fields and terminals the microphone stays off. It also stays off without Geppetto Helper, because then Geppetto does not know which field is active.
+- **Your keyboard can now learn words that you type in normal text fields on the Mac**, as it does in other apps. Gboard takes dictation only when it may learn. Geppetto still asks the keyboard not to learn from password fields and terminals, or when it does not know the field. For plain keys everywhere, turn off **Autocorrect and suggestions** in Settings.
+
 ### Fixed
 
-- The picture is no longer squashed when Jump Desktop connects to the same Mac during a session.
-- The pointer stays visible while you move it from the phone, also when Jump Desktop is connected to the same Mac.
+- The phone's keyboard now opens by itself for text fields in Codex, and in apps that are built the same way. The first time can take about three seconds.
+- The pointer now shows while you move it from the phone, also when the Mac hides it.
+- When another remote desktop app adds a display to the Mac, the picture keeps its shape and the pointer is in the right place.
+
+### Update from 0.4.0
+
+Install the new APK over the old one. At your next session, Geppetto offers to update the helper on the Mac.
+
+### Known issues
+
+- While Jump Desktop shows the same Mac with a Fluid connection, Geppetto may show no picture, or clicks may do nothing. Close that connection first.
+- If Jump Desktop was connected to the Mac before Geppetto, the Mac's Dock can be missing. Disconnect both, then connect Geppetto first.
+- If several people are logged in to the same Mac, Geppetto can use the helper of another person. Do not rely on it to recognise password fields there.
+- After a lost connection, macOS can refuse new connections for some seconds. Geppetto keeps trying.
+- Showing the Mac on an external screen is built, but nobody has tested it yet.
 
 ## [0.4.0] - 2026-12-27
 

@@ -1,7 +1,7 @@
 # Geppetto user guide
 
 Geppetto shows your Mac on your Android phone and lets you control it. This guide takes you from the
-first setup to daily use. It describes version 0.4.0.
+first setup to daily use. It describes version 0.4.1.
 
 ![A Mac's desktop on a phone held sideways, with Geppetto's controls open](https://static.sebastiano.dev/public/30687881-9ab8-4399-9061-102be0b909d2.png)
 
