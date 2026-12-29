@@ -302,10 +302,12 @@ final class FocusWatcher {
         enhancedApps = [:]
     }
 
-    private func attachToFrontmost() {
+    private func attachToFrontmost(triesLeft: Int = 5) {
         detach()
         guard let app = NSWorkspace.shared.frontmostApplication else { return }
         let element = AXUIElementCreateApplication(app.processIdentifier)
+        // An app that hangs must not hold up the helper for long.
+        AXUIElementSetMessagingTimeout(element, 1)
         var isBuildingTree = false
         // Electron apps build their accessibility tree only when asked like this.
         if changesOtherApps {
@@ -315,9 +317,22 @@ final class FocusWatcher {
             }
         }
         var created: AXObserver?
-        guard AXObserverCreate(app.processIdentifier, focusCallback, &created) == .success, let created else { return }
         let context = Unmanaged.passUnretained(self).toOpaque()
-        AXObserverAddNotification(created, element, kAXFocusedUIElementChangedNotification as CFString, context)
+        guard AXObserverCreate(app.processIdentifier, focusCallback, &created) == .success, let created,
+              AXObserverAddNotification(created, element, kAXFocusedUIElementChangedNotification as CFString, context) == .success else {
+            // What was reported for the app before must not stand for this one: a phone's keyboard
+            // may learn from a field that is not for a password.
+            send(["focused": false, "secure": false, "app": app.bundleIdentifier ?? ""])
+            // An app that is still starting does not answer yet.
+            if triesLeft > 0 {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+                    guard let self, self.isActive, self.observer == nil,
+                          NSWorkspace.shared.frontmostApplication?.processIdentifier == app.processIdentifier else { return }
+                    self.attachToFrontmost(triesLeft: triesLeft - 1)
+                }
+            }
+            return
+        }
         CFRunLoopAddSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(created), .defaultMode)
         observer = created
         observedApp = element
@@ -340,9 +355,9 @@ final class FocusWatcher {
     /// change how an app moves its windows. False if something else had turned it on already.
     private func enhance(_ element: AXUIElement, of pid: pid_t) -> Bool {
         var value: CFTypeRef?
-        if AXUIElementCopyAttributeValue(element, FocusWatcher.enhancedInterface, &value) == .success, value as? Bool == true {
-            return enhancedApps[pid] != nil
-        }
+        // Without an answer it is not known whose switch it is, so leave it.
+        guard AXUIElementCopyAttributeValue(element, FocusWatcher.enhancedInterface, &value) == .success else { return false }
+        if value as? Bool == true { return enhancedApps[pid] != nil }
         // The answer is an error (kAXErrorNotImplemented) also when it worked.
         AXUIElementSetAttributeValue(element, FocusWatcher.enhancedInterface, kCFBooleanTrue)
         enhancedApps[pid] = element
@@ -376,8 +391,10 @@ final class FocusWatcher {
            let value, CFGetTypeID(value) == AXUIElementGetTypeID() {
             let element = value as! AXUIElement
             let role = FocusWatcher.string(element, kAXRoleAttribute)
-            let subrole = FocusWatcher.string(element, kAXSubroleAttribute)
-            let secure = subrole == "AXSecureTextField"
+            var subroleValue: CFTypeRef?
+            let subroleAnswer = AXUIElementCopyAttributeValue(element, kAXSubroleAttribute as CFString, &subroleValue)
+            let subrole = subroleAnswer == .success ? subroleValue as? String : nil
+            let secure = FocusWatcher.isSecure(subrole: subrole, answer: subroleAnswer)
             data["role"] = role ?? ""
             if let subrole { data["subrole"] = subrole }
             data["secure"] = secure
@@ -386,6 +403,18 @@ final class FocusWatcher {
                 data["frame"] = ["x": frame.origin.x, "y": frame.origin.y, "width": frame.width, "height": frame.height]
             }
         }
+        send(data)
+    }
+
+    /// Whether the field is for a password. If the app did not say, it may be.
+    static func isSecure(subrole: String?, answer: AXError) -> Bool {
+        switch answer {
+        case .success, .noValue, .attributeUnsupported: subrole == "AXSecureTextField"
+        default: true
+        }
+    }
+
+    private func send(_ data: JSON) {
         let encoded = try? Message.encode(data)
         guard encoded != lastReport else { return }
         lastReport = encoded

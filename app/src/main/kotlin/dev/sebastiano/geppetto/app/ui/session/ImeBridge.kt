@@ -83,11 +83,15 @@ internal class RemoteImeView(context: Context) : View(context) {
         set(value) {
             if (field == value) return
             field = value
-            restartInput()
+            // In the middle of a change from the keyboard, the rest of that change must still reach the Mac.
+            if (connections.any { it.isBatching }) restartAfterBatch = true else restartInput()
         }
 
     /** Android can ask for a connection more than once, and then use any of them. */
     private val connections = mutableListOf<Connection>()
+
+    /** [typingStyle] changed in the middle of a change from the keyboard. */
+    private var restartAfterBatch = false
 
     init {
         // It has nothing to show or say. A screen reader would stop at it without a name.
@@ -154,6 +158,7 @@ internal class RemoteImeView(context: Context) : View(context) {
     }
 
     private fun restartInput() {
+        restartAfterBatch = false
         connections.forEach { it.stop() }
         connections.clear()
         inputMethodManager().restartInput(this)
@@ -170,6 +175,7 @@ internal class RemoteImeView(context: Context) : View(context) {
         private var stopped = false
 
         val isEmpty: Boolean get() = content.isEmpty()
+        val isBatching: Boolean get() = batches > 0 && !stopped
 
         fun stop() {
             stopped = true
@@ -191,6 +197,7 @@ internal class RemoteImeView(context: Context) : View(context) {
         override fun endBatchEdit(): Boolean {
             if (batches > 0) batches--
             sync()
+            if (batches == 0 && restartAfterBatch) restartInput()
             return batches > 0
         }
 

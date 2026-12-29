@@ -1,8 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-import XCTest
+import ApplicationServices
 @testable import HelperCore
+import XCTest
 
 final class FocusWatcherTests: XCTestCase {
+    func testAFieldThatDoesNotSayWhatItIsMayBeForAPassword() {
+        XCTAssertTrue(FocusWatcher.isSecure(subrole: "AXSecureTextField", answer: .success))
+        XCTAssertTrue(FocusWatcher.isSecure(subrole: nil, answer: .cannotComplete))
+        XCTAssertFalse(FocusWatcher.isSecure(subrole: "AXSearchField", answer: .success))
+        XCTAssertFalse(FocusWatcher.isSecure(subrole: nil, answer: .noValue))
+        XCTAssertFalse(FocusWatcher.isSecure(subrole: nil, answer: .attributeUnsupported))
+    }
+
     func testAnElectronAppIsKnownByItsPackedCode() throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: folder) }
