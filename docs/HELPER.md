@@ -155,8 +155,8 @@ Since version 0.2.0, Geppetto also asks the address that the session uses.
   `{"type":"who","version":1,"user":…}`, with the user name of the session.
 - The helper answers `{"type":"helper","version":1,"id":…,"pairing":…,"sameUser":…,"codeRequests":…}` and closes the
   connection. `pairing` says whether the pairing window is open. `sameUser` says whether the helper
-  runs for that user, by short or full name. The answer holds no names, because anyone who can reach
-  the port can ask.
+  runs for that user, by any name that macOS knows the account by. The answer holds no names, and does not
+  say when the name is another user's, because anyone who can reach the port can ask.
 - The answer is not proof of anything. Pairing and the key exchange work as on the local network, and
   prove who is there.
 - When the pairing window opens, the phone offers to pair by itself. If the helper runs without a code and
@@ -264,6 +264,7 @@ Requests from Geppetto, and the helper's answers:
 | `focus.watch` / `focus.unwatch` | Starts or stops `focus` events | Accessibility |
 | `displays.list` | Each display: ID, name, size in points and pixels, whether it is built in, main, or a screen-sharing virtual display | None |
 | `addresses.list` | The addresses that reach this Mac, and which are for a VPN | None |
+| `account.check` | Whether the helper runs for the account that the session signed in to. A High Performance session always shows that account. Geppetto does not use a helper of another user. If the Mac does not know the name, Geppetto uses the helper, but the phone's keyboard may not learn. | None |
 | `report.get` | The Mac's side of a problem report: macOS version, displays, which known remote desktop apps run, and the last 20 minutes of the system log of Screen Sharing. The phone asks only when the user makes a report, and shows it before anything is sent. | An administrator account for the log |
 | `spaces.list` | The desktops on each display, and which one is showing | None (see risks) |
 | `spaces.switch`, `spaces.add`, `spaces.remove` | Version 1 always answers the error `unsupported` (see [Message details](#message-details)) | None |
@@ -395,6 +396,7 @@ Events are `{"type":"event","event":…,"data":{…}}`. The helper's `hello` als
 | `displays.list` | `{"displays":[{"id","name","uuid","frame":{"x","y","width","height"},"pixelWidth","pixelHeight","scale","builtIn","main","virtual","vendor","model"}]}` |
 | `spaces.list` | `{"displays":[{"display": display UUID or "Main","current": space id,"spaces":[{"id","uuid","type":"desktop"\|"fullscreen"\|"other","index"}]}]}` |
 | `addresses.list` | `{"addresses":[{"address","vpn"}]}`, at most 16, the VPN ones first |
+| `account.check` | Takes `{"user"}`. `{"account":"same"}`, `"other"`, or `"unknown"` when the Mac has no account by that name |
 | `report.get` | `{"ready":false}` until it is collected; the phone asks again. Then `{"ready":true,"about","log"}`, two texts. The log is about 400 KiB at most. If it is longer, errors and Screen Sharing's own lines are kept first. Without an administrator account the log says why it is missing. |
 | `focus.watch` | `{"active":true}`, or `false` while the Accessibility permission is missing. Events start by themselves once it is granted. |
 | `focus.unwatch` | `{}` |

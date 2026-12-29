@@ -18,12 +18,27 @@ public protocol HelperServices: AnyObject {
     func removeFocusWatcher(_ watcher: ObjectIdentifier)
 }
 
+/// Whether a name belongs to the account that the helper runs for.
+public enum AccountMatch: String {
+    case same, other
+    /// This Mac has no account by that name.
+    case unknown
+
+    /// macOS knows an account by its short name, its full name and its other names, in any case.
+    public static func onThisMac(_ name: String) -> AccountMatch {
+        guard !name.isEmpty, let account = getpwnam(name) else { return .unknown }
+        return account.pointee.pw_uid == getuid() ? .same : .other
+    }
+}
+
 /// The names the helper reports about itself.
 public struct HelperInfo {
     public let computerName: String
     public let userName: String
     /// The user's full name, which also works to sign in to Screen Sharing.
     public let fullUserName: String
+    /// Whose account a name that someone signed in with belongs to.
+    public let accountOf: (String) -> AccountMatch
     /// The helper's own version, such as "0.1.0". The phone offers an update when its copy is newer.
     public let version: String
     /// Whether a phone can have the code shown; see `CodeRequests`.
@@ -31,7 +46,11 @@ public struct HelperInfo {
     /// The Mac's model, such as "Mac13,1", for its icon on the phone.
     public let model: String
 
-    public init(computerName: String, userName: String, fullUserName: String = "", version: String, takesCodeRequests: Bool = false, model: String = HelperInfo.macModel) {
+    public init(
+        computerName: String, userName: String, fullUserName: String = "", version: String, takesCodeRequests: Bool = false,
+        model: String = HelperInfo.macModel, accountOf: @escaping (String) -> AccountMatch = AccountMatch.onThisMac
+    ) {
+        self.accountOf = accountOf
         self.computerName = computerName
         self.userName = userName
         self.fullUserName = fullUserName
@@ -55,7 +74,7 @@ public struct HelperInfo {
 }
 
 public final class ServerProtocol {
-    public static let features = ["shortcuts", "displays", "spaces", "focus", "events", "addresses", "report"]
+    public static let features = ["shortcuts", "displays", "spaces", "focus", "events", "addresses", "report", "account"]
 
     public struct Output {
         public var frames: [Data] = []
@@ -182,7 +201,9 @@ public final class ServerProtocol {
             // What a phone needs to choose a helper when it cannot see the Bonjour record. This may be
             // asked from any network, so it says no names: only whether the phone's guess is right.
             let user = (message["user"] as? String ?? "").lowercased()
-            let isSessionUser = !user.isEmpty && [info.userName, info.fullUserName].contains { $0.lowercased() == user }
+            // It does not say when the name is another account's: that would tell anyone who has one here.
+            let isSessionUser = !user.isEmpty
+                && ([info.userName, info.fullUserName].contains { $0.lowercased() == user } || info.accountOf(user) == .same)
             phase = .closed
             return try Output(frames: [Message.encode([
                 "type": "helper", "version": Message.protocolVersion, "id": state.helperID,
@@ -283,6 +304,10 @@ public final class ServerProtocol {
             case "displays.list": return Message.response(id: id, result: try services.displays())
             case "spaces.list": return Message.response(id: id, result: try services.spaces())
             case "addresses.list": return Message.response(id: id, result: try services.addresses())
+            case "account.check":
+                // Each user who is logged in can run a helper. The phone uses only the one of its session's user.
+                let user = (message["params"] as? JSON)?["user"] as? String ?? ""
+                return Message.response(id: id, result: ["account": info.accountOf(user).rawValue])
             case "report.get": return Message.response(id: id, result: nextReport())
             case "focus.watch":
                 watchingFocus = true

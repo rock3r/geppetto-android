@@ -46,6 +46,8 @@ sealed interface HelperStatus {
         val version: String? = null,
         /** Whether it can install a newer version that this phone sends. */
         val updatesItself: Boolean = false,
+        /** Whether it is known to run for the session's user. What it says of the active field counts only then. */
+        val isSessionUsers: Boolean = false,
     ) : HelperStatus
 
     /** A paired helper could not be reached or refused this phone. */
@@ -105,6 +107,9 @@ class HelperLink(
      * pairing stays saved, and this session only offers to pair again.
      */
     @Volatile private var refusedBy: String? = null
+
+    /** Paired helpers that run for another user of the Mac. They say nothing about this session. */
+    private val othersHelpers = mutableSetOf<String>()
 
     /** Whether the Mac's address answered the last time; `null` before the first. */
     private var answers: Boolean? = null
@@ -170,7 +175,7 @@ class HelperLink(
     }.also { macAddresses = it }
 
     private suspend fun onFound(helper: ResolvedHelper, showsCode: Boolean? = null, takesRequests: Boolean? = null) {
-        if (client?.isOpen == true) return
+        if (client?.isOpen == true || helper.helperId in othersHelpers) return
         val paired = store.helper(helper.helperId)?.takeIf { it.id != refusedBy }
         if (paired == null) {
             // Bonjour does not say whether the code shows: keep what the helper itself said.
@@ -227,12 +232,29 @@ class HelperLink(
         refusedBy = null
         // Events are not replayed: listen before asking for focus events.
         scope.launch(start = CoroutineStart.UNDISPATCHED) { connected.events.collect { onEvent(connected, it) } }
+        val isSessionUsers = isSessionUsers(connected, paired)
+        if (isSessionUsers == false) {
+            log("helper: it runs for another user of the Mac")
+            client = null
+            connected.close()
+            othersHelpers += paired.id
+            _status.value = HelperStatus.Failed(UiText(R.string.helper_other_user, paired.computerName))
+            return@withLock
+        }
         val watching = runCatching { connected.watchFocus() }.getOrDefault(false)
-        _status.value = HelperStatus.Connected(paired.computerName, watching, connected.version, "update" in connected.features)
-        log("helper: connected, version ${connected.version ?: "unknown"}, sees focus: $watching")
+        _status.value = HelperStatus.Connected(paired.computerName, watching, connected.version, "update" in connected.features, isSessionUsers == true)
+        log("helper: connected, version ${connected.version ?: "unknown"}, sees focus: $watching, for the session's user: ${isSessionUsers ?: "unknown"}")
         refresh(connected, shortcuts = true, displays = true, spaces = true)
         connected.model?.let { onModel(it) }
         if ("addresses" in connected.features) learnAddresses(connected, paired.id)
+    }
+
+    /** `null` when it is not known, such as when the user signs in with a name that the Mac does not list. */
+    private suspend fun isSessionUsers(client: HelperClient, paired: PairedHelper): Boolean? {
+        val user = userName?.takeIf { it.isNotBlank() } ?: return null
+        if ("account" in client.features) return runCatching { client.isAccountOf(user) }.getOrNull()
+        // A helper from before 0.5.0 told only its user's short name, when it was paired.
+        return true.takeIf { paired.userName.equals(user, ignoreCase = true) }
     }
 
     private suspend fun learnAddresses(client: HelperClient, helperId: String) {
@@ -286,6 +308,7 @@ class HelperLink(
         _status.value = HelperStatus.NotFound
         macAddresses = null
         refusedBy = null
+        othersHelpers.clear()
         start()
     }
 

@@ -12,6 +12,12 @@ notes are the section for that version, and then a closed list of the commits si
 
 ## [Unreleased]
 
+### Fixed
+
+- If several people are logged in to the same Mac, Geppetto uses only the helper of the person that you signed in as.
+- In trackpad mode, a tap no longer clicks while the pointer is not in the picture. The first tap shows the pointer.
+- When another app adds a display to the Mac while the phone is folded or turned, the picture gets the right size.
+
 ## [0.4.1] - 2026-12-29
 
 You can now dictate to your Mac with Gboard. The phone's keyboard also opens for text fields in Codex. Both need Geppetto Helper on the Mac, so update it when Geppetto offers it.

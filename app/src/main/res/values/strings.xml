@@ -438,6 +438,7 @@
     <string name="helper_no_answer">No helper answered at %1$s. On the Mac, open Geppetto Helper so that it shows a code. It must be version 0.2.0 or later to pair over a VPN, and the VPN and the Mac’s firewall must let TCP ports %2$s to %3$s through.</string>
     <string name="helper_not_pairing">The helper is not open for pairing.</string>
     <string name="helper_not_connected">Could not connect to the helper on %1$s.</string>
+    <string name="helper_other_user">The helper on %1$s runs for another user of the Mac. Open Geppetto Helper as the user that you signed in with.</string>
     <string name="helper_disconnected">The helper disconnected.</string>
     <string name="pair_wrong_code_last">That code is wrong. Choose Pair a Phone on the Mac again.</string>
     <string name="pair_closed">Pairing has closed on the Mac. Choose Pair a Phone again.</string>

@@ -386,6 +386,19 @@ class HighPerformanceSessionTest {
         }
     }
 
+    /** The ports that the Mac names for another app's display are not the answer to a request for a new size. */
+    @Test
+    fun aResizeJustBeforeAnotherAppsDisplayAppearsEndsAtTheNewSize() {
+        val harness = Harness(script = { it.copy(layoutDelay = 300.milliseconds) }).start()
+        harness.streaming()
+        harness.session.requestDisplaySize(400, 300, 1)
+        until("the request for a new size") { harness.mac.configurations.last().single() == mode(400, 300) }
+        harness.mac.addOtherDisplay(mode(1512, 948), first = false)
+        // The Mac is still busy with the offer that came of it when the display changes.
+        harness.streaming(400, 300)
+        assertEquals("coco", negotiation(harness.mac).take(4))
+    }
+
     /** A layout without the session's display must not make the other app's display the session's. */
     @Test
     fun aLayoutWithOnlyAnotherAppsDisplayDoesNotReplaceTheSessionsOwn() {

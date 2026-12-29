@@ -241,6 +241,32 @@ final class ProtocolTests: XCTestCase {
         XCTAssertEqual(reply["code"] as? String, "pairing-closed")
     }
 
+    func testAPairedPhoneLearnsWhoseHelperItIs() throws {
+        let code = pairing.open()
+        let phone = TestPhone()
+        XCTAssertNil(try phone.pair(server(), code: code))
+        let info = HelperInfo(computerName: "Coso", userName: "seb", version: "1.2.3") {
+            ["Seb P": AccountMatch.same, "anna": .other][$0] ?? .unknown
+        }
+        let connection = ServerProtocol(state: state, pairing: pairing, services: services, info: info)
+        _ = try phone.open(connection)
+        func account(_ params: JSON) throws -> String? {
+            (try phone.request(connection, "account.check", params)["result"] as? JSON)?["account"] as? String
+        }
+        XCTAssertEqual(try account(["user": "Seb P"]), "same")
+        XCTAssertEqual(try account(["user": "anna"]), "other")
+        XCTAssertEqual(try account(["user": "nobody"]), "unknown")
+        XCTAssertEqual(try account([:]), "unknown")
+    }
+
+    func testMacOSKnowsAnAccountByAllItsNames() {
+        XCTAssertEqual(AccountMatch.onThisMac(NSUserName()), .same)
+        XCTAssertEqual(AccountMatch.onThisMac(NSUserName().uppercased()), .same)
+        XCTAssertEqual(AccountMatch.onThisMac("root"), .other)
+        XCTAssertEqual(AccountMatch.onThisMac("geppetto-no-such-user"), .unknown)
+        XCTAssertEqual(AccountMatch.onThisMac(""), .unknown)
+    }
+
     func testWhoTellsAPhoneWithoutBonjourWhatItNeedsAndNoNames() throws {
         func who(_ user: String?) throws -> JSON {
             var question: JSON = ["type": "who", "version": 1]

@@ -515,6 +515,8 @@ class MediaStreamReceiverTest {
      */
     @Test fun aLossJustBeforeAStillScreenIsNoticedWithoutMorePackets() = withMac(FakeMac()) { mac ->
         mac.send(mac.picture(keyframe = true))
+        // Until this picture is acknowledged, the loss is mended with a keyframe instead.
+        mac.settle()
         val last = mac.picture(fragments = 6)
         last.removeAt(4)
         mac.send(last)

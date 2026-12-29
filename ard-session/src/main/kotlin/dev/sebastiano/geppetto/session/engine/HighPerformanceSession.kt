@@ -466,6 +466,9 @@ class HighPerformanceSession(
         /** A layout has arrived since the latest display configuration was sent. */
         var layoutSinceChange = false
 
+        /** The ports named while an offer is out: for that offer again, or for a display that changed since. */
+        var portsDuringOffer: MediaStreamReceiver.Ports? = null
+
         /** The Mac has accepted an offer. */
         var hasStreamed = false
 
@@ -726,12 +729,15 @@ class HighPerformanceSession(
                     finish(State.Ended(EndReason.UnusablePorts("sound ${reply.audio}, pictures $video"), canRetry = false))
                     return
                 }
+                val ports = MediaStreamReceiver.Ports(audio = reply.audio, video = listOf(video))
                 if (state.offerOutstanding) {
-                    // A Mac repeats its port message while it waits; the offer that is out is for them.
+                    // A Mac repeats its port message while it waits. But when another app adds a display
+                    // just before this session's changes size, the offer is for the old size.
                     note("the Mac named its media ports again while an offer is out")
+                    state.portsDuringOffer = ports
                     return
                 }
-                state.ports = MediaStreamReceiver.Ports(audio = reply.audio, video = listOf(video))
+                state.ports = ports
                 state.portsAnnounced = true
                 // Ports are named once a configuration has taken effect.
                 state.changeOutstanding = false
@@ -754,11 +760,18 @@ class HighPerformanceSession(
                 // Apple's viewer sends its encoding list again after every answer.
                 connection?.send(ClientMessage.setEncodings(Encoding.highPerformance))
                 state.hasStreamed = true
+                val laterPorts = state.portsDuringOffer
+                val screen = layout?.let(::ownScreen)
                 if (state.desired != state.applied) {
                     sendDisplayChange()
                 } else if (state.reassertPending) {
                     state.reassertPending = false
                     sendDisplayChange(isReassertion = true)
+                } else if (laterPorts != null && screen != null && screen.pixelWidth to screen.pixelHeight != streamSize) {
+                    note("the display changed while the offer was out; offering again")
+                    state.ports = laterPorts
+                    state.portsAnnounced = true
+                    offerIfReady()
                 }
             }
             is MediaReply.Failure -> {
@@ -799,6 +812,7 @@ class HighPerformanceSession(
         val fresh = renewed(state.offer)
         val offer = fresh.copy(videos = fresh.videos.map { it.copy(width = width.toUShort(), height = height.toUShort()) })
         state.portsAnnounced = false
+        state.portsDuringOffer = null
         state.offerOutstanding = true
         state.requestSerial += 1
 

@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 package dev.sebastiano.geppetto.app.helper
 
+import dev.sebastiano.geppetto.app.R
 import dev.sebastiano.geppetto.app.data.MacAddress
+import dev.sebastiano.geppetto.app.ui.UiText
 import java.io.File
 import java.nio.file.Files
 import kotlinx.coroutines.CompletableDeferred
@@ -97,5 +99,43 @@ class HelperLinkTest {
             scope.cancel()
             dir.deleteRecursively()
         }
+    }
+
+    /** The first status of a link to a paired helper that is not a step on the way. */
+    private fun statusWith(account: String?, signedInAs: String?): HelperStatus = runBlocking {
+        val dir = Files.createTempDirectory("helper-link").toFile()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val nothingOnBonjour = object : HelperFinder {
+            override fun found() = flowOf(emptyList<FoundHelper>())
+            override suspend fun resolve(helper: FoundHelper): ResolvedHelper? = null
+        }
+        try {
+            FakeHelper(code = "246810", account = account).use { helper ->
+                val store = HelperPairingStore(File(dir, "pairing.json"))
+                val pairing = HelperLink(store, nothingOnBonjour, scope, "Coso", { "127.0.0.1" }, signedInAs, ports = listOf(helper.port))
+                pairing.start()
+                withTimeout(5_000) { pairing.status.first { it is HelperStatus.CanPair } }
+                assertNull(pairing.pair("246810"))
+                withTimeout(5_000) { pairing.status.first { it is HelperStatus.Connected || it is HelperStatus.Failed } }.also { pairing.close() }
+            }
+        } finally {
+            scope.cancel()
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun aHelperOfAnotherUserIsNotUsed() {
+        assertEquals(HelperStatus.Failed(UiText(R.string.helper_other_user, "Coso")), statusWith("other", "seb"))
+    }
+
+    @Test
+    fun onlyAHelperKnownToBeTheSessionUsersIsTrustedWithTheActiveField() {
+        assertEquals(true, (statusWith("same", "seb") as HelperStatus.Connected).isSessionUsers)
+        assertEquals(false, (statusWith("unknown", "seb") as HelperStatus.Connected).isSessionUsers)
+        assertEquals(false, (statusWith("same", null) as HelperStatus.Connected).isSessionUsers)
+        // A helper from before 0.5.0 told only the short name of its user.
+        assertEquals(true, (statusWith(null, "SEB") as HelperStatus.Connected).isSessionUsers)
+        assertEquals(false, (statusWith(null, "someone@example.com") as HelperStatus.Connected).isSessionUsers)
     }
 }

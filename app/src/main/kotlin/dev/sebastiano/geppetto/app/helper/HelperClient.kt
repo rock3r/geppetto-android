@@ -80,6 +80,13 @@ class HelperClient private constructor(
     /** The desktops of each display. Throws [HelperException.Unsupported] if this macOS hides them. */
     suspend fun spaces(): List<HelperDisplaySpaces> = HelperDisplaySpaces.parseList(request("spaces.list"))
 
+    /** Whether the helper runs for the account that [user] signs in to, or `null` if the Mac does not know. */
+    suspend fun isAccountOf(user: String): Boolean? = when (request("account.check", JSONObject().put("user", user)).optString("account")) {
+        "same" -> true
+        "other" -> false
+        else -> null
+    }
+
     /** The addresses that reach the Mac. Only for a helper with the feature `addresses`. */
     suspend fun addresses(): List<MacAddress> {
         val array = request("addresses.list").optJSONArray("addresses") ?: return emptyList()

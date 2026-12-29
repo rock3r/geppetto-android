@@ -50,7 +50,9 @@ class PointerState(mode: PointerMode) {
  * Trackpad mode: the pointer moves by the finger's movement, faster for faster moves. A tap clicks
  * where the pointer is; a tap and then a press that moves drags. So that the Mac does not take that
  * press for the second click of a double click, a tap's click waits until it is clear that no drag
- * follows (Android's double-tap time), as tap-to-click does on a Mac trackpad.
+ * follows (Android's double-tap time), as tap-to-click does on a Mac trackpad. When the pointer is
+ * not in the picture, such as on another app's display, a tap brings it back and does not click:
+ * the user could not see where the click would land.
  *
  * Both modes:
  * - two fingers tapping together: secondary click;
@@ -130,6 +132,7 @@ suspend fun PointerInputScope.touchInput(
             // Start from where the Mac says its pointer is: the Mac's own mouse may have moved it.
             session.cursor.value.position?.let { pointer.position = Offset(it.x.toFloat(), it.y.toFloat()) }
         }
+        val isPointerAway = mode == PointerMode.Trackpad && session.cursor.value.position == null
         // The second tap of a double tap leaves the pointer where the first one clicked.
         var stays = mode == PointerMode.Direct && onPicture &&
             isSecondTap(lastTap, Tap(down.position, down.uptimeMillis), doubleTap, DOUBLE_TAP_DISTANCE_DP * density)
@@ -336,6 +339,8 @@ suspend fun PointerInputScope.touchInput(
         }
         if (cancelled) return@awaitEachGesture
         when {
+            isPointerAway && (phase == Phase.Undecided || phase == Phase.TwoFingers) ->
+                moveTo(pointer.position ?: Offset(contentSize.width / 2f, contentSize.height / 2f))
             phase == Phase.TwoFingers && maxFingers == 2 && lastTime - down.uptimeMillis < longPress -> click(PointerButton.Secondary)
             phase != Phase.Undecided || !onPicture -> payOwedClick()
             mode == PointerMode.Direct -> {

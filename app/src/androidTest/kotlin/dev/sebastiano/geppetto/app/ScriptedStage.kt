@@ -2,6 +2,7 @@
 package dev.sebastiano.geppetto.app
 
 import androidx.test.platform.app.InstrumentationRegistry
+import dev.sebastiano.geppetto.app.data.PointerMode
 import dev.sebastiano.geppetto.app.data.SavedMac
 import dev.sebastiano.geppetto.app.debug.AnnexB
 import dev.sebastiano.geppetto.app.ui.session.DisplaySize
@@ -36,12 +37,14 @@ class ScriptedStage : ExternalResource() {
         for (helper in graph.helperStore.helpers()) graph.helperStore.remove(helper.id)
         // Small, so that a decoder without hardware keeps up. The film has this size.
         graph.settings.setDisplaySize(DisplaySize.Fixed(1280, 720, retina = false))
+        graph.settings.setPointerMode(PointerMode.Direct)
     }
 
     override fun after() {
         for (it in open.asReversed()) runCatching { it.close() }
         open.clear()
         graph.settings.setDisplaySize(DisplaySize.MatchPhone)
+        graph.settings.setPointerMode(PointerMode.Direct)
     }
 
     fun <T : AutoCloseable> use(resource: T): T = resource.also { open += it }

@@ -22,6 +22,8 @@ internal class FakeHelper(
     /** 0 for any free port. The app looks only at [HelperProbe.PORTS]. */
     port: Int = 0,
     private val version: String = "0.1.0",
+    /** What it says of the name that the phone signs in with; `null` is a helper from before it could tell. */
+    private val account: String? = "same",
 ) : AutoCloseable {
     val identity: KeyPair = P256.generate()
     private val server = ServerSocket(port, 10, address)
@@ -110,7 +112,7 @@ internal class FakeHelper(
         }
         check(hello.getString("type") == "hello")
         wire.sendSealed(send, JSONObject().put("type", "hello").put("version", 1).put("helperVersion", version)
-                .put("features", JSONArray(HelperClient.FEATURES + "update")))
+                .put("features", JSONArray(HelperClient.FEATURES + "update" + listOfNotNull(account?.let { "account" }))))
         while (true) {
             val request = runCatching { wire.receiveSealed(receive) }.getOrNull() ?: return
             val id = request.getInt("id")
@@ -120,6 +122,7 @@ internal class FakeHelper(
                 "displays.list" -> reply.put("result", JSONObject("""{"displays":[{"id":1,"name":"Built-in","frame":{"x":0,"y":0,"width":1512,"height":982}}]}"""))
                 "spaces.list" -> reply.put("result", JSONObject("""{"displays":[{"display":"Main","current":1,"spaces":[{"id":1,"type":"desktop","index":1},{"id":2,"type":"desktop","index":2}]}]}"""))
                 "addresses.list" -> reply.put("result", JSONObject().put("addresses", JSONArray(addresses.map { JSONObject().put("address", it).put("vpn", true) })))
+                "account.check" -> reply.put("result", JSONObject().put("account", account))
                 "focus.watch" -> reply.put("result", JSONObject().put("active", true))
                 "update.begin" -> {
                     update = ByteArray(0)

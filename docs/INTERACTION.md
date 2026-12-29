@@ -88,6 +88,7 @@ movement and does not jump to the finger. A pointer is drawn locally so the user
 | One finger moves | Moves the pointer by the finger's movement, with acceleration |
 | Tap | Click |
 | Two-finger tap | Right-click |
+| Tap while the pointer is not in the picture | Shows the pointer, without a click. This happens when the pointer is on another app's display. |
 | Tap, then press and move | Drag. A tap's click waits for the double-tap time (about 300 ms) to see whether a drag follows, as tap-to-click does on a Mac trackpad. |
 | Two fingers move together | Scroll |
 | Two fingers pinch | Zoom the picture |

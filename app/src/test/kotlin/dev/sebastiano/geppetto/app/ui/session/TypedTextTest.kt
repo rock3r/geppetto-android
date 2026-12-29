@@ -104,16 +104,17 @@ class TypedTextTest {
 
     @Test
     fun `passwords and terminals get plain keys`() {
-        assertEquals(TypingStyle.PLAIN_KEYS, typingStyle(true, focus("com.apple.Safari", secure = true)))
-        assertEquals(TypingStyle.PLAIN_KEYS, typingStyle(true, focus("com.apple.Terminal")))
-        assertEquals(TypingStyle.PLAIN_KEYS, typingStyle(false, focus("com.apple.TextEdit")))
-        assertEquals(TypingStyle.PLAIN_KEYS, typingStyle(false, null))
+        assertEquals(TypingStyle.PLAIN_KEYS, typingStyle(true, focus("com.apple.Safari", secure = true), isSessionUsers = true))
+        assertEquals(TypingStyle.PLAIN_KEYS, typingStyle(true, focus("com.apple.Terminal"), isSessionUsers = true))
+        assertEquals(TypingStyle.PLAIN_KEYS, typingStyle(false, focus("com.apple.TextEdit"), isSessionUsers = true))
+        assertEquals(TypingStyle.PLAIN_KEYS, typingStyle(false, null, isSessionUsers = true))
     }
 
     @Test
     fun `the keyboard learns only from a field that is known not to be a password`() {
-        assertEquals(TypingStyle.NORMAL, typingStyle(true, focus("com.apple.TextEdit")))
-        assertEquals(TypingStyle.PRIVATE, typingStyle(true, focus("com.apple.finder", textInput = false)))
-        assertEquals(TypingStyle.PRIVATE, typingStyle(true, null))
+        assertEquals(TypingStyle.NORMAL, typingStyle(true, focus("com.apple.TextEdit"), isSessionUsers = true))
+        assertEquals(TypingStyle.PRIVATE, typingStyle(true, focus("com.apple.finder", textInput = false), isSessionUsers = true))
+        assertEquals(TypingStyle.PRIVATE, typingStyle(true, null, isSessionUsers = true))
+        assertEquals(TypingStyle.PRIVATE, typingStyle(true, focus("com.apple.TextEdit"), isSessionUsers = false))
     }
 }

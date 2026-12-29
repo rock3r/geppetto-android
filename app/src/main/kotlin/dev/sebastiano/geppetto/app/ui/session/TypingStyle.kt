@@ -23,11 +23,12 @@ enum class TypingStyle {
 
 /**
  * How to type into the field that is active on the Mac. Only Geppetto Helper can tell which one
- * that is; without it the user's setting decides, and the text stays private.
+ * that is; without it the user's setting decides, and the text stays private. So it does when the
+ * helper may be another user's ([isSessionUsers] is false): then it tells of another session.
  */
-fun typingStyle(autocorrect: Boolean, focus: HelperFocus?): TypingStyle = when {
+fun typingStyle(autocorrect: Boolean, focus: HelperFocus?, isSessionUsers: Boolean): TypingStyle = when {
     !autocorrect || focus?.secure == true || focus?.app in TERMINALS -> TypingStyle.PLAIN_KEYS
-    focus?.textInput == true -> TypingStyle.NORMAL
+    focus?.textInput == true && isSessionUsers -> TypingStyle.NORMAL
     else -> TypingStyle.PRIVATE
 }
 

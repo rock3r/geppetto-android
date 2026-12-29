@@ -14,6 +14,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
@@ -27,6 +28,7 @@ import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.rule.GrantPermissionRule
@@ -34,6 +36,7 @@ import dev.sebastiano.geppetto.app.ScriptedStage.Companion.HOST
 import dev.sebastiano.geppetto.app.ScriptedStage.Companion.MAC
 import dev.sebastiano.geppetto.app.ScriptedStage.Companion.PASSWORD
 import dev.sebastiano.geppetto.app.ScriptedStage.Companion.USER
+import dev.sebastiano.geppetto.app.data.PointerMode
 import dev.sebastiano.geppetto.app.helper.FakeHelper
 import dev.sebastiano.geppetto.app.helper.HelperProbe
 import dev.sebastiano.geppetto.session.testing.ScriptedMac
@@ -219,8 +222,29 @@ class MainFlowsTest {
         see(R.string.disconnect)
     }
 
-    private fun buttonsOnTheMac() = stage.server.transport.latest.record { record ->
-        record.messages.filterIsInstance<ScriptedMac.Received.Pointer>().map { it.mask }
+    /** Without a pointer in the picture, nobody could see where a trackpad tap clicks. */
+    @Test
+    fun aTrackpadTapFirstShowsThePointer() {
+        stage.graph.settings.setPointerMode(PointerMode.Trackpad)
+        stage.startMac()
+        stage.saveMac()
+        signIn()
+        seePicture()
+        val picture = compose.onNodeWithContentDescription(text(R.string.picture_description, "Stage Mac"))
+        picture.performTouchInput { click() }
+        waitFor("the pointer in the middle of the Mac's screen") { pointersOnTheMac().any { it.x == 640 && it.y == 360 } }
+        // Longer than a tap waits for a drag that may follow it.
+        Thread.sleep(1_000)
+        assertTrue("the first tap did not click", buttonsOnTheMac().all { it == 0 })
+        picture.performTouchInput { click() }
+        waitFor("a click on the Mac") { 1 in buttonsOnTheMac() }
+        assertEquals(640 to 360, pointersOnTheMac().first { it.mask == 1 }.let { it.x to it.y })
+    }
+
+    private fun buttonsOnTheMac() = pointersOnTheMac().map { it.mask }
+
+    private fun pointersOnTheMac() = stage.server.transport.latest.record { record ->
+        record.messages.filterIsInstance<ScriptedMac.Received.Pointer>()
     }
 
     /** Each key that the Mac got, and whether it went down. */
