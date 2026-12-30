@@ -236,7 +236,10 @@ internal fun SavedMacCard(
         AlertDialog(
             onDismissRequest = { confirmRemove = false },
             title = { Text(stringResource(R.string.remove_title, mac.name)) },
-            text = { Text(stringResource(R.string.remove_text)) },
+            text = {
+                val helper = if (mac.helperId != null) "\n\n" + stringResource(R.string.remove_text_helper) else ""
+                Text(stringResource(R.string.remove_text) + helper)
+            },
             confirmButton = { TextButton(onClick = { confirmRemove = false; onRemove() }) { Text(stringResource(R.string.remove)) } },
             dismissButton = { TextButton(onClick = { confirmRemove = false }) { Text(stringResource(R.string.action_cancel)) } },
         )

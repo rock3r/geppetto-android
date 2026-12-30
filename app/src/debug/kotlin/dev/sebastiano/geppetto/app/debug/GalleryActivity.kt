@@ -239,13 +239,14 @@ private fun Settings(tailnet: TailnetState = TailnetState()) {
     var sound by remember { mutableStateOf(true) }
     var autocorrect by remember { mutableStateOf(true) }
     var confirm by remember { mutableStateOf(false) }
+    var helpers by remember { mutableStateOf(listOf("a" to "Mac Studio (maria)", "b" to "Kitchen MacBook Air (maria)")) }
     SettingsScreen(
         confirmPasswords = confirm, canConfirm = true, onConfirmPasswordsChange = { confirm = it },
         shareClipboard = clipboard, onShareClipboardChange = { clipboard = it },
         playSound = sound, onPlaySoundChange = { sound = it },
         autocorrect = autocorrect, onAutocorrectChange = { autocorrect = it },
         displaySize = size, onDisplaySizeChange = { size = it },
-        pairedHelpers = listOf("a" to "Mac Studio (maria)", "b" to "Kitchen MacBook Air (maria)"), onForgetHelper = {},
+        pairedHelpers = helpers, onForgetHelper = { id -> helpers = helpers.filterNot { it.first == id } },
         tailnet = tailnet, onTailnetKey = { TailnetProblem.KeyRefused }, onForgetTailnet = {},
         onOpenLicences = {}, onReport = {}, onBack = {},
     )

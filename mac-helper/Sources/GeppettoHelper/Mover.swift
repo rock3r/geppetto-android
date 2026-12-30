@@ -28,7 +28,7 @@ enum Mover {
         let destination = folder.appendingPathComponent(AppPlace.fileName, isDirectory: true)
         let exists = FileManager.default.fileExists(atPath: destination.path)
         if exists, Bundle(url: destination)?.bundleIdentifier != AppUpdater.identifier {
-            say("Geppetto Helper cannot move to Applications", "Another app there has the same name.")
+            say("Geppetto Helper cannot move to Applications", "Another app there has the same name. Move or rename that app, then quit Geppetto Helper and open it again.")
             return false
         }
         if exists, let installed = AppSignature.version(of: destination), let mine = AppVersion(version), installed > mine {

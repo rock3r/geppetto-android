@@ -271,14 +271,14 @@ class HelperSetupTest {
         link.onUpdate = { throw HelperException.Remote("update-refused", "the new helper is not signed by the same developer") }
         setup.update()
         runCurrent()
-        assertEquals(Step.Failed(UiText(R.string.setup_not_updated, "The new helper is not signed by the same developer.")), setup.step.value)
+        assertEquals(Step.Failed(R.string.setup_not_updated_title, UiText(R.string.setup_not_updated, "The new helper is not signed by the same developer.")), setup.step.value)
         assertEquals("the old helper keeps its connection", 0, link.retries)
 
         link.onUpdate = {}
         link.onRetry = { link.status.value = HelperStatus.NotFound }
         setup.update()
         advanceTimeBy(120_000)
-        assertEquals(Step.Failed(UiText(R.string.setup_no_answer)), setup.step.value)
+        assertEquals(Step.Failed(R.string.setup_no_answer_title, UiText(R.string.setup_no_answer)), setup.step.value)
     }
 
     @Test
@@ -373,7 +373,7 @@ class HelperSetupTest {
         appError = java.io.IOException("The Mac is full")
         setup.install()
         runCurrent()
-        assertEquals(Step.Failed(UiText(R.string.setup_not_copied, "The Mac is full.")), setup.step.value)
+        assertEquals(Step.Failed(R.string.setup_not_copied_title, UiText(R.string.setup_not_copied, "The Mac is full.")), setup.step.value)
     }
 
     @Test

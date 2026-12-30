@@ -154,7 +154,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let pairing = server.pairing
         if pairing.isOpen, let code = pairing.code {
             menu.addItem(disabled("Pairing code: \(formatted(code))"))
-            menu.addItem(disabled("Type it in Geppetto on your phone. \(pairing.triesLeft) tries left."))
+            menu.addItem(disabled("Type it in Geppetto on your phone. \(pairing.triesLeft) \(pairing.triesLeft == 1 ? "try" : "tries") left."))
             menu.addItem(item("Stop Pairing", #selector(stopPairing)))
         } else {
             menu.addItem(item("Pair a Phone…", #selector(startPairing)))

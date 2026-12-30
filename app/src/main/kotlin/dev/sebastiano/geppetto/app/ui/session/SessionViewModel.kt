@@ -166,7 +166,7 @@ class SessionViewModel(
             }
             .launchIn(viewModelScope)
         helperSetup.step
-            .onEach { step -> if (step is HelperSetup.Step.Failed) graph.sessionLog.note("helper: ${step.message.inEnglish(graph.context)}") }
+            .onEach { step -> if (step is HelperSetup.Step.Failed) graph.sessionLog.note("helper: ${UiText(step.title).inEnglish(graph.context)}. ${step.message.inEnglish(graph.context)}") }
             .launchIn(viewModelScope)
         graph.sessionKeepAlive.disconnects
             .onEach { disconnect() }

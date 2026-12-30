@@ -78,7 +78,7 @@ class HelperSetup(
 
         data class Done(val message: UiText) : Step
 
-        data class Failed(val message: UiText) : Step
+        data class Failed(@StringRes val title: Int, val message: UiText) : Step
     }
 
     private val _step = MutableStateFlow<Step?>(null)
@@ -198,7 +198,7 @@ class HelperSetup(
         bundle != null && status is HelperStatus.Connected && isNewerVersion(bundle.version, status.version)
 
     /** Copies the helper to the Mac's Applications folder or, if this account may not write there, its zip to Downloads. */
-    fun install() = work(R.string.setup_not_copied) { bundle ->
+    fun install() = work(R.string.setup_not_copied_title, R.string.setup_not_copied) { bundle ->
         _step.value = Step.Working(UiText(R.string.setup_copying), null)
         val progress = { part: Float -> _step.value = Step.Working(UiText(R.string.setup_copying), part) }
         _step.value = try {
@@ -214,7 +214,7 @@ class HelperSetup(
     fun update() {
         val status = link.status.value as? HelperStatus.Connected ?: return
         if (!status.updatesItself) return install()
-        work(R.string.setup_not_updated) { bundle ->
+        work(R.string.setup_not_updated_title, R.string.setup_not_updated) { bundle ->
             _step.value = Step.Working(UiText(R.string.setup_updating), null)
             link.update(withContext(io) { bundle.bytes() }) { _step.value = Step.Working(UiText(R.string.setup_updating), it) }
             _step.value = Step.Working(UiText(R.string.setup_restarting), null)
@@ -231,12 +231,12 @@ class HelperSetup(
             _step.value = if (back != null) {
                 Step.Done(UiText(R.string.setup_updated, bundle.version))
             } else {
-                Step.Failed(UiText(R.string.setup_no_answer))
+                Step.Failed(R.string.setup_no_answer_title, UiText(R.string.setup_no_answer))
             }
         }
     }
 
-    private fun work(@StringRes failure: Int, block: suspend (HelperBundle) -> Unit) {
+    private fun work(@StringRes title: Int, @StringRes failure: Int, block: suspend (HelperBundle) -> Unit) {
         val bundle = bundle ?: return
         if (work?.isActive == true) return
         work = scope.launch {
@@ -252,7 +252,7 @@ class HelperSetup(
                     is HelperException.Remote -> error.message?.removePrefix("${error.code}: ").asSentence(error)
                     else -> error.message.asSentence(error)
                 }
-                _step.value = Step.Failed(UiText(failure, why))
+                _step.value = Step.Failed(title, UiText(failure, why))
             }
         }
     }

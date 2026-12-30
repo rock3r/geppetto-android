@@ -49,8 +49,8 @@ Then [set up the Mac](#set-up-the-mac).
   in password fields and terminals.
 - **Mac shortcuts.** A sheet lists the Mac's own keyboard shortcuts, for example for Mission
   Control, so they work from a touch screen.
-- **Clipboard.** Text, rich text and pictures go both ways. Passwords copied on the phone are
-  never sent. A switch in Settings turns sharing off.
+- **Clipboard.** Text, rich text and pictures go both ways. Text that Android marks as a password
+  is never sent. A switch in Settings turns sharing off.
 - **Files.** Send files to the Mac, get files from it, or share files to Geppetto from another
   app.
 - **Screenshots and screen recordings** of the Mac's screen, saved on the phone.

@@ -223,9 +223,26 @@ internal fun SwitchRow(title: String, detail: String, checked: Boolean, onChange
 
 @Composable
 private fun HelperRow(description: String, onForget: () -> Unit) {
+    val title = stringResource(R.string.settings_forget_helper_title, description)
     Row(Modifier.padding(start = 20.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(description, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-        TextButton(onClick = onForget) { Text(stringResource(R.string.settings_forget)) }
+        ForgetButton(title, stringResource(R.string.settings_forget_helper_text), onForget)
+    }
+}
+
+/** Asks first: what it forgets does not come back without the Mac, or without a new key. */
+@Composable
+internal fun ForgetButton(title: String, text: String, onForget: () -> Unit) {
+    var asking by rememberSaveable { mutableStateOf(false) }
+    TextButton(onClick = { asking = true }) { Text(stringResource(R.string.settings_forget)) }
+    if (asking) {
+        AlertDialog(
+            onDismissRequest = { asking = false },
+            title = { Text(title) },
+            text = { Text(text) },
+            confirmButton = { TextButton(onClick = { asking = false; onForget() }) { Text(stringResource(R.string.settings_forget)) } },
+            dismissButton = { TextButton(onClick = { asking = false }) { Text(stringResource(R.string.action_cancel)) } },
+        )
     }
 }
 

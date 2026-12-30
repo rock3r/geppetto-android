@@ -115,7 +115,7 @@ fun HelperSetupCard(macName: String, step: Step, actions: HelperSetupActions, mo
                     Buttons { TextButton(onClick = actions.onDismiss) { Text(stringResource(R.string.ok)) } }
                 }
                 is Step.Failed -> {
-                    Title(stringResource(R.string.setup_failed))
+                    Title(stringResource(step.title))
                     Body(step.message.text())
                     Buttons { TextButton(onClick = actions.onDismiss) { Text(stringResource(R.string.ok)) } }
                 }

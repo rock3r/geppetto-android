@@ -12,6 +12,11 @@ notes are the section for that version, and then a closed list of the commits si
 
 ## [Unreleased]
 
+### Changed
+
+- Geppetto now asks before it forgets a paired Mac or your Tailscale key, and says what that means.
+- Several texts in the app and in Geppetto Helper now say more exactly what happens. For example, Settings says that dictation needs **Autocorrect and suggestions**.
+
 ## [0.5.0] - 2026-12-30
 
 Geppetto now notices text fields in web pages in Chrome and Firefox. It is also safer on a Mac that several people use. Both need the new Geppetto Helper on the Mac, so update it when Geppetto offers it.

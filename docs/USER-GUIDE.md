@@ -279,10 +279,10 @@ Tap the gear in the Mac list.
 |---|---|
 | Mac display | **Match this phone** gives the Mac a display in the phone's shape. **Fixed size** always uses the size that you choose. |
 | Play the Mac's sound | Plays the Mac's sound on the phone |
-| Autocorrect and suggestions | Lets the phone's keyboard correct words that you type on the Mac |
+| Autocorrect and suggestions | Lets the phone's keyboard correct words that you type on the Mac. Dictation needs this too. |
 | Share the clipboard | Lets you copy on one device and paste on the other |
 | Confirm before using a saved password | Asks for your fingerprint, face or screen lock each time. A change of this setting deletes saved passwords from the phone. |
-| Geppetto Helper | Lists the paired Macs, and lets you forget one |
+| Geppetto Helper | Lists the paired Macs, and lets you forget one. Also remove the phone in the settings of Geppetto Helper on the Mac. |
 | Tailscale | Keeps the key that [lists the Macs on your tailnet](#list-your-macs-from-tailscale) |
 
 ## Solve a problem

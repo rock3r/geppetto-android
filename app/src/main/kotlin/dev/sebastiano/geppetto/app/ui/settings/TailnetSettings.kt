@@ -63,7 +63,7 @@ internal fun TailnetSettings(tailnet: TailnetState, onKey: suspend (String) -> T
     val state = @Composable {
         Row(Modifier.padding(start = 20.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(problem?.words ?: R.string.settings_tailscale_on), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-            TextButton(onClick = onForget) { Text(stringResource(R.string.settings_forget)) }
+            ForgetButton(stringResource(R.string.settings_forget_key_title), stringResource(R.string.settings_forget_key_text), onForget)
         }
     }
     if (problem == null || problem == TailnetProblem.NoAnswer) SettingsGroup(title, state) else SettingsGroup(title, state, add)
