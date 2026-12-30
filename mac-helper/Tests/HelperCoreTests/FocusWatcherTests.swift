@@ -22,4 +22,10 @@ final class FocusWatcherTests: XCTestCase {
         XCTAssertTrue(FocusWatcher.isElectron(folder))
         XCTAssertFalse(FocusWatcher.isElectron(nil))
     }
+
+    func testOnlyChromiumBrowsersCountAsThem() {
+        XCTAssertTrue(FocusWatcher.isChromiumBrowser("com.google.Chrome"))
+        XCTAssertFalse(FocusWatcher.isChromiumBrowser("com.apple.Safari"))
+        XCTAssertFalse(FocusWatcher.isChromiumBrowser(nil))
+    }
 }

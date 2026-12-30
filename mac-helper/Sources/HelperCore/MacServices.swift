@@ -309,10 +309,10 @@ final class FocusWatcher {
         // An app that hangs must not hold up the helper for long.
         AXUIElementSetMessagingTimeout(element, 1)
         var isBuildingTree = false
-        // Electron apps build their accessibility tree only when asked like this.
+        // Electron apps and Chromium browsers build their accessibility tree only when asked.
         if changesOtherApps {
             let answer = AXUIElementSetAttributeValue(element, "AXManualAccessibility" as CFString, kCFBooleanTrue)
-            if answer == .attributeUnsupported, FocusWatcher.isElectron(app.bundleURL) {
+            if answer == .attributeUnsupported, FocusWatcher.isElectron(app.bundleURL) || FocusWatcher.isChromiumBrowser(app.bundleIdentifier) {
                 isBuildingTree = enhance(element, of: app.processIdentifier)
             }
         }
@@ -351,8 +351,9 @@ final class FocusWatcher {
     private static let enhancedInterface = "AXEnhancedUserInterface" as CFString
 
     /// Some apps, such as Codex, have an Electron of their own that does not know `AXManualAccessibility`.
-    /// They still know Chromium's switch, the one that VoiceOver uses. It is not for every app: it can
-    /// change how an app moves its windows. False if something else had turned it on already.
+    /// They still know Chromium's switch, the one that VoiceOver uses, and so do browsers: without it, Chrome
+    /// shows only its own controls and nothing of a page. It is not for every app: it can change how an app
+    /// moves its windows. False if something else had turned it on already.
     private func enhance(_ element: AXUIElement, of pid: pid_t) -> Bool {
         var value: CFTypeRef?
         // Without an answer it is not known whose switch it is, so leave it.
@@ -369,6 +370,18 @@ final class FocusWatcher {
         guard let bundle else { return false }
         return FileManager.default.fileExists(atPath: bundle.appendingPathComponent("Contents/Resources/app.asar").path)
     }
+
+    /// Only Chrome itself was tried. The others are made from the same Chromium.
+    static func isChromiumBrowser(_ bundleID: String?) -> Bool {
+        guard let bundleID else { return false }
+        return chromiumBrowsers.contains(bundleID)
+    }
+
+    private static let chromiumBrowsers: Set<String> = [
+        "com.google.Chrome", "com.google.Chrome.beta", "com.google.Chrome.dev", "com.google.Chrome.canary",
+        "org.chromium.Chromium", "com.microsoft.edgemac", "com.brave.Browser", "com.vivaldi.Vivaldi",
+        "com.operasoftware.Opera", "company.thebrowser.Browser",
+    ]
 
     private func detach() {
         if let observer {
