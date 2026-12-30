@@ -19,7 +19,7 @@ It has no way to read a Mac's settings or to ask what is on the screen. Three ne
 |---|---|---|
 | Mac shortcuts | SSH with a password (often refused, as on Coso), the user's own edits, or the macOS defaults | Read from the Mac's settings at each session |
 | Open the phone's keyboard when a text field gets focus | Not possible; the user taps the Keyboard button | The helper reports focus changes, and Geppetto opens or closes the keyboard |
-| Manage desktops (Spaces) | Only "left", "right" and "desktop N" shortcuts, if they are turned on | List, switch to, add and remove desktops |
+| Manage desktops (Spaces) | Only "left", "right" and "desktop N" shortcuts, if they are turned on | The Shortcuts sheet lists them and marks the current one. Adding and removing is not possible (see [Message details](#message-details)) |
 | Choose which displays to show | Not known which displays exist | The helper lists them |
 
 The helper does not replace the protocol for clipboard or files. It is a fallback there only if
@@ -388,7 +388,7 @@ Every request is `{"type":"request","id":n,"method":…,"params":{}}`. Every ans
 `{"type":"response","id":n,"result":{…}}` or `{"type":"response","id":n,"error":{"code":…,"message":…}}`.
 Events are `{"type":"event","event":…,"data":{…}}`. The helper's `hello` also carries `computer`,
 `user`, `helperId`, `helperVersion` and, since 0.3.0, the Mac's `model`, such as `Mac13,1`. Features in version 1: `shortcuts`, `displays`, `spaces`,
-`focus`, `events`, `addresses` (since 0.3.0), and `update` if this copy can replace itself.
+`focus`, `events`, `addresses` and `report` (since 0.3.0), `account` (since 0.5.0), and `update` if this copy can replace itself.
 
 | Method | Result |
 |---|---|
@@ -476,14 +476,12 @@ on the Mac that holds the identity: over SSH the keychain is locked (`errSecInte
   Private functions can break in any macOS update; the helper then answers `unsupported`.
 - **Accessibility can be inherited.** A helper started from a terminal or an IDE that has the
   Accessibility permission gets it too. The live test saw `focus.watch` become active this way.
-- **Focus reporting coverage.** The Accessibility API reports focus well for AppKit apps. Some
-  apps (Electron apps, terminals, games) report it badly or not at all. Measure with the apps the
-  owner uses before relying on it.
-- **File transfer in High Performance mode** is not checked. If it does not work, step 2 of the
-  install falls back to the releases page.
-- **Several users on one Mac.** Geppetto must match the helper to the user whose session it
-  shows. The Bonjour record carries the user name for this. Check it when Geppetto shows another
-  user's session ("Use my own session").
+- **Focus reporting coverage.** The Accessibility API reports focus well for AppKit apps. Codex, Chrome and
+  Firefox need a switch first (see [Message details](#message-details)), and work with it. Other apps
+  can still report it badly or not at all.
+- **Several users on one Mac.** Geppetto uses only the helper of the account that the session signed in to, and asks
+  each helper with `account.check` (since 0.5.0). This was tested with simulated helpers, not yet on a Mac with two
+  users logged in.
 - **All four ports taken.** The helper then listens on any free port. Bonjour still finds it on the
   local network, but a phone on another network does not.
 
@@ -494,7 +492,7 @@ app does with each call:
 
 - `HelperLink` looks for the helper from the moment Geppetto knows the Mac's address, while the session still
   signs in, until the session ends. It matches by computer name, then by
-  the Mac's address, and uses the user name when several users run a helper on one Mac.
+  the Mac's address. It then asks the helper whether it runs for the account of the session, and does not use it if not.
 - An unpaired helper with its pairing window open shows a code field in the helper's sheet, which the Helper button
   in the session's controls opens. The button has a dot when the helper waits for the user.
 - When the helper connects or disconnects during a session, a black pill grows out of the camera hole and
@@ -503,8 +501,8 @@ app does with each call:
 - Shortcuts from the helper win over SSH and the macOS defaults, and are read again when the Mac
   says they changed.
 - A focused text field opens the phone's keyboard. Geppetto closes it again only if Geppetto
-  opened it. A zoomed-in picture follows the field. Suggestions are always off already, so
-  `secure` changes nothing.
+  opened it. A zoomed-in picture follows the field. When `secure` is true, or the app is a
+  terminal, the keyboard gets plain keys: no corrections, no learning and no dictation.
 - The Shortcuts sheet lists the desktops. Tapping one sends its "Switch to Desktop N" shortcut.
 - Settings lists paired Macs, with Forget.
 - Checked on a Pixel 7 Pro with the menu bar app (2026-12-14): pairing, the shortcuts, the

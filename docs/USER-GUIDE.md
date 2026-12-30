@@ -122,6 +122,11 @@ Esc, Tab, Command, Option, Control and the arrows.
   the helper, Geppetto does this by itself in terminals and password fields.
 - To dictate with Gboard, you need Geppetto Helper. Select a text field on the Mac first. In terminals and password
   fields, and when Geppetto does not know which field is active, Gboard keeps its microphone off.
+  It is also off when you turn off **Autocorrect and suggestions** in Settings.
+
+| In a text field, the microphone works | In a password field, it stays off |
+|---|---|
+| <img src="https://static.sebastiano.dev/public/2c5c22a6-f555-4811-a4f2-42a05056472a.png" alt="A form on a web page on the Mac. Its message field is selected, the phone's keyboard is open and its microphone is on" width="300"> | <img src="https://static.sebastiano.dev/public/568be33d-ef05-48c7-96e2-22b550bc1c89.png" alt="A sign-in page on the Mac. Its password field is selected and the keyboard's microphone is crossed out" width="300"> |
 
 A keyboard and a mouse that are connected to the phone work too. Every key goes to the Mac. To use Geppetto's own
 controls from that keyboard, press Control-Shift-Escape. Then use Tab and Enter, and press Escape to go back to the Mac.
@@ -160,7 +165,8 @@ To **get files from the Mac**:
 Geppetto works without the helper. This small, free Mac app adds things that Screen Sharing cannot do:
 
 - The phone's keyboard opens by itself when you click a text field on the Mac. This includes web pages in Chrome and
-  Firefox.
+  Firefox. There, the first time after you connect can take a few seconds.
+- You can [dictate](#type-on-the-mac) in text fields on the Mac.
 - The Shortcuts sheet shows the shortcuts and desktops that your Mac really has.
 - Geppetto learns the addresses to use when you are away from home.
 
@@ -186,6 +192,14 @@ A small pill at the top of the screen tells you when the helper connects. Later,
 helper in the same way.
 
 <img src="https://static.sebastiano.dev/public/c9141a46-465f-4cab-8662-e8a41f50a7c3.png" alt="A pill at the top of the screen that says: Helper, Connected" width="360">
+
+### If several people use the Mac
+
+Each person needs Geppetto Helper open in their own account on the Mac. Geppetto uses only the helper of the person
+that you signed in as. If it finds only the helper of another person, it tells you. Open Geppetto Helper in your
+account, then tap **Try again**.
+
+<img src="https://static.sebastiano.dev/public/0453fe33-7ba6-462d-9d71-e8a5704d896a.png" alt="Geppetto says: The helper on Mac Studio runs for another user of the Mac" width="360">
 
 ### Add a Mac with the camera
 
@@ -288,6 +302,8 @@ Tap the gear in the Mac list.
 | The Mac's Dock is missing | Jump Desktop was connected to the Mac before Geppetto. Disconnect both, then connect Geppetto first. |
 | The picture is slow or not sharp | Move closer to the Wi-Fi access point. Or choose **Fixed size** in Settings and turn **Retina** off. |
 | Geppetto does not find the helper | Open Geppetto Helper on the Mac. Then tap **Helper** in the controls and **Pair with the helper**. |
+| "The helper on … runs for another user of the Mac" | [Open Geppetto Helper in your own account](#if-several-people-use-the-mac) on the Mac. |
+| The keyboard does not open in a web page | Wait a few seconds and click the field again. Update Geppetto Helper to 0.5.0 or later. We tested only Chrome and Firefox. |
 | Connecting is slow, and the Mac has a network filter such as Little Snitch | The filter can hold back the first messages for some seconds. Try again with the filter off to see if it is the cause. |
 
 ### Send a report
@@ -300,7 +316,10 @@ If the problem stays, send a report. It helps to find the cause.
 
 <img src="https://static.sebastiano.dev/public/c2027284-c349-42b1-b9b8-7774c8eb5fde.png" alt="The Report a problem screen, with buttons to send the report by email or share it" width="300">
 
+If Geppetto Helper is paired, the report also has details of the Mac: its model and macOS version, its displays, which
+known remote desktop apps run on it, and what macOS wrote about Screen Sharing in the last 20 minutes.
+
 Nothing leaves the phone until you send it. Geppetto replaces the names and addresses that it knows with labels
-such as "Mac 1". It never logs passwords, typed text or the clipboard. Android adds some lines of its own, so look
-through the report before you share it in public. You can also
+such as "Mac 1". It never logs passwords, typed text or the clipboard. Android and macOS add lines of their own, so
+look through the report before you share it in public. You can also
 [open an issue on GitHub](https://github.com/rock3r/geppetto-android/issues).

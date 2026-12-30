@@ -45,6 +45,8 @@ Then [set up the Mac](#set-up-the-mac).
   Tab, Command, Option, Control, Shift, the arrows and the F-keys. A hardware keyboard and mouse
   work too. On Android 17, Command shortcuts such as Command-S go to the Mac instead of to
   Android.
+- **Dictation.** With Geppetto Helper, you can dictate to the Mac with Gboard. The microphone stays off
+  in password fields and terminals.
 - **Mac shortcuts.** A sheet lists the Mac's own keyboard shortcuts, for example for Mission
   Control, so they work from a touch screen.
 - **Clipboard.** Text, rich text and pictures go both ways. Passwords copied on the phone are
@@ -74,9 +76,14 @@ macOS 27 and Pixel phones. Other phones and macOS versions should work: if yours
 
 ## Optional: Geppetto Helper
 
-Geppetto Helper is a small Mac app. Geppetto works without it. With it, the phone's keyboard opens when you
-click a text field on the Mac, the Shortcuts sheet shows the Mac's own shortcuts, and a saved Mac also opens
-over your VPN.
+Geppetto Helper is a small Mac app. Geppetto works without it. With it:
+
+- The phone's keyboard opens when you click a text field on the Mac, also in web pages in Chrome and Firefox.
+- You can dictate in those text fields.
+- The Shortcuts sheet shows the Mac's own shortcuts.
+- A saved Mac also opens over your VPN.
+
+<img src="https://static.sebastiano.dev/public/2c5c22a6-f555-4811-a4f2-42a05056472a.png" alt="A form on a web page on the Mac. Its message field is selected, the phone's keyboard is open and its microphone is on" width="260">
 
 During a session, Geppetto offers to copy the helper to the Mac. Open it there once, then tap Pair on the phone. The
 [user guide](docs/USER-GUIDE.md#add-geppetto-helper) shows each step, and [docs/HELPER.md](docs/HELPER.md) explains
@@ -92,13 +99,15 @@ session fails. Geppetto makes a zip file with:
 - the phone's model, Android version and decoders
 - the network type and, on Wi-Fi, the signal and speed, but never the network's name
 - Geppetto's settings
+- if Geppetto Helper is paired: the Mac's model and macOS version, its displays, which known remote desktop
+  apps run on it, and what macOS wrote about Screen Sharing in the last 20 minutes
 
 You can read every part before you send it. "Send by email" opens your email app with the file
 attached. Nothing leaves the phone until you send it.
 
 Geppetto replaces the names and addresses of your Macs with labels such as "Mac 1". It never logs
-passwords, typed text, the clipboard or the names of files you send. The app log also has lines that
-Android writes, so look through it before you share the file in public.
+passwords, typed text, the clipboard or the names of files you send. The report also has lines that Android
+and macOS write, so look through it before you share the file in public.
 
 ## Build
 

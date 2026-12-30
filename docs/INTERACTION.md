@@ -150,9 +150,9 @@ rows, so that none of them is out of sight. The open strip holds, in this order:
   tapped again. A locked modifier is drawn filled.
 - The row stays while the keyboard is open, and it also works with a hardware keyboard attached.
 
-Open question: the keyboard cannot open by itself when a text field on the Mac gets focus.
-Geppetto knows of no message in the High Performance protocol that says a text field has focus
-(not checked in depth). Until one is found, the user opens the keyboard with the button.
+With the [Mac helper](HELPER.md), the keyboard opens by itself when a text field on the Mac gets focus, and
+closes again if Geppetto opened it. Without the helper, the user opens it with the button: we know of no message
+in the High Performance protocol that says a text field has focus (not checked in depth).
 
 ## Mac shortcuts
 
@@ -259,7 +259,7 @@ These do not change the gestures above. Each gets its own spec section when it s
    messages from macOS 27, and tried against a Mac on macOS 27: sending, getting by path, and
    sharing from Android's Files app all worked.
 5. **The Mac helper.** An optional companion app on the Mac. See [HELPER.md](HELPER.md). Built
-   and wired on 2026-12-14: it pairs from the Shortcuts sheet, gives the Mac's shortcuts and
+   and wired on 2026-12-14: it pairs from its own sheet, which the Helper button opens, gives the Mac's shortcuts and
    desktops, and opens the phone's keyboard when a text field on the Mac gets focus. Checked on a
    Pixel 7 Pro with a Mac (2026-12-14): pairing, the shortcuts, the desktops and the keyboard
    opening all work.

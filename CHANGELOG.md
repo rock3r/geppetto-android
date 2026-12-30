@@ -22,10 +22,18 @@ Geppetto now notices text fields in web pages in Chrome and Firefox. It is also 
 - In password fields on web pages, the microphone stays off.
 - This should also work in Edge, Brave, Arc, Opera and Vivaldi, but nobody has tested them yet. Firefox was tested only with a small test page on the Mac, not from a phone.
 
+| In a text field, the microphone works | In a password field, it stays off |
+|---|---|
+| <img src="https://static.sebastiano.dev/public/2c5c22a6-f555-4811-a4f2-42a05056472a.png" alt="A form on a web page on the Mac. Its message field is selected, the phone's keyboard is open and its microphone is on" width="260"> | <img src="https://static.sebastiano.dev/public/568be33d-ef05-48c7-96e2-22b550bc1c89.png" alt="A sign-in page on the Mac. Its password field is selected and the keyboard's microphone is crossed out" width="260"> |
+
+The app and the keyboard in these pictures are real. The Mac and the website are made up.
+
 ### Macs that several people use
 
 - If several people are logged in to the same Mac, Geppetto uses only the helper of the person that you signed in as. If it finds only the helper of another person, it tells you, and keeps looking for yours.
 - If the Mac cannot say whose helper it is, the phone's keyboard does not learn what you type, and dictation stays off. This can happen with a helper from before 0.5.0 when you sign in with your full name or email address.
+
+<img src="https://static.sebastiano.dev/public/0453fe33-7ba6-462d-9d71-e8a5704d896a.png" alt="Geppetto says: The helper on Mac Studio runs for another user of the Mac" width="360">
 
 ### Fixed
 
