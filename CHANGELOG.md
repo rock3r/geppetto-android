@@ -14,7 +14,7 @@ notes are the section for that version, and then a closed list of the commits si
 
 ### Fixed
 
-- The phone's keyboard opens for text fields in web pages in Chrome, and you can dictate there. This should also work in other browsers made from Chromium, such as Edge and Brave, but only Chrome was tested. It needs the new Geppetto Helper.
+- The phone's keyboard opens for text fields in web pages in Chrome and Firefox, and you can dictate there. This should also work in Edge, Brave and other browsers made from Chromium, but they were not tested. It needs the new Geppetto Helper.
 - If several people are logged in to the same Mac, Geppetto uses only the helper of the person that you signed in as.
 - In trackpad mode, a tap no longer clicks while the pointer is not in the picture. The first tap shows the pointer.
 - When another app adds a display to the Mac while the phone is folded or turned, the picture gets the right size.

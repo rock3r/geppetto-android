@@ -23,9 +23,10 @@ final class FocusWatcherTests: XCTestCase {
         XCTAssertFalse(FocusWatcher.isElectron(nil))
     }
 
-    func testOnlyChromiumBrowsersCountAsThem() {
-        XCTAssertTrue(FocusWatcher.isChromiumBrowser("com.google.Chrome"))
-        XCTAssertFalse(FocusWatcher.isChromiumBrowser("com.apple.Safari"))
-        XCTAssertFalse(FocusWatcher.isChromiumBrowser(nil))
+    func testWhichBrowsersNeedTheSwitch() {
+        XCTAssertTrue(FocusWatcher.hidesPages("com.google.Chrome"))
+        XCTAssertTrue(FocusWatcher.hidesPages("org.mozilla.firefox"))
+        XCTAssertFalse(FocusWatcher.hidesPages("com.apple.Safari"))
+        XCTAssertFalse(FocusWatcher.hidesPages(nil))
     }
 }
