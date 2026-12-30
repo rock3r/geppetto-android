@@ -12,12 +12,38 @@ notes are the section for that version, and then a closed list of the commits si
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-30
+
+Geppetto now notices text fields in web pages in Chrome and Firefox. It is also safer on a Mac that several people use. Both need the new Geppetto Helper on the Mac, so update it when Geppetto offers it.
+
+### Type and dictate in your browser
+
+- Click a text field in a web page in Chrome or Firefox, and the phone's keyboard opens by itself. You can also dictate there with Gboard. The first time after you connect can take a few seconds.
+- In password fields on web pages, the microphone stays off.
+- This should also work in Edge, Brave, Arc, Opera and Vivaldi, but nobody has tested them yet. Firefox was tested only with a small test page on the Mac, not from a phone.
+
+### Macs that several people use
+
+- If several people are logged in to the same Mac, Geppetto uses only the helper of the person that you signed in as. If it finds only the helper of another person, it tells you, and keeps looking for yours.
+- If the Mac cannot say whose helper it is, the phone's keyboard does not learn what you type, and dictation stays off. This can happen with a helper from before 0.5.0 when you sign in with your full name or email address.
+
 ### Fixed
 
-- The phone's keyboard opens for text fields in web pages in Chrome and Firefox, and you can dictate there. This should also work in Edge, Brave and other browsers made from Chromium, but they were not tested. It needs the new Geppetto Helper.
-- If several people are logged in to the same Mac, Geppetto uses only the helper of the person that you signed in as.
-- In trackpad mode, a tap no longer clicks while the pointer is not in the picture. The first tap shows the pointer.
-- When another app adds a display to the Mac while the phone is folded or turned, the picture gets the right size.
+- In trackpad mode, a tap no longer clicks while the pointer is not in the picture. The first tap shows the pointer, and the next one clicks.
+- When another app adds a display to the Mac while you fold or turn the phone, the picture gets the right size.
+
+### Update from 0.4.1
+
+Install the new APK over the old one. At your next session, Geppetto offers to update the helper on the Mac.
+
+### Known issues
+
+- While Jump Desktop shows the same Mac with a Fluid connection, Geppetto may show no picture, or clicks may do nothing. Close that connection first.
+- If Jump Desktop was connected to the Mac before Geppetto, the Mac's Dock can be missing. Disconnect both, then connect Geppetto first.
+- If you use an app that arranges windows on the Mac, it can put a browser window in a slightly wrong place while your phone is connected.
+- The change for Macs that several people use was tested only with simulated helpers, not yet on a Mac with two people logged in.
+- After a lost connection, macOS can refuse new connections for some seconds. Geppetto keeps trying.
+- Showing the Mac on an external screen is built, but nobody has tested it yet.
 
 ## [0.4.1] - 2026-12-29
 

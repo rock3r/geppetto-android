@@ -1,7 +1,7 @@
 # Geppetto user guide
 
 Geppetto shows your Mac on your Android phone and lets you control it. This guide takes you from the
-first setup to daily use. It describes version 0.4.1.
+first setup to daily use. It describes version 0.5.0.
 
 ![A Mac's desktop on a phone held sideways, with Geppetto's controls open](https://static.sebastiano.dev/public/30687881-9ab8-4399-9061-102be0b909d2.png)
 
@@ -92,6 +92,8 @@ trackpad: your finger moves the pointer from where it is.
 | Open Mission Control | Use Shortcuts | Swipe up with three fingers |
 | Change desktop | Use Shortcuts | Swipe left or right with three fingers |
 
+In trackpad mode, if you cannot see the pointer because it is on another display, the first tap only brings it back.
+
 ### Click something small
 
 Use precise mode for window edges, small buttons and text.
@@ -157,7 +159,8 @@ To **get files from the Mac**:
 
 Geppetto works without the helper. This small, free Mac app adds things that Screen Sharing cannot do:
 
-- The phone's keyboard opens by itself when you click a text field on the Mac.
+- The phone's keyboard opens by itself when you click a text field on the Mac. This includes web pages in Chrome and
+  Firefox.
 - The Shortcuts sheet shows the shortcuts and desktops that your Mac really has.
 - Geppetto learns the addresses to use when you are away from home.
 
