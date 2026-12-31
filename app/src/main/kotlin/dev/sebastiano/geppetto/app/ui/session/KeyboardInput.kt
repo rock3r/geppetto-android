@@ -67,17 +67,35 @@ class KeyboardInput(private val session: () -> RemoteSession) {
         for (modifier in held) if (latch(modifier) == Latch.Once) latches[modifier] = Latch.Off
     }
 
-    /** Types text from the on-screen keyboard. With a modifier latched, each character is a key press. */
-    fun type(text: String) {
+    /**
+     * Types text from the on-screen keyboard. With a modifier latched, each character is a key press.
+     *
+     * A line break inside dictated or pasted text goes as Shift-Return: in a chat box, Return alone would send
+     * the message half-way. With [enterKey], the text is the keyboard's Enter key, and goes as Return.
+     */
+    fun type(text: String, enterKey: Boolean = false) {
         if (text.isEmpty()) return
         if (!anyLatched) {
-            session().type(text)
+            if (enterKey) session().type(text) else typeLines(text)
             return
         }
         // The Mac ignores Shift on a lowercase letter: with Shift latched, the capital goes instead.
         val shifted = latch(Modifier.Shift) != Latch.Off
         text.codePoints().forEach { codePoint ->
             keysymFor(if (shifted) Character.toUpperCase(codePoint) else codePoint)?.let(::tap)
+        }
+    }
+
+    private fun typeLines(text: String) {
+        val target = session()
+        text.split(LINE_BREAK).forEachIndexed { index, line ->
+            if (index > 0) {
+                target.key(Modifier.Shift.keysym, true)
+                target.key(RETURN, true)
+                target.key(RETURN, false)
+                target.key(Modifier.Shift.keysym, false)
+            }
+            if (line.isNotEmpty()) target.type(line)
         }
     }
 
@@ -93,6 +111,8 @@ class KeyboardInput(private val session: () -> RemoteSession) {
     private fun edit(keysym: Int, count: Int) = repeat(count) { if (anyLatched) tap(keysym) else press(keysym) }
 
     companion object {
+        private val LINE_BREAK = Regex("\\r\\n|\\r|\\n")
+
         const val BACKSPACE = 0xff08
         const val DELETE = 0xffff
         const val RETURN = 0xff0d

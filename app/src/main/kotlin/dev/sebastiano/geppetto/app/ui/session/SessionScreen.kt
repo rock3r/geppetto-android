@@ -102,6 +102,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.sebastiano.geppetto.app.R
 import dev.sebastiano.geppetto.app.data.PointerMode
 import dev.sebastiano.geppetto.app.helper.HelperDisplay
+import dev.sebastiano.geppetto.app.helper.HelperFocus
 import dev.sebastiano.geppetto.app.helper.HelperLink
 import dev.sebastiano.geppetto.app.helper.HelperRect
 import dev.sebastiano.geppetto.app.helper.HelperSetup
@@ -118,7 +119,9 @@ import dev.sebastiano.geppetto.app.ui.stage.Stage
 import dev.sebastiano.geppetto.session.engine.PicturePause
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * The Mac's screen. The connection state is shown here, on this screen, from the first frame after
@@ -193,6 +196,7 @@ fun SessionScreen(
     val keyboard = remember { KeyboardInput { currentSession } }
     val ime = rememberImeController()
     val imeOpen = WindowInsets.isImeVisible
+    val currentImeOpen by rememberUpdatedState(imeOpen)
     val helperStatus = helper?.status?.collectAsStateWithLifecycle()?.value ?: HelperStatus.NotFound
     val setupStep = helperSetup?.step?.collectAsStateWithLifecycle()?.value
     // The card has a field for the code only when the user has to type it. Until then, the keyboard is for the Mac.
@@ -216,6 +220,21 @@ fun SessionScreen(
         }
     }
     LaunchedEffect(imeOpen) { if (!imeOpen) keyboardOpenedForField = false }
+    // A field that already has the focus does not get it again, so the helper says nothing when the user closes
+    // the keyboard and then taps the field to type more. The same goes for a tap on another field: the focus was
+    // on text, and still is, but the helper tells of the new field a moment after the tap.
+    val currentFocus by rememberUpdatedState(helperFocus)
+    LaunchedEffect(pointer.lastClick) {
+        val click = pointer.lastClick ?: return@LaunchedEffect
+        val picture = state as? SessionState.Streaming ?: return@LaunchedEffect
+        withTimeoutOrNull(FOCUS_AFTER_CLICK_MILLIS) {
+            snapshotFlow { currentFocus }.first { isClickInField(click.position, it, helperDisplays, picture.width, picture.height) }
+        } ?: return@LaunchedEffect
+        if (!currentImeOpen) {
+            ime.show()
+            keyboardOpenedForField = true
+        }
+    }
     // The keyboard was open for the code. Without this it stays, and types on the Mac.
     if (typingCode) DisposableEffect(Unit) { onDispose { ime.hide() } }
     // Keep the field being typed into in sight: the one the helper reports, or else the place the
@@ -824,6 +843,20 @@ internal fun focusRectInStream(frame: HelperRect, displays: List<HelperDisplay>,
     val top = (frame.y - display.frame.y) * scaleY
     return Rect(left.toFloat(), top.toFloat(), (left + frame.width * scaleX).toFloat(), (top + frame.height * scaleY).toFloat())
 }
+
+/** Whether a click at [click], in the stream's pixels, is in the text field that has the focus on the Mac. */
+internal fun isClickInField(click: Offset, focus: HelperFocus?, displays: List<HelperDisplay>, streamWidth: Int, streamHeight: Int): Boolean {
+    val frame = focus?.takeIf { it.textInput }?.frame ?: return false
+    // Many apps draw a box that is a little larger than the field in it.
+    val box = HelperRect(frame.x - FIELD_EDGE, frame.y - FIELD_EDGE, frame.width + 2 * FIELD_EDGE, frame.height + 2 * FIELD_EDGE)
+    return focusRectInStream(box, displays, streamWidth, streamHeight)?.contains(click) == true
+}
+
+/** How far outside a field's frame a click still counts, in the Mac's points. */
+private const val FIELD_EDGE = 8.0
+
+/** How long after a click the helper may take to tell which field has the focus. */
+private const val FOCUS_AFTER_CLICK_MILLIS = 1500L
 
 /** How much room to keep around a focused field when the zoomed picture follows it, in pixels. */
 private const val FIELD_MARGIN = 160f

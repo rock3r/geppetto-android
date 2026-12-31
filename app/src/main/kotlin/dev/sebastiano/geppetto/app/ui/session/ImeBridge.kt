@@ -170,8 +170,11 @@ internal class RemoteImeView(context: Context) : View(context) {
      */
     private inner class Connection : BaseInputConnection(this, true) {
         private val content = SpannableStringBuilder().also { Selection.setSelection(it, 0) }
-        private val typed = TypedText(type = { keyboard?.type(it) }, backspace = { keyboard?.backspace(it) })
+        private val typed = TypedText(type = ::type, backspace = { keyboard?.backspace(it) })
         private var batches = 0
+
+        /** The keyboard's last change was a line break and nothing else: some keyboards send their Enter key so. */
+        private var enterKey = false
         private var stopped = false
 
         val isEmpty: Boolean get() = content.isEmpty()
@@ -201,11 +204,19 @@ internal class RemoteImeView(context: Context) : View(context) {
             return batches > 0
         }
 
-        override fun commitText(text: CharSequence, newCursorPosition: Int): Boolean =
-            super.commitText(text, newCursorPosition).also { sync() }
+        override fun commitText(text: CharSequence, newCursorPosition: Int): Boolean {
+            enterKey = text.toString() == "\n"
+            return super.commitText(text, newCursorPosition).also { sync() }
+        }
 
-        override fun setComposingText(text: CharSequence, newCursorPosition: Int): Boolean =
-            super.setComposingText(text, newCursorPosition).also { sync() }
+        override fun setComposingText(text: CharSequence, newCursorPosition: Int): Boolean {
+            enterKey = false
+            return super.setComposingText(text, newCursorPosition).also { sync() }
+        }
+
+        private fun type(text: String) {
+            keyboard?.type(text, enterKey = enterKey && text == "\n")
+        }
 
         override fun setSelection(start: Int, end: Int): Boolean = super.setSelection(start, end).also { sync() }
 

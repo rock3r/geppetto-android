@@ -38,7 +38,13 @@ class PointerState(mode: PointerMode) {
 
     /** Where Geppetto last put the Mac's pointer, in the Mac's pixels. */
     internal var position: Offset? = null
+
+    /** The last tap that clicked on the Mac, and where. Not a drag, and not a secondary click. */
+    internal var lastClick by mutableStateOf<Click?>(null)
 }
+
+/** A click at [position], in the Mac's pixels. Two clicks at the same place are not equal. */
+internal class Click(val position: Offset)
 
 /**
  * Touch on the Mac's picture, in the mode [pointer] names (docs/INTERACTION.md):
@@ -107,6 +113,7 @@ suspend fun PointerInputScope.touchInput(
     fun click(button: PointerButton = PointerButton.Primary) {
         press(button)
         release(button)
+        if (button == PointerButton.Primary) here().let { (x, y) -> pointer.lastClick = Click(Offset(x.toFloat(), y.toFloat())) }
     }
 
     awaitEachGesture {
