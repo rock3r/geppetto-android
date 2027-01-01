@@ -60,6 +60,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.roundToInt
+import kotlin.time.ComparableTimeMark
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -116,18 +117,47 @@ enum class PicturePause {
  *   session ended may name the Mac's address, which the log's owner hides.
  * @param details Notes that may name people and files. For debug builds only; never keep them.
  */
-class HighPerformanceSession(
+class HighPerformanceSession internal constructor(
     private val endpoint: Endpoint,
     private val username: String,
     password: String,
     val options: Options = Options(),
     private val connector: Connector = Connector.direct,
-    dispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val diagnostics: ((String) -> Unit)? = null,
     private val details: ((String) -> Unit)? = null,
     private val onSound: ((ByteArray, UInt) -> Unit)? = null,
+    private val clock: TimeSource.WithComparableMarks,
+    private val mediaTiming: MediaStreamReceiver.Timing,
+    private val runMediaTimers: Boolean,
     private val onPicture: (Picture) -> Unit,
 ) {
+    constructor(
+        endpoint: Endpoint,
+        username: String,
+        password: String,
+        options: Options = Options(),
+        connector: Connector = Connector.direct,
+        dispatcher: CoroutineDispatcher = Dispatchers.IO,
+        diagnostics: ((String) -> Unit)? = null,
+        details: ((String) -> Unit)? = null,
+        onSound: ((ByteArray, UInt) -> Unit)? = null,
+        onPicture: (Picture) -> Unit,
+    ) : this(
+        endpoint = endpoint,
+        username = username,
+        password = password,
+        options = options,
+        connector = connector,
+        dispatcher = dispatcher,
+        diagnostics = diagnostics,
+        details = details,
+        onSound = onSound,
+        clock = TimeSource.Monotonic,
+        mediaTiming = MediaStreamReceiver.Timing(),
+        runMediaTimers = true,
+        onPicture = onPicture,
+    )
     /** What the session is doing. Mirrors the app's `SessionState`. */
     sealed interface State {
         data object Connecting : State
@@ -299,7 +329,6 @@ class HighPerformanceSession(
     /** Confines the negotiation's state, as upstream's actor does. */
     @OptIn(ExperimentalCoroutinesApi::class)
     private val engine = dispatcher.limitedParallelism(1)
-    private val clock = TimeSource.Monotonic
     private val random = SecureRandom()
     private val isFinished = AtomicBoolean(false)
     private val ownSessionChosen = CompletableDeferred<Unit>()
@@ -353,6 +382,9 @@ class HighPerformanceSession(
                     requiresSRP = options.requiresProof,
                     requiresEncryption = options.requiresProof,
                 ),
+                ioDispatcher = dispatcher,
+                computeDispatcher = if (dispatcher === Dispatchers.IO) Dispatchers.Default else dispatcher,
+                timeSource = clock,
             )
             this.connection = connection
             if (isFinished.get()) {
@@ -492,7 +524,7 @@ class HighPerformanceSession(
     private var firstPictureDeadline = clock.markNow()
 
     @Volatile
-    private var answeredAt: TimeSource.Monotonic.ValueTimeMark? = null
+    private var answeredAt: ComparableTimeMark? = null
 
     /** The size of the display the stream now running was offered for. */
     @Volatile
@@ -504,11 +536,11 @@ class HighPerformanceSession(
         private set
 
     @Volatile
-    private var mediaWatchEpoch: TimeSource.Monotonic.ValueTimeMark? = null
+    private var mediaWatchEpoch: ComparableTimeMark? = null
 
     /** The viewer wants no stream for now (the app is in the background). Touched only on [engine]. */
     private var paused = false
-    private var streamRestartedForStallAt: TimeSource.Monotonic.ValueTimeMark? = null
+    private var streamRestartedForStallAt: ComparableTimeMark? = null
 
     private fun mode(pointWidth: Int, pointHeight: Int, scale: Int): VirtualDisplayMode =
         VirtualDisplayMode.fitting(pointWidth = pointWidth, pointHeight = pointHeight, scale = scale)
@@ -887,9 +919,11 @@ class HighPerformanceSession(
             try {
                 val created = MediaStreamReceiver(
                     transport, ports, offer,
+                    timing = mediaTiming,
                     acknowledgesOnAssembly = options.acknowledgesOnAssembly,
                     timeSource = clock,
                     diagnostics = diagnostics,
+                    runTimers = runMediaTimers,
                 ) { event -> handleMedia(event) }
                 created.start()
                 return created
@@ -1236,21 +1270,21 @@ class HighPerformanceSession(
         val density: Double,
     )
 
-    private class RestingPointer(val at: Pair<Int, Int>, val nudge: Pair<Int, Int>, val movedAt: TimeSource.Monotonic.ValueTimeMark)
+    private class RestingPointer(val at: Pair<Int, Int>, val nudge: Pair<Int, Int>, val movedAt: ComparableTimeMark)
 
     private val inputLock = Any()
 
     @Volatile
     private var inputCipher: InputCipher? = null
     private var geometry: Geometry? = null
-    private var inputHeldUntil: TimeSource.Monotonic.ValueTimeMark = clock.markNow() + 1000.seconds
-    private var displayChangeHoldUntil: TimeSource.Monotonic.ValueTimeMark? = null
+    private var inputHeldUntil: ComparableTimeMark = clock.markNow() + 1000.seconds
+    private var displayChangeHoldUntil: ComparableTimeMark? = null
     private val heldInput = ArrayList<ByteArray>()
     private var inputFlush: Job? = null
     private val keysDown = LinkedHashSet<UInt>()
     private var buttonsDown = 0
     private var lastPointer = 0 to 0
-    private var lastInputAt: TimeSource.Monotonic.ValueTimeMark? = null
+    private var lastInputAt: ComparableTimeMark? = null
     private var restingPointer: RestingPointer? = null
     private var pointerNudge: Job? = null
     private var scrollRemainder = 0.0 to 0.0
@@ -1258,7 +1292,7 @@ class HighPerformanceSession(
     /** How many times a button went down, for the log. Under [inputLock]. */
     private var buttonPresses = 0
 
-    private val inputOpensAt: TimeSource.Monotonic.ValueTimeMark
+    private val inputOpensAt: ComparableTimeMark
         get() = displayChangeHoldUntil?.let { maxOf(it, inputHeldUntil) } ?: inputHeldUntil
 
     /** Moves the Mac's pointer to ([x], [y]) in the display's pixels. */
@@ -1512,7 +1546,7 @@ class HighPerformanceSession(
     }
 
     /** Holds input around a display change until [instant], replacing the hold of an earlier one. */
-    private fun holdInputAfterDisplayChange(instant: TimeSource.Monotonic.ValueTimeMark) {
+    private fun holdInputAfterDisplayChange(instant: ComparableTimeMark) {
         synchronized(inputLock) {
             displayChangeHoldUntil = instant
             inputFlush?.cancel()
@@ -1598,6 +1632,11 @@ class HighPerformanceSession(
         _state.update { if (it is State.Ended) it else new }
     }
 
+    /** Waits until the media receiver has processed all queued datagrams. For tests. */
+    internal fun awaitMediaIdle() {
+        receiver?.waitUntilIdle()
+    }
+
     /** Ends the session. [logged] replaces the reason in the log when the reason names a person. */
     private fun finish(ended: State.Ended) {
         if (!isFinished.compareAndSet(false, true)) return
@@ -1623,7 +1662,7 @@ class HighPerformanceSession(
         _state.value = ended
         ownSessionChosen.cancel()
         // Closing runs outside the session's scope, which is cancelled here.
-        CoroutineScope(Dispatchers.IO).launch {
+        CoroutineScope(dispatcher).launch {
             try {
                 connection?.close(options.timing.closeDrainLimit)
             } finally {

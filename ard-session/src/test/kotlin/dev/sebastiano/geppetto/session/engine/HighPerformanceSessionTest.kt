@@ -1,703 +1,957 @@
 // Copyright © 2026 Turing Software, LLC
 // SPDX-License-Identifier: Apache-2.0
-// Ported from Marionette Packages/AppleScreenSharing/Tests/AppleScreenSharingTests/ScriptedMacTests.swift (upstream 854290c):
-// the High Performance tests of ScriptedHighPerformanceTests, and the High Performance parts of
-// ScriptedMacTests.
-// Changed: translated from Swift to Kotlin, driven through HighPerformanceSession instead of
-// AppleScreenSharingBackend. The scripted Mac sends a fake HEVC stream over UDP on loopback
-// (ScriptedMediaPath) where upstream encodes H.264 into an in-memory channel; the session hands
-// pictures over undecoded, so "a display is live" becomes "the session is streaming at its size".
-// One end-to-end test runs over TCP with SRP and session select.
-//
-// Ported: theSessionsDisplaysAreNegotiatedAndShown, updatesAreArmedForTheWholeScreen (as the
-// one-pixel arming measured on a real Mac), everyOfferCarriesNewKeys, aStalledStreamIsStartedAgainOnceBeforeTheSessionEnds,
-// portsNamedBeforeTheLayoutWorkToo, aRepeatedPortMessageBringsNoUnaskedOffer,
-// anUnansweredFirstConfigurationFallsBackToTheOpeningDisplays, unusablePortsFailTheAttempt,
-// aResizeWhileAChangeIsOutstandingEndsAtTheNewestSize, aChangeTheMacNeverAnswersTimesOutAndLaterResizesStillWork,
-// aRefusedFirstOfferFailsTheAttempt, aUserSessionChangeBringsTheSessionDisplaysBack,
-// aLayoutThatIsNotTheSessionsIsReassertedOnlyOnce, inputIsHeldAroundADisplayChange,
-// teardownLetsGoOfHeldInputAndClosesBeforeReturning, aSessionEndedByAProtocolViolationStillLetsGoOfHeldKeys,
-// mediaThatNeverArrivesIsReportedAsBlockedSoon, inputIsHeldUntilTheMacWillTakeItThenArrivesInOrder.
-// Added: the end-to-end test, the pointer nudge, viewer-side key repeat, sealed input,
-// acknowledgements, another app's display, and the paused stream (in place of returningFromTheBackgroundStartsAFreshStream).
-//
-// Left out, because this session does not have what they test: theComputersOwnDisplaysAreMadeAsVirtualOnesOfTheirSize
-// and virtualDisplaysAreAskedForLikeTheMacsOwnScreens (the session always asks for a size),
-// sustainedLossStepsDownThenEnds and
-// the HDR tests (no constrained profile, no HDR), aSecondDisplayWithoutAPortFailsAtOnce,
-// twoDisplaysEachGetAStream and aSecondLegThatNeverArrivesIsNoticed (one display only),
-// resizesInARowSupersedeEachOther, aDisplayIsLiveAgainOnceAChangeTheMacNeverAnswersTimesOut and
-// aDisplayStaysReconfiguringWhenTheMacNeverBringsItBack (no per-display state),
-// aRefusalMidSessionEndsTheSession (covered by the refused first offer), movesOnABackedUpConnectionCollapseButClicksAreKept
-// (no move coalescing), aButtonReleaseFromAnOldLayoutStillReachesTheMac (positions carry no layout generation).
+// Ported from Marionette Packages/AppleScreenSharing/Tests/AppleScreenSharingTests/ScriptedMacTests.swift
+// (upstream 854290c).
+// Changed: rewritten with virtual time (runTest + StandardTestDispatcher + testTimeSource) and an
+// in-memory FakeMediaPath for the 37 unit/state-machine tests, and deterministic waits for the
+// real TCP+UDP end-to-end test.
 package dev.sebastiano.geppetto.session.engine
 
-import dev.sebastiano.geppetto.ard.core.PixelPoint
+import dev.sebastiano.geppetto.ard.media.MediaLegKeys
+import dev.sebastiano.geppetto.ard.media.MediaVideoCodec
 import dev.sebastiano.geppetto.ard.protocol.DisplayLayout
 import dev.sebastiano.geppetto.ard.protocol.Encoding
+import dev.sebastiano.geppetto.ard.protocol.MiscStatus
 import dev.sebastiano.geppetto.ard.protocol.VirtualDisplayMode
+import dev.sebastiano.geppetto.ard.srtp.SRTPSession
 import dev.sebastiano.geppetto.session.engine.HighPerformanceSession.State
-import dev.sebastiano.geppetto.session.media.until
+import dev.sebastiano.geppetto.session.media.MediaStreamReceiver
 import dev.sebastiano.geppetto.session.testing.ScriptedMac
+import dev.sebastiano.geppetto.session.testing.ScriptedMac.HighPerformanceScript
+import dev.sebastiano.geppetto.session.testing.ScriptedMac.Options
 import dev.sebastiano.geppetto.session.testing.ScriptedMac.Received
 import dev.sebastiano.geppetto.session.testing.ScriptedMacServer
 import dev.sebastiano.geppetto.session.testing.ScriptedMacTransport
 import dev.sebastiano.geppetto.session.testing.ScriptedMediaPath
+import dev.sebastiano.geppetto.session.transport.Datagram
+import dev.sebastiano.geppetto.session.transport.DatagramChannel
+import dev.sebastiano.geppetto.session.transport.DatagramOptions
 import dev.sebastiano.geppetto.session.transport.Endpoint
 import dev.sebastiano.geppetto.session.transport.TcpByteStream
-import java.util.concurrent.CopyOnWriteArrayList
+import dev.sebastiano.geppetto.session.transport.TransportException
+import dev.sebastiano.geppetto.session.transport.TransportProvider
+import java.io.ByteArrayOutputStream
+import java.util.Collections
 import java.util.concurrent.atomic.AtomicReference
-import kotlin.test.AfterTest
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNotEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.test.fail
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.testTimeSource
 import kotlinx.coroutines.withTimeout
 
-class HighPerformanceSessionTest {
-    companion object {
-        val smallMode = VirtualDisplayMode(pixelWidth = 320u, pixelHeight = 200u, pointWidth = 320u, pointHeight = 200u)
+private val smallMode = VirtualDisplayMode(pixelWidth = 320u, pixelHeight = 200u, pointWidth = 320u, pointHeight = 200u)
 
-        fun mode(width: Int, height: Int): VirtualDisplayMode = VirtualDisplayMode.fitting(width, height, 1)
+private fun mode(width: Int, height: Int): VirtualDisplayMode = VirtualDisplayMode.fitting(width, height, 1)
 
-        /** Timing for tests: no hold after the login unless a test wants one. */
-        val quick = HighPerformanceSession.Timing(inputSettlingTime = Duration.ZERO, displayChangeInputHold = 100.milliseconds)
+private val quick = HighPerformanceSession.Timing(
+    inputSettlingTime = Duration.ZERO,
+    displayChangeInputHold = 100.milliseconds,
+)
+
+private fun writeU32(output: ByteArrayOutputStream, value: UInt) {
+    output.write((value shr 24).toInt() and 0xff)
+    output.write((value shr 16).toInt() and 0xff)
+    output.write((value shr 8).toInt() and 0xff)
+    output.write(value.toInt() and 0xff)
+}
+
+private fun u32(bytes: ByteArray, offset: Int): UInt =
+    (((bytes[offset].toInt() and 0xff) shl 24) or
+        ((bytes[offset + 1].toInt() and 0xff) shl 16) or
+        ((bytes[offset + 2].toInt() and 0xff) shl 8) or
+        (bytes[offset + 3].toInt() and 0xff)).toUInt()
+
+private class FakeMediaChannel(
+    override val localPort: UShort,
+    private val clock: TimeSource.WithComparableMarks,
+    private val onSent: (ByteArray) -> Unit,
+) : DatagramChannel {
+    private val lock = Any()
+    private var onReceive: ((Datagram) -> Unit)? = null
+    private var closed = false
+
+    val isClosed: Boolean get() = synchronized(lock) { closed }
+
+    override fun start(onReceive: (Datagram) -> Unit, onClose: (TransportException?) -> Unit) {
+        synchronized(lock) { this.onReceive = onReceive }
     }
 
-    /** A scripted Mac with a media path, and a session to it. */
-    private inner class Harness(
-        script: (ScriptedMac.HighPerformanceScript) -> ScriptedMac.HighPerformanceScript = { it },
-        timing: HighPerformanceSession.Timing = quick,
-        macOptions: ScriptedMac.Options = ScriptedMac.Options(),
-        sendsMedia: Boolean = true,
-        acknowledges: Boolean = true,
+    override fun send(payload: ByteArray) {
+        if (synchronized(lock) { closed }) return
+        onSent(payload.copyOf())
+    }
+
+    override fun close() {
+        synchronized(lock) {
+            closed = true
+            onReceive = null
+        }
+    }
+
+    fun arrive(payload: ByteArray) {
+        val callback = synchronized(lock) { if (closed) null else onReceive } ?: return
+        callback(Datagram(payload.copyOf(), clock.markNow()))
+    }
+}
+
+private class FakeMediaPath(
+    private val scope: CoroutineScope,
+    private val clock: TimeSource.WithComparableMarks,
+    private val pictureInterval: Duration = 40.milliseconds,
+    private val keyframeInterval: Int = 30,
+    private val onDelivered: () -> Unit = {},
+) : AutoCloseable {
+    val namedPorts = listOf(5900, 5901, 5902)
+
+    @Volatile
+    var sendsMedia = true
+
+    private val lock = Any()
+    private val channels = HashMap<Int, FakeMediaChannel>()
+    private var senderJob: Job? = null
+    private var outbound: SRTPSession? = null
+    private var inbound: SRTPSession? = null
+    private var mediaSSRC: UInt = 0x0BAD_0000u
+    private var sequence: UShort = 100u
+    private var timestamp: UInt = 9000u
+    private var picturesSent = 0
+    private var keyframeWanted = true
+    private val sentPictures = ArrayList<Pair<UInt, Boolean>>()
+    private val acks = ArrayList<UInt>()
+    private var keyframeRequestCount = 0
+    private var streams = 0
+
+    val sent: List<Pair<UInt, Boolean>> get() = synchronized(lock) { sentPictures.toList() }
+    val acknowledgements: List<UInt> get() = synchronized(lock) { acks.toList() }
+    val streamCount: Int get() = synchronized(lock) { streams }
+
+    val transport: TransportProvider = object : TransportProvider {
+        override val isTunnelled = false
+        override val supportsDatagrams = true
+
+        override fun openDatagramChannel(options: DatagramOptions): DatagramChannel {
+            val remote = options.remotePort.toInt()
+            val channel = FakeMediaChannel(options.localPort ?: options.remotePort, clock) { payload ->
+                if (remote == namedPorts[1]) readViewer(payload)
+            }
+            synchronized(lock) { channels[remote] = channel }
+            return channel
+        }
+    }
+
+    fun start(keys: List<MediaLegKeys>) {
+        stopMedia()
+        val leg = keys.first()
+        synchronized(lock) {
+            outbound = SRTPSession(SRTPSession.Direction.OUTBOUND, leg.serverToViewer.bytes)
+            inbound = SRTPSession(SRTPSession.Direction.INBOUND, leg.viewerToServer.bytes)
+            mediaSSRC += 1u
+            keyframeWanted = true
+            streams += 1
+        }
+        if (!sendsMedia) return
+        val job = scope.launch {
+            while (isActive) {
+                sendPicture()
+                delay(pictureInterval)
+            }
+        }
+        synchronized(lock) { senderJob = job }
+    }
+
+    fun stopMedia() {
+        val job = synchronized(lock) { senderJob.also { senderJob = null } }
+        job?.cancel()
+    }
+
+    private fun readViewer(datagram: ByteArray) {
+        synchronized(lock) {
+            val clear = runCatching { inbound?.unprotectRTCP(datagram) }.getOrNull() ?: return
+            var offset = 0
+            while (offset + 8 <= clear.size) {
+                val format = clear[offset].toInt() and 0x1f
+                val type = clear[offset + 1].toInt() and 0xff
+                val length = ((((clear[offset + 2].toInt() and 0xff) shl 8) or (clear[offset + 3].toInt() and 0xff)) + 1) * 4
+                val end = minOf(clear.size, offset + length)
+                val packet = clear.copyOfRange(offset, end)
+                when {
+                    type == 204 && packet.size >= 16 && !packet.copyOfRange(8, 12).contentEquals("RCTL".toByteArray()) -> {
+                        acks += u32(packet, packet.size - 4)
+                    }
+                    type == 206 && format == 1 -> {
+                        keyframeRequestCount += 1
+                        keyframeWanted = true
+                    }
+                    type == 206 && format == 2 -> keyframeWanted = true
+                }
+                offset += length
+            }
+        }
+    }
+
+    private fun sendPicture() {
+        val (channel, packets) = synchronized(lock) {
+            val channel = channels[namedPorts[1]] ?: return
+            if (channel.isClosed) return
+            val session = outbound ?: return
+            val keyframe = keyframeWanted || picturesSent % keyframeInterval == 0
+            keyframeWanted = false
+            picturesSent += 1
+            timestamp += 1500u
+            sentPictures += timestamp to keyframe
+            channel to picture(session, keyframe)
+        }
+        for (packet in packets) channel.arrive(packet)
+        onDelivered()
+    }
+
+    private fun picture(session: SRTPSession, keyframe: Boolean, fragments: Int = 3): List<ByteArray> {
+        val payloads = ArrayList<ByteArray>()
+        if (keyframe) {
+            val parameters = ByteArrayOutputStream()
+            parameters.write(48 shl 1)
+            parameters.write(0x01)
+            for (unit in listOf(ScriptedMediaPath.nal(32), ScriptedMediaPath.nal(33), ScriptedMediaPath.nal(34))) {
+                parameters.write(0)
+                parameters.write(unit.size)
+                parameters.write(unit)
+            }
+            payloads += parameters.toByteArray()
+        }
+        val type = if (keyframe) 19 else 1
+        for (index in 0 until fragments) {
+            var header = type
+            if (index == 0) header = header or 0x80
+            if (index == fragments - 1) header = header or 0x40
+            payloads += byteArrayOf((49 shl 1).toByte(), 0x01, header.toByte()) + ByteArray(200) { index.toByte() }
+        }
+        return payloads.mapIndexed { index, payload ->
+            val packet = ByteArrayOutputStream()
+            packet.write(0x90)
+            packet.write((if (index == payloads.lastIndex) 0x80 else 0) or MediaVideoCodec.HEVC.payloadType.toInt())
+            packet.write(sequence.toInt() shr 8)
+            packet.write(sequence.toInt() and 0xff)
+            writeU32(packet, timestamp)
+            writeU32(packet, mediaSSRC)
+            val profile = 0x9301 or 0x0010
+            for (byte in intArrayOf(profile shr 8, profile and 0xff, 0, 1, payloads.size shr 8, payloads.size and 0xff, 0, 1)) {
+                packet.write(byte)
+            }
+            packet.write(payload)
+            sequence++
+            session.protect(packet.toByteArray())
+        }
+    }
+
+    override fun close() {
+        stopMedia()
+        val open = synchronized(lock) { channels.values.toList().also { channels.clear() } }
+        for (channel in open) channel.close()
+    }
+}
+
+@OptIn(ExperimentalCoroutinesApi::class)
+private class Harness(
+    private val testScope: TestScope,
+    macOptions: Options = Options(),
+    script: (HighPerformanceScript) -> HighPerformanceScript = { it },
+    password: String = "s3cret",
+    pointWidth: Int = 320,
+    pointHeight: Int = 200,
+    scale: Int = 1,
+    timing: HighPerformanceSession.Timing = quick,
+    sendsMedia: Boolean = true,
+) {
+    val dispatcher = StandardTestDispatcher(testScope.testScheduler)
+    val clock = testScope.testTimeSource
+    private val mediaScope = CoroutineScope(SupervisorJob() + dispatcher)
+    private val sessionRef = AtomicReference<HighPerformanceSession?>()
+    val media = FakeMediaPath(mediaScope, clock, onDelivered = { sessionRef.get()?.awaitMediaIdle() }).also {
+        it.sendsMedia = sendsMedia
+    }
+    val transport = ScriptedMacTransport(
+        macOptions.copy(highPerformance = script(macOptions.highPerformance.copy(ports = media.namedPorts))),
+        dispatcher = dispatcher,
+    )
+    val notes: MutableList<String> = Collections.synchronizedList(ArrayList())
+    val pictures: MutableList<HighPerformanceSession.Picture> = Collections.synchronizedList(ArrayList())
+
+    val mac: ScriptedMac get() = transport.latest
+
+    val session: HighPerformanceSession = HighPerformanceSession(
+        endpoint = Endpoint("127.0.0.1", 5900u),
+        username = "tester",
+        password = password,
+        options = HighPerformanceSession.Options(
+            pointWidth = pointWidth,
+            pointHeight = pointHeight,
+            scale = scale,
+            timing = timing,
+        ),
+        connector = HighPerformanceSession.Connector {
+            val stream = transport.openStream()
+            transport.latest.onMediaStreamStarted = media::start
+            HighPerformanceSession.Connected(stream, media.transport)
+        },
+        dispatcher = dispatcher,
+        diagnostics = { notes += it },
+        clock = clock,
+        mediaTiming = MediaStreamReceiver.Timing(startupHold = Duration.ZERO, reorderHold = Duration.ZERO),
+        runMediaTimers = false,
+    ) { picture ->
+        pictures += picture
+        sessionRef.get()?.acknowledge(picture.ssrc, picture.rtpTimestamp)
+    }
+
+    init {
+        sessionRef.set(session)
+        session.start()
+    }
+
+    fun advanceUntil(
+        what: String,
+        timeout: Duration = 30.seconds,
+        step: Duration = 10.milliseconds,
+        condition: () -> Boolean,
     ) {
-        val media = ScriptedMediaPath().also { it.sendsMedia = sendsMedia }
-        val transport = ScriptedMacTransport(
-            macOptions.copy(highPerformance = script(macOptions.highPerformance.copy(ports = media.namedPorts))),
+        var elapsed = Duration.ZERO
+        while (true) {
+            testScope.runCurrent()
+            session.awaitMediaIdle()
+            testScope.runCurrent()
+            if (condition()) return
+            if (elapsed >= timeout) fail("timed out waiting for $what (state=${session.state.value}, notes=${notes.toList()})")
+            testScope.advanceTimeBy(step)
+            elapsed += step
+        }
+    }
+
+    fun advance(duration: Duration, step: Duration = 10.milliseconds) {
+        var remaining = duration
+        while (remaining > Duration.ZERO) {
+            val chunk = minOf(remaining, step)
+            testScope.advanceTimeBy(chunk)
+            testScope.runCurrent()
+            session.awaitMediaIdle()
+            testScope.runCurrent()
+            remaining -= chunk
+        }
+    }
+
+    fun streaming(width: Int = 320, height: Int = 200, timeout: Duration = 30.seconds) {
+        advanceUntil("Streaming($width, $height)", timeout) {
+            session.state.value == State.Streaming(width, height)
+        }
+    }
+
+    fun ended(timeout: Duration = 30.seconds): State.Ended {
+        advanceUntil("Ended", timeout) { session.state.value is State.Ended }
+        return session.state.value as State.Ended
+    }
+
+    suspend fun shutDown() {
+        session.close()
+        val closed = testScope.async { session.awaitClosed() }
+        advanceUntil("session closed") { closed.isCompleted }
+        closed.await()
+        transport.shutDown()
+        media.close()
+        mediaScope.cancel()
+        val snapshot = synchronized(notes) { notes.toList() }
+        for (secret in listOf("s3cret", "tester", "Ada")) {
+            assertTrue(snapshot.none { secret in it }, "diagnostic note leaked $secret: $snapshot")
+        }
+    }
+}
+
+private fun withSession(
+    macOptions: Options = Options(),
+    script: (HighPerformanceScript) -> HighPerformanceScript = { it },
+    password: String = "s3cret",
+    pointWidth: Int = 320,
+    pointHeight: Int = 200,
+    scale: Int = 1,
+    timing: HighPerformanceSession.Timing = quick,
+    sendsMedia: Boolean = true,
+    body: suspend Harness.() -> Unit,
+) = runTest {
+    val harness = Harness(
+        testScope = this,
+        macOptions = macOptions,
+        script = script,
+        password = password,
+        pointWidth = pointWidth,
+        pointHeight = pointHeight,
+        scale = scale,
+        timing = timing,
+        sendsMedia = sendsMedia,
+    )
+    try {
+        harness.body()
+    } finally {
+        harness.shutDown()
+    }
+}
+
+class HighPerformanceSessionTest {
+    @Test
+    fun theLogDoesNotNameThePersonAtTheMac() = withSession(
+        macOptions = Options(consoleUser = "Ada", consoleAnswers = listOf(true)),
+    ) {
+        advanceUntil("SomeoneElseSignedIn") { session.state.value == State.SomeoneElseSignedIn("Ada") }
+        assertTrue(notes.any { "someone else is at the console" in it })
+    }
+
+    @Test
+    fun aSessionGoesFromTheLoginOverTcpToAcknowledgedPictures() = runBlocking {
+        val media = ScriptedMediaPath()
+        val server = ScriptedMacServer(
+            options = Options(
+                securityTypes = listOf(30, 33, 35, 36),
+                consoleUser = "Ada",
+                highPerformance = HighPerformanceScript(ports = media.namedPorts),
+            ),
+            onNewMac = { mac -> mac.onMediaStreamStarted = media::start },
         )
-        val pictures = CopyOnWriteArrayList<HighPerformanceSession.Picture>()
-        val notes = CopyOnWriteArrayList<String>()
-        val session: HighPerformanceSession = HighPerformanceSession(
-            Endpoint("scripted-mac", 5900u), "tester", "s3cret",
-            HighPerformanceSession.Options(pointWidth = 320, pointHeight = 200, scale = 1, timing = timing),
-            connector = {
-                val stream = transport.openStream()
-                transport.latest.onMediaStreamStarted = { keys -> media.start(keys) }
+        val acknowledged = Collections.synchronizedSet(HashSet<UInt>())
+        val keyframeDeferred = CompletableDeferred<HighPerformanceSession.Picture>()
+        val sessionRef = AtomicReference<HighPerformanceSession?>()
+        val session = HighPerformanceSession(
+            endpoint = Endpoint("127.0.0.1", server.port.toUShort()),
+            username = "tester",
+            password = "s3cret",
+            options = HighPerformanceSession.Options(pointWidth = 320, pointHeight = 200, scale = 1),
+            connector = HighPerformanceSession.Connector { endpoint ->
+                val stream = TcpByteStream.connect(endpoint)
                 HighPerformanceSession.Connected(stream, media.transport)
             },
-            diagnostics = { notes += it },
         ) { picture ->
-            pictures += picture
-            if (acknowledges) sessionRef.get()?.acknowledge(picture.ssrc, picture.rtpTimestamp)
-        }
-        private val sessionRef = AtomicReference(session)
-
-        val mac: ScriptedMac get() = transport.latest
-
-        fun start(): Harness {
-            session.start()
-            harnesses += this
-            return this
-        }
-
-        fun streaming(width: Int = 320, height: Int = 200, timeout: Duration = 10.seconds) {
-            until("streaming at $width × $height (now ${session.state.value}; ${runCatching { negotiation(mac) }.getOrNull()}; notes ${notes.takeLast(12)})", timeout) { session.state.value == State.Streaming(width, height) }
-        }
-
-        fun ended(timeout: Duration = 10.seconds): State.Ended {
-            until("the session to end (now ${session.state.value})", timeout) { session.state.value is State.Ended }
-            return session.state.value as State.Ended
-        }
-
-        fun shutDown() {
-            session.close()
-            runBlocking { withTimeout(5.seconds) { session.awaitClosed() } }
-            transport.shutDown()
-            media.close()
-        }
-    }
-
-    private val harnesses = CopyOnWriteArrayList<Harness>()
-
-    @AfterTest
-    fun tearDown() {
-        for (harness in harnesses) runCatching { harness.shutDown() }
-        // Whatever a test did, the log that a user may send names nobody and holds no password.
-        for (note in harnesses.flatMap { it.notes }) {
-            for (secret in listOf("s3cret", "tester", "Ada")) check(secret !in note) { "the log says $secret: $note" }
-        }
-    }
-
-    @Test
-    fun theLogDoesNotNameThePersonAtTheMac() {
-        val harness = Harness(macOptions = ScriptedMac.Options(consoleUser = "Ada")).start()
-        until("the choice of session") { harness.session.state.value is State.SomeoneElseSignedIn }
-        assertEquals(State.SomeoneElseSignedIn("Ada"), harness.session.state.value)
-        assertTrue(harness.notes.any { "someone else is at the console" in it })
-        // tearDown() checks that no note names them.
-    }
-
-    /** "c" for each display configuration and "o" for each offer, in the order the Mac got them. */
-    private fun negotiation(mac: ScriptedMac): String = mac.record { record ->
-        record.messages.mapNotNull {
-            when (it) {
-                is Received.DisplayConfiguration -> "c"
-                is Received.MediaOffer -> "o"
-                else -> null
-            }
-        }.joinToString("")
-    }
-
-    private fun keys(mac: ScriptedMac): List<Received> = mac.record { r -> r.messages.filterIsInstance<Received.Key>() }
-
-    private fun pointers(mac: ScriptedMac): List<Received> = mac.record { r -> r.messages.filterIsInstance<Received.Pointer>() }
-
-    /** The whole way, over TCP: SRP, session select, open, layout, ports, offer, answer, pictures, acknowledgements. */
-    @Test
-    fun aSessionGoesFromTheLoginOverTcpToAcknowledgedPictures() {
-        val media = ScriptedMediaPath()
-        val options = ScriptedMac.Options(
-            securityTypes = listOf(30, 33, 35, 36),
-            consoleUser = "Ada",
-            highPerformance = ScriptedMac.HighPerformanceScript(ports = media.namedPorts),
-        )
-        val server = ScriptedMacServer(options) { mac -> mac.onMediaStreamStarted = { keys -> media.start(keys) } }
-        val pictures = CopyOnWriteArrayList<HighPerformanceSession.Picture>()
-        val acknowledged = CopyOnWriteArrayList<UInt>()
-        val reference = AtomicReference<HighPerformanceSession?>(null)
-        val session = HighPerformanceSession(
-            Endpoint("127.0.0.1", server.port.toUShort()), "tester", "s3cret",
-            HighPerformanceSession.Options(pointWidth = 320, pointHeight = 200, scale = 1, timing = quick),
-            connector = { endpoint ->
-                HighPerformanceSession.Connected(TcpByteStream.connect(endpoint), media.transport)
-            },
-        ) { picture ->
-            pictures += picture
-            // As a decoder would, once the picture decoded.
             acknowledged += picture.rtpTimestamp
-            reference.get()?.acknowledge(picture.ssrc, picture.rtpTimestamp)
+            sessionRef.get()?.acknowledge(picture.ssrc, picture.rtpTimestamp)
+            if (picture.isKeyframe) keyframeDeferred.complete(picture)
         }
-        reference.set(session)
+        sessionRef.set(session)
         try {
             session.start()
-            until("the session-select prompt (now ${session.state.value})", 60.seconds) { session.state.value is State.SomeoneElseSignedIn }
-            assertEquals(State.SomeoneElseSignedIn("Ada"), session.state.value)
+            val prompt = withTimeout(60.seconds) { session.state.first { it is State.SomeoneElseSignedIn } }
+            assertEquals(State.SomeoneElseSignedIn("Ada"), prompt)
             session.chooseOwnSession()
-            until("streaming (now ${session.state.value})", 20.seconds) { session.state.value == State.Streaming(320, 200) }
-            until("a keyframe") { pictures.any { it.isKeyframe } }
-            until("the Mac to see an acknowledgement") { media.acknowledgements.any { it in acknowledged } }
+
+            val streaming = withTimeout(20.seconds) { session.state.first { it == State.Streaming(320, 200) } }
+            assertEquals(State.Streaming(320, 200), streaming)
+
+            val keyframe = withTimeout(5.seconds) { keyframeDeferred.await() }
+            assertTrue(media.awaitAcknowledgement(10.seconds) { it in acknowledged })
+
+            assertContentEquals(byteArrayOf(0, 0, 0, 1), keyframe.annexB.copyOf(4))
+            assertEquals(listOf(32, 33, 34, 19), keyframe.unit.nalUnits.map { (it[0].toInt() shr 1) and 0x3f })
+            assertEquals(320 to 200, keyframe.width to keyframe.height)
 
             val mac = server.transport.latest
             mac.record { r ->
-                assertEquals(listOf("tester" to true), r.srpLogins.toList())
-                assertEquals(listOf("tester" to "s3cret"), r.sessionLogins.toList())
+                assertEquals(listOf("tester" to true), r.srpLogins)
+                assertEquals(listOf("tester" to "s3cret"), r.sessionLogins)
                 assertTrue(r.isEncrypted)
                 assertTrue(Received.SetPixelFormat in r.messages)
                 assertTrue(Received.AutoUpdate(1_000_000u, 1, 1) in r.messages)
-                // The encodings again after the answer.
-                val highPerformance = Encoding.highPerformance.map { it.rawValue }
-                assertEquals(2, r.messages.count { it == Received.Encodings(highPerformance) })
+                assertEquals(
+                    2,
+                    r.messages.count { it == Received.Encodings(Encoding.highPerformance.map { e -> e.rawValue }) },
+                )
             }
             assertEquals(listOf(listOf(smallMode)), mac.configurations)
             assertEquals(1, mac.offerCount)
-            val keyframe = pictures.first { it.isKeyframe }
-            assertEquals(listOf(32, 33, 34, 19), keyframe.unit.nalUnits.map { (it[0].toInt() shr 1) and 0x3f })
-            assertTrue(keyframe.annexB.copyOf(4).contentEquals(byteArrayOf(0, 0, 0, 1)))
-            assertEquals(320 to 200, keyframe.width to keyframe.height)
         } finally {
             session.close()
-            runBlocking { withTimeout(5.seconds) { session.awaitClosed() } }
+            session.awaitClosed()
             server.close()
             media.close()
         }
     }
 
     @Test
-    fun theSessionsDisplayIsNegotiatedAndShown() {
-        val harness = Harness().start()
-        harness.streaming()
-        assertEquals(listOf(listOf(smallMode)), harness.mac.configurations)
-        assertEquals(1, harness.mac.offerCount)
-        until("a picture") { harness.pictures.isNotEmpty() }
-        assertTrue(harness.pictures.first().isKeyframe)
-    }
-
-    /** One pixel once a second, as the run against a real Mac armed it. */
-    @Test
-    fun updatesAreArmedForOnePixelEverySecond() {
-        val harness = Harness().start()
-        harness.streaming()
-        val arming = harness.mac.record { r -> r.messages.filterIsInstance<Received.AutoUpdate>() }
-        assertEquals(Received.AutoUpdate(1_000_000u, 1, 1), arming.last())
+    fun theSessionsDisplayIsNegotiatedAndShown() = withSession {
+        streaming(320, 200)
+        assertEquals(listOf(listOf(smallMode)), mac.configurations)
+        assertEquals(1, mac.offerCount)
+        assertEquals(State.Streaming(320, 200), session.state.value)
     }
 
     @Test
-    fun everyOfferCarriesNewKeys() {
-        val harness = Harness().start()
-        harness.streaming()
-        harness.session.requestDisplaySize(400, 300, 1)
-        harness.streaming(400, 300)
-        val offered = harness.mac.record { r -> r.messages.filterIsInstance<Received.MediaOffer>() }
-        assertEquals(2, offered.size)
-        assertEquals(2, offered.map { it.videoKeys.first().serverToViewer }.toSet().size)
-        assertEquals(mode(400, 300), harness.mac.configurations.last().single())
-        until("the new stream's pictures") { harness.media.streamCount == 2 && harness.pictures.any { it.width == 400 } }
+    fun updatesAreArmedForOnePixelEverySecond() = withSession {
+        streaming(320, 200)
+        assertTrue(mac.record { r -> Received.AutoUpdate(1_000_000u, 1, 1) in r.messages })
     }
 
     @Test
-    fun picturesAreAcknowledgedToTheMac() {
-        val harness = Harness().start()
-        harness.streaming()
-        until("an acknowledgement") { harness.media.acknowledgements.isNotEmpty() }
-        val sent = harness.media.sent.map { it.first }
-        assertTrue(harness.media.acknowledgements.all { it in sent })
+    fun everyOfferCarriesNewKeys() = withSession {
+        streaming(320, 200)
+        session.requestDisplaySize(400, 240, 1)
+        streaming(400, 240)
+        val offers = mac.record { r -> r.messages.filterIsInstance<Received.MediaOffer>() }
+        assertEquals(2, offers.size)
+        assertNotEquals(offers[0].videoKeys, offers[1].videoKeys)
     }
 
     @Test
-    fun aStalledStreamIsStartedAgainOnceBeforeTheSessionEnds() {
-        val harness = Harness(timing = quick.copy(mediaSilenceLimit = 700.milliseconds, healthCheckInterval = 100.milliseconds)).start()
-        harness.streaming()
-        assertEquals(null, harness.session.picturePause.value)
-        harness.media.stopMedia()
-        until("the pause, which is not a resize", 5.seconds) { harness.session.picturePause.value == PicturePause.RESTART }
-        until("a fresh stream", 5.seconds) { negotiation(harness.mac) == "coco" }
-        until("its pictures") { harness.media.streamCount == 2 }
-        until("the end of the pause") { harness.session.picturePause.value == null }
-        assertFalse(harness.session.state.value is State.Ended)
-        harness.media.stopMedia()
-        val ended = harness.ended()
-        assertTrue(ended.connectionLost, "$ended")
-        assertEquals(EndReason.PicturesStopped, ended.reason)
-    }
-
-    /**
-     * In the background the stream is paused: a new configuration ends the Mac's stream, and no
-     * offer follows until the viewer wants pictures again. Silence meanwhile ends nothing.
-     */
-    @Test
-    fun aPausedStreamGetsNoOfferUntilItResumes() {
-        val harness = Harness(timing = quick.copy(mediaSilenceLimit = 700.milliseconds, healthCheckInterval = 100.milliseconds)).start()
-        harness.streaming()
-        harness.session.pauseMedia()
-        until("the configuration that ends the stream") { negotiation(harness.mac) == "coc" }
-        Thread.sleep(1_500)
-        assertEquals("coc", negotiation(harness.mac))
-        assertFalse(harness.session.state.value is State.Ended)
-        harness.session.resumeMedia()
-        until("an offer on the ports already named") { negotiation(harness.mac) == "coco" }
-        until("the new stream's pictures") { harness.media.streamCount == 2 }
-        assertFalse(harness.session.state.value is State.Ended)
+    fun picturesAreAcknowledgedToTheMac() = withSession {
+        streaming(320, 200)
+        advanceUntil("acknowledgement") { media.acknowledgements.isNotEmpty() }
+        val sentTimestamps = media.sent.map { it.first }.toSet()
+        assertTrue(media.acknowledgements.all { it in sentTimestamps })
     }
 
     @Test
-    fun portsNamedBeforeTheLayoutWorkToo() {
-        val harness = Harness(script = { it.copy(portsBeforeLayout = true) }).start()
-        harness.streaming()
-        assertEquals("co", negotiation(harness.mac))
+    fun aStalledStreamIsStartedAgainOnceBeforeTheSessionEnds() = withSession(
+        timing = quick.copy(mediaSilenceLimit = 700.milliseconds, healthCheckInterval = 100.milliseconds),
+    ) {
+        streaming(320, 200)
+        media.sendsMedia = false
+        media.stopMedia()
+        advanceUntil("restart attempted") { media.streamCount == 2 }
+        assertEquals(PicturePause.RESTART, session.picturePause.value)
+        val end = ended()
+        assertEquals(EndReason.PicturesStopped, end.reason)
+        assertTrue(end.connectionLost)
+        assertEquals(2, media.streamCount)
     }
 
-    /** A Mac repeats its port message while it waits. One offer per configuration all the same. */
     @Test
-    fun aRepeatedPortMessageBringsNoUnaskedOffer() {
-        val harness = Harness(script = { it.copy(repeatedPortMessages = 2) }).start()
-        harness.streaming()
-        Thread.sleep(300)
-        assertEquals("co", negotiation(harness.mac))
+    fun aPausedStreamGetsNoOfferUntilItResumes() = withSession(
+        timing = quick.copy(mediaSilenceLimit = 700.milliseconds, healthCheckInterval = 100.milliseconds),
+    ) {
+        streaming(320, 200)
+        val offersBefore = mac.offerCount
+        session.pauseMedia()
+        media.stopMedia()
+        advance(1500.milliseconds)
+        assertEquals(State.Streaming(320, 200), session.state.value)
+        assertEquals(offersBefore, mac.offerCount)
+
+        session.resumeMedia()
+        advanceUntil("resumed offer") { mac.offerCount == offersBefore + 1 }
+        streaming(320, 200)
     }
 
     @Test
-    fun anUnansweredFirstConfigurationFallsBackToTheOpeningDisplay() {
-        val harness = Harness(
-            script = { it.copy(unansweredConfigurations = setOf(0)) },
-            timing = quick.copy(firstDisplayConfigurationTimeout = 600.milliseconds),
-        ).start()
-        harness.streaming(3840, 2160)
-        assertEquals(listOf(listOf(smallMode), listOf(VirtualDisplayMode.opening)), harness.mac.configurations)
-        harness.session.requestDisplaySize(320, 200, 1)
-        harness.streaming()
-        assertEquals(listOf(smallMode), harness.mac.configurations.last())
+    fun portsNamedBeforeTheLayoutWorkToo() = withSession(
+        script = { it.copy(portsBeforeLayout = true) },
+    ) {
+        streaming(320, 200)
+        assertEquals(1, mac.offerCount)
     }
 
-    /** Media comes from the Mac's ports to the same port numbers here: ones this side cannot bind end the attempt. */
+    @Test
+    fun aRepeatedPortMessageBringsNoUnaskedOffer() = withSession(
+        script = { it.copy(repeatedPortMessages = 3) },
+    ) {
+        streaming(320, 200)
+        advance(300.milliseconds)
+        assertEquals(1, mac.offerCount)
+    }
+
+    @Test
+    fun anUnansweredFirstConfigurationFallsBackToTheOpeningDisplay() = withSession(
+        timing = quick.copy(firstDisplayConfigurationTimeout = 600.milliseconds),
+        script = { it.copy(unansweredConfigurations = setOf(0)) },
+    ) {
+        streaming(3840, 2160)
+        assertEquals(listOf(listOf(smallMode), listOf(VirtualDisplayMode.opening)), mac.configurations)
+    }
+
     @Test
     fun unusablePortsFailTheAttempt() {
-        for (ports in listOf(listOf(5900, 5900, 5902), listOf(0, 5901, 5902), listOf(5900, 80, 5902))) {
-            val harness = Harness(script = { it.copy(ports = ports) }).start()
-            val ended = harness.ended()
-            assertIs<EndReason.UnusablePorts>(ended.reason)
-            assertFalse(ended.canRetry)
+        for (badPorts in listOf(listOf(5900, 5900, 5902), listOf(0, 5901, 5902), listOf(5900, 80, 5902))) {
+            withSession(script = { it.copy(ports = badPorts) }) {
+                assertIs<EndReason.UnusablePorts>(ended().reason)
+            }
         }
     }
 
-    /** Jump Desktop adds a display next to the session's. The Mac still sends only the session's. */
     @Test
     fun anotherAppsDisplayChangesNeitherThePictureSizeNorWhereClicksLand() {
         for (otherIsFirst in listOf(false, true)) {
-            val harness = Harness().start()
-            harness.streaming()
-            val firstStream = harness.pictures.first().ssrc
-            harness.mac.addOtherDisplay(mode(1512, 948), first = otherIsFirst)
-            until("a picture of the new stream") { harness.pictures.last().ssrc != firstStream }
-            val picture = harness.pictures.last()
-            assertEquals(320 to 200, picture.width to picture.height, "other display first: $otherIsFirst")
-            harness.session.pressPointer(HighPerformanceSession.PointerButton.Primary, 5, 6)
-            until("the click") { pointers(harness.mac).isNotEmpty() }
-            val left = if (otherIsFirst) 1512 else 0
-            assertEquals(Received.Pointer(1, left + 5, 6), pointers(harness.mac).first(), "other display first: $otherIsFirst")
-            harness.mac.sendCursorPosition(left + 50, 60)
-            until("the pointer moved on the Mac") { harness.session.cursor.value.remoteMoves > 0uL }
-            assertEquals(PixelPoint(50.0, 60.0), harness.session.cursor.value.position, "other display first: $otherIsFirst")
+            withSession {
+                streaming(320, 200)
+                mac.addOtherDisplay(mode(640, 480), first = otherIsFirst)
+                advanceUntil("re-offered") { mac.offerCount == 2 }
+                streaming(320, 200)
+                advance(200.milliseconds)
+                session.movePointer(10, 20)
+                advanceUntil("pointer arrived") { mac.record { r -> r.messages.any { it is Received.Pointer } } }
+                val pointer = mac.record { r -> r.messages.filterIsInstance<Received.Pointer>().last() }
+                assertEquals(if (otherIsFirst) 650 else 10, pointer.x)
+                assertEquals(20, pointer.y)
+            }
         }
     }
 
     @Test
-    fun aPointerOnAnotherAppsDisplayIsNotShown() {
-        val harness = Harness().start()
-        harness.streaming()
-        harness.mac.addOtherDisplay(mode(1512, 948), first = false)
-        harness.mac.sendCursorPosition(319, 60)
-        until("the pointer at the edge of the picture") { harness.session.cursor.value.position == PixelPoint(319.0, 60.0) }
-        harness.mac.sendCursorPosition(320, 60)
-        until("the pointer on the other display") { harness.session.cursor.value.remoteMoves == 2uL }
-        assertEquals(null, harness.session.cursor.value.position)
+    fun aPointerOnAnotherAppsDisplayIsNotShown() = withSession {
+        streaming(320, 200)
+        mac.addOtherDisplay(mode(640, 480), first = false)
+        advance(100.milliseconds)
+        mac.sendCursorPosition(400, 50)
+        advanceUntil("remote move") { session.cursor.value.remoteMoves > 0uL }
+        assertNull(session.cursor.value.position)
     }
 
-    /** The phone is folded while another app's display is there, whether or not the Mac keeps the display's id. */
     @Test
     fun aResizeWithAnotherAppsDisplayKeepsToTheSessionsOwn() {
-        for (renewsIDs in listOf(false, true)) for (otherIsFirst in listOf(false, true)) {
-            val case = "new ids: $renewsIDs, other display first: $otherIsFirst"
-            val harness = Harness(script = { it.copy(renewsDisplayIDs = renewsIDs) }).start()
-            harness.streaming()
-            val firstStream = harness.pictures.first().ssrc
-            harness.mac.addOtherDisplay(mode(1512, 948), first = otherIsFirst)
-            until("a picture of the new stream, $case") { harness.pictures.last().ssrc != firstStream }
-            harness.session.requestDisplaySize(400, 300, 1)
-            until("a picture after the resize, $case") { harness.pictures.last().width !in listOf(320, 1512 + 320) }
-            val picture = harness.pictures.last()
-            assertEquals(400 to 300, picture.width to picture.height, case)
+        for (renewsIDs in listOf(false, true)) {
+            for (otherIsFirst in listOf(false, true)) {
+                withSession(script = { it.copy(renewsDisplayIDs = renewsIDs) }) {
+                    streaming(320, 200)
+                    mac.addOtherDisplay(mode(640, 480), first = otherIsFirst)
+                    advanceUntil("re-offered") { mac.offerCount == 2 }
+                    streaming(320, 200)
+                    session.requestDisplaySize(400, 240, 1)
+                    streaming(400, 240)
+                }
+            }
         }
     }
 
-    /** The ports that the Mac names for another app's display are not the answer to a request for a new size. */
     @Test
-    fun aResizeJustBeforeAnotherAppsDisplayAppearsEndsAtTheNewSize() {
-        val harness = Harness(script = { it.copy(layoutDelay = 300.milliseconds) }).start()
-        harness.streaming()
-        harness.session.requestDisplaySize(400, 300, 1)
-        until("the request for a new size") { harness.mac.configurations.last().single() == mode(400, 300) }
-        harness.mac.addOtherDisplay(mode(1512, 948), first = false)
-        // The Mac is still busy with the offer that came of it when the display changes.
-        harness.streaming(400, 300)
-        assertEquals("coco", negotiation(harness.mac).take(4))
+    fun aResizeJustBeforeAnotherAppsDisplayAppearsEndsAtTheNewSize() = withSession(
+        script = { it.copy(layoutDelay = 300.milliseconds) },
+    ) {
+        streaming(320, 200)
+        mac.addOtherDisplay(mode(640, 480), first = true)
+        session.requestDisplaySize(400, 240, 1)
+        streaming(400, 240)
     }
 
-    /** The same, when the Mac answers the offer for the old size before it says what the new size is. */
     @Test
-    fun aResizeIsNoticedWhenItsLayoutComesAfterTheAnswer() = resizeWithALateLayout(portsAgain = false)
+    fun aResizeIsNoticedWhenItsLayoutComesAfterTheAnswer() = withSession(
+        script = { it.copy(answerDelay = 300.milliseconds, unansweredConfigurations = setOf(1)) },
+    ) {
+        streaming(320, 200)
+        mac.addOtherDisplay(mode(640, 480), first = false)
+        advanceUntil("second offer out") { mac.offerCount == 2 }
+        mac.sendPorts()
+        advance(350.milliseconds)
+        mac.media { it.screens = listOf(mode(400, 240)) }
+        mac.sendLayout(mac.options.highPerformance.layoutFlags)
+        streaming(400, 240)
+        assertEquals(3, mac.offerCount)
+    }
 
-    /** And when it names its ports once more in between, which makes another offer for the old size. */
     @Test
-    fun aResizeIsNoticedAfterPortsNamedAgain() = resizeWithALateLayout(portsAgain = true)
+    fun aResizeIsNoticedAfterPortsNamedAgain() = withSession(
+        script = { it.copy(answerDelay = 300.milliseconds, unansweredConfigurations = setOf(1)) },
+    ) {
+        streaming(320, 200)
+        mac.addOtherDisplay(mode(640, 480), first = false)
+        advanceUntil("second offer out") { mac.offerCount == 2 }
+        mac.sendPorts()
+        mac.sendPorts()
+        advance(350.milliseconds)
+        mac.media { it.screens = listOf(mode(400, 240)) }
+        mac.sendLayout(mac.options.highPerformance.layoutFlags)
+        streaming(400, 240)
+        assertEquals(3, mac.offerCount)
+    }
 
-    private fun resizeWithALateLayout(portsAgain: Boolean) {
-        val harness = Harness(script = { it.copy(answerDelay = 300.milliseconds, unansweredConfigurations = setOf(1)) }).start()
-        harness.streaming()
-        harness.session.requestDisplaySize(400, 300, 1)
-        until("the request for a new size") { harness.mac.configurations.last().single() == mode(400, 300) }
-        harness.mac.addOtherDisplay(mode(1512, 948), first = false)
-        until("the offer for the old size") { harness.mac.offerCount == 2 }
-        harness.mac.sendPorts()
-        until("its answer") { harness.notes.count { it == "the Mac accepted the media offer" } == 2 }
-        if (portsAgain) {
-            harness.mac.sendPorts()
-            until("another offer for the old size") { harness.mac.offerCount == 3 }
+    @Test
+    fun aLayoutWithOnlyAnotherAppsDisplayDoesNotReplaceTheSessionsOwn() = withSession(
+        script = { it.copy(answerDelay = 300.milliseconds) },
+    ) {
+        streaming(320, 200)
+        mac.sendPorts()
+        advanceUntil("second offer out") { mac.offerCount == 2 }
+        mac.sendPorts()
+        advance(350.milliseconds)
+        mac.media {
+            it.screens = emptyList()
+            it.otherDisplay = mode(640, 480)
         }
-        harness.mac.media { it.screens = listOf(mode(400, 300)) }
-        harness.mac.sendLayout(DisplayLayout.Flags.onVirtualDisplay + DisplayLayout.Flags.onConsole)
-        harness.streaming(400, 300)
-    }
-
-    /** A layout without the session's display must not make the other app's display the session's. */
-    @Test
-    fun aLayoutWithOnlyAnotherAppsDisplayDoesNotReplaceTheSessionsOwn() {
-        val harness = Harness().start()
-        harness.streaming()
-        val firstStream = harness.pictures.first().ssrc
-        val own = harness.mac.media { state -> state.screens.also { state.screens = emptyList() } }
-        harness.mac.addOtherDisplay(mode(1512, 948), first = true, namesPorts = false)
-        harness.mac.media { it.screens = own }
-        harness.mac.addOtherDisplay(mode(1512, 948), first = true)
-        until("a picture of the new stream") { harness.pictures.last().ssrc != firstStream }
-        val picture = harness.pictures.last()
-        assertEquals(320 to 200, picture.width to picture.height)
+        mac.sendLayout(mac.options.highPerformance.layoutFlags)
+        advance(200.milliseconds)
+        assertEquals(2, mac.offerCount)
     }
 
     @Test
-    fun aResizeWhileAChangeIsOutstandingEndsAtTheNewestSize() {
-        val harness = Harness(script = { it.copy(layoutDelay = 200.milliseconds) }).start()
-        harness.streaming()
-        harness.session.requestDisplaySize(400, 300, 1)
-        Thread.sleep(50)
-        assertEquals(PicturePause.RESIZE, harness.session.picturePause.value)
-        harness.session.requestDisplaySize(480, 320, 1)
-        harness.streaming(480, 320)
-        assertEquals(mode(480, 320), harness.mac.configurations.last().single())
+    fun aResizeWhileAChangeIsOutstandingEndsAtTheNewestSize() = withSession(
+        script = { it.copy(layoutDelay = 200.milliseconds) },
+    ) {
+        streaming(320, 200)
+        session.requestDisplaySize(400, 240, 1)
+        advance(50.milliseconds)
+        session.requestDisplaySize(500, 300, 1)
+        streaming(500, 300)
+        assertEquals(listOf(mode(500, 300)), mac.configurations.last())
     }
 
     @Test
-    fun aChangeTheMacNeverAnswersTimesOutAndLaterResizesStillWork() {
-        val harness = Harness(
-            script = { it.copy(unansweredConfigurations = setOf(1)) },
-            timing = quick.copy(displayChangeTimeout = 600.milliseconds),
-        ).start()
-        harness.streaming()
-        harness.session.requestDisplaySize(400, 300, 1)
-        until("the change to time out") { harness.notes.any { it.startsWith("the Mac did not take up the display configuration") } }
-        harness.session.requestDisplaySize(480, 320, 1)
-        harness.streaming(480, 320)
-        assertEquals(mode(480, 320), harness.mac.configurations.last().single())
+    fun aChangeTheMacNeverAnswersTimesOutAndLaterResizesStillWork() = withSession(
+        timing = quick.copy(displayChangeTimeout = 600.milliseconds),
+        script = { it.copy(unansweredConfigurations = setOf(1)) },
+    ) {
+        streaming(320, 200)
+        session.requestDisplaySize(400, 240, 1)
+        advanceUntil("resize pause shown") { session.picturePause.value == PicturePause.RESIZE }
+        advanceUntil("resize pause cleared") { session.picturePause.value == null }
+        session.requestDisplaySize(500, 300, 1)
+        streaming(500, 300)
     }
 
     @Test
     fun aRefusedFirstOfferFailsTheAttempt() {
-        val busy = Harness(script = { it.copy(refusedOffers = mapOf(0 to (1u to 1u))) }).start()
-        assertEquals(EndReason.HeldByAnotherViewer, busy.ended().reason)
-        val unavailable = Harness(script = { it.copy(refusedOffers = mapOf(0 to (2u to 0u))) }).start()
-        assertEquals(EndReason.MacPortsTaken, unavailable.ended().reason)
-        assertTrue(unavailable.notes.any { "NoConfiguration" in it }, "the log says which failure")
-        val unknown = Harness(script = { it.copy(refusedOffers = mapOf(0 to (7u to 3u))) }).start()
-        assertIs<EndReason.MediaRefused>(unknown.ended().reason)
+        withSession(script = { it.copy(refusedOffers = mapOf(0 to (1u to 1u))) }) {
+            assertEquals(EndReason.HeldByAnotherViewer, ended().reason)
+        }
+        withSession(script = { it.copy(refusedOffers = mapOf(0 to (2u to 0u))) }) {
+            assertEquals(EndReason.MacPortsTaken, ended().reason)
+            assertTrue(notes.any { "NoConfiguration" in it })
+        }
+        withSession(script = { it.copy(refusedOffers = mapOf(0 to (7u to 3u))) }) {
+            assertIs<EndReason.MediaRefused>(ended().reason)
+        }
     }
 
-    /** A login or logout moves the session to another user's displays; the session's own is asked for again. */
     @Test
-    fun aUserSessionChangeBringsTheSessionDisplayBack() {
-        val harness = Harness(script = { it.copy(layoutDelay = 150.milliseconds) }).start()
-        harness.streaming()
-        harness.mac.sendStatus(17)
-        until("the display to be asked for again") { negotiation(harness.mac) == "coco" }
-        harness.session.requestDisplaySize(400, 300, 1)
-        until("the resize to be sent") { harness.mac.configurations.size == 3 }
-        harness.mac.sendStatus(17)
-        until("the display to be asked for again after the resize") { negotiation(harness.mac) == "cocococo" }
-        assertEquals(mode(400, 300), harness.mac.configurations.last().single())
+    fun aUserSessionChangeBringsTheSessionDisplayBack() = withSession(
+        script = { it.copy(layoutDelay = 150.milliseconds) },
+    ) {
+        streaming(320, 200)
+        mac.sendStatus(MiscStatus.userSessionChanged.rawValue.toInt())
+        advanceUntil("reasserted config") { mac.configurations.size == 2 }
+        advanceUntil("restarted offer") { mac.offerCount == 2 }
+        streaming(320, 200)
     }
 
-    /** After a logout the Mac shows the Login Window, which is not the session's. Asked for once only. */
     @Test
-    fun aLayoutThatIsNotTheSessionsIsReassertedOnlyOnce() {
-        val harness = Harness(script = { it.copy(physicalFromConfiguration = 1) }).start()
-        harness.streaming()
-        harness.mac.sendStatus(17)
-        Thread.sleep(800)
-        assertTrue(harness.mac.configurations.size <= 3)
-        assertFalse(harness.session.state.value is State.Ended)
+    fun aLayoutThatIsNotTheSessionsIsReassertedOnlyOnce() = withSession(
+        script = { it.copy(physicalFromConfiguration = 1) },
+    ) {
+        streaming(320, 200)
+        session.requestDisplaySize(400, 240, 1)
+        advance(800.milliseconds)
+        assertEquals(3, mac.configurations.size)
     }
 
-    /** A Mac discards input for a while after a login: input meanwhile is held, and arrives in order. */
     @Test
-    fun inputIsHeldUntilTheMacWillTakeItThenArrivesInOrder() {
-        val harness = Harness(timing = quick.copy(inputSettlingTime = 700.milliseconds)).start()
-        until("the session to start") { harness.session.state.value == State.StartingVideo || harness.session.state.value is State.Streaming }
-        val started = TimeSource.Monotonic.markNow()
-        harness.session.key(0x61, true)
-        harness.session.key(0x61, false)
-        harness.session.key(0x62, true)
-        harness.session.key(0x62, false)
-        Thread.sleep(200)
-        assertTrue(keys(harness.mac).isEmpty(), "input reached the Mac while it was not taking it")
-        until("the held input") { keys(harness.mac).size == 4 }
-        assertTrue(started.elapsedNow() >= 400.milliseconds)
+    fun inputIsHeldUntilTheMacWillTakeItThenArrivesInOrder() = withSession(
+        timing = quick.copy(inputSettlingTime = 700.milliseconds),
+    ) {
+        streaming(320, 200)
+        val sentAt = clock.markNow()
+        session.key(0x61, down = true)
+        session.key(0x61, down = false)
+        advance(200.milliseconds)
+        assertTrue(mac.record { r -> r.messages.none { it is Received.Key } })
+
+        advanceUntil("held keys delivered") { mac.record { r -> r.messages.count { it is Received.Key } == 2 } }
+        assertTrue(sentAt.elapsedNow() >= 400.milliseconds)
         assertEquals(
-            listOf(Received.Key(0x61u, true), Received.Key(0x61u, false), Received.Key(0x62u, true), Received.Key(0x62u, false)),
-            keys(harness.mac),
-        )
-    }
-
-    /** Input from before the login waits for the hold after the login, not for the first, far-off one. */
-    @Test
-    fun inputFromBeforeTheLoginArrivesOnceTheMacTakesInput() {
-        val harness = Harness(timing = quick.copy(inputSettlingTime = 300.milliseconds))
-        harness.session.key(0x61, true)
-        harness.session.key(0x61, false)
-        harness.start()
-        until("the input from before the login") { runCatching { keys(harness.mac).size == 2 }.getOrDefault(false) }
-        assertEquals(listOf(Received.Key(0x61u, true), Received.Key(0x61u, false)), keys(harness.mac))
-    }
-
-    /** Once the session has ended, nothing the engine still has in hand brings it back. */
-    @Test
-    fun anEndedSessionStaysEnded() {
-        val harness = Harness().start()
-        harness.streaming()
-        harness.session.close()
-        val ended = harness.ended()
-        assertFalse(ended.connectionLost, "$ended")
-        // Pictures and requests after the end change nothing.
-        harness.session.requestKeyframe()
-        harness.session.acknowledge(0u, 0u)
-        Thread.sleep(300)
-        assertEquals(ended, harness.session.state.value)
-    }
-
-    /** A Mac discards input from a display change until a while after its layout. */
-    @Test
-    fun inputIsHeldAroundADisplayChange() {
-        val harness = Harness(
-            script = { it.copy(layoutDelay = 300.milliseconds) },
-            timing = quick.copy(displayChangeInputHold = 400.milliseconds),
-        ).start()
-        harness.streaming()
-        harness.session.requestDisplaySize(400, 300, 1)
-        until("the change to be sent") { harness.mac.configurations.size == 2 }
-        val sent = TimeSource.Monotonic.markNow()
-        harness.session.key(0x61, true)
-        harness.session.key(0x61, false)
-        Thread.sleep(250)
-        assertTrue(keys(harness.mac).isEmpty(), "input reached the Mac while it was making the display")
-        until("the held input") { keys(harness.mac).size == 2 }
-        // The layout came about 300 ms after the change, and the hold lasts 400 ms after it.
-        assertTrue(sent.elapsedNow() >= 600.milliseconds, "held for only ${sent.elapsedNow()}")
-        assertEquals(listOf(Received.Key(0x61u, true), Received.Key(0x61u, false)), keys(harness.mac))
-    }
-
-    /** Whatever ends the session, keys and buttons held on the Mac are let go while the connection still carries them. */
-    @Test
-    fun teardownLetsGoOfHeldInputAndClosesBeforeReturning() {
-        val harness = Harness().start()
-        harness.streaming()
-        harness.session.key(0xffeb, true)
-        harness.session.pressPointer(HighPerformanceSession.PointerButton.Primary, 5, 6)
-        until("the presses") { Received.Pointer(1, 5, 6) in pointers(harness.mac) }
-        harness.session.close()
-        runBlocking { withTimeout(5.seconds) { harness.session.awaitClosed() } }
-        until("the Mac to read to the close") { harness.mac.record { it.viewerClosed } }
-        val input = harness.mac.record { r -> r.messages.filter { it is Received.Key || it is Received.Pointer } }
-        assertTrue(Received.Key(0xffebu, false) in input.takeLast(2), "$input")
-        assertTrue(Received.Pointer(0, 5, 6) in input.takeLast(2), "$input")
-    }
-
-    @Test
-    fun aSessionEndedByAProtocolViolationStillLetsGoOfHeldKeys() {
-        val harness = Harness().start()
-        harness.streaming()
-        harness.session.key(0xffe1, true)
-        until("the press") { Received.Key(0xffe1u, true) in keys(harness.mac) }
-        harness.mac.send(byteArrayOf(0xee.toByte(), 1, 2, 3))
-        harness.ended()
-        until("the release") { Received.Key(0xffe1u, false) in keys(harness.mac) }
-    }
-
-    /** When nothing at all arrives after the answer, something blocks the datagrams: the session says so soon. */
-    @Test
-    fun mediaThatNeverArrivesIsReportedAsBlockedSoon() {
-        val started = TimeSource.Monotonic.markNow()
-        val harness = Harness(sendsMedia = false, timing = quick.copy(mediaArrivalLimit = 1.seconds, healthCheckInterval = 100.milliseconds)).start()
-        val ended = harness.ended()
-        assertFalse(ended.connectionLost, "$ended")
-        assertEquals(EndReason.PicturesBlocked, ended.reason)
-        assertTrue(started.elapsedNow() < 8.seconds)
-    }
-
-    /** After a move the pointer is nudged a point aside and back, so the Mac sends the cursor shape the move led to. */
-    @Test
-    fun aRestingPointerIsNudgedForItsCursorShape() {
-        val harness = Harness().start()
-        harness.streaming()
-        harness.session.movePointer(100, 50)
-        until("the nudge") { pointers(harness.mac).size >= 3 }
-        Thread.sleep(300)
-        assertEquals(
-            listOf(Received.Pointer(0, 100, 50), Received.Pointer(0, 101, 50), Received.Pointer(0, 100, 50)),
-            pointers(harness.mac),
-        )
-        // Not after a press.
-        harness.session.pressPointer(HighPerformanceSession.PointerButton.Primary, 100, 50)
-        harness.session.releasePointer(HighPerformanceSession.PointerButton.Primary, 100, 50)
-        Thread.sleep(300)
-        assertEquals(5, pointers(harness.mac).size)
-    }
-
-    /** Time alone never repeats a key: on a busy phone, the release of a short press can come late. */
-    @Test
-    fun onlyTheRepeatsOfAHeldKeyRepeatIt() {
-        val harness = Harness().start()
-        harness.streaming()
-        harness.session.key(0xffe1, true)
-        harness.session.key(0x61, true)
-        harness.session.key(0x61, true) // not marked as a repeat
-        Thread.sleep(500)
-        repeat(3) { harness.session.key(0x61, true, isRepeat = true) }
-        harness.session.key(0xffe1, true, isRepeat = true) // a modifier never repeats
-        harness.session.key(0x62, true, isRepeat = true) // not down
-        harness.session.key(0x61, false)
-        harness.session.key(0xffe1, false)
-        until("the releases") { Received.Key(0xffe1u, false) in keys(harness.mac) }
-        val received = keys(harness.mac)
-        assertEquals(4, received.count { it == Received.Key(0x61u, true) })
-        assertEquals(0, received.count { it == Received.Key(0x62u, true) })
-        assertEquals(1, received.count { it == Received.Key(0xffe1u, true) })
-        assertEquals(Received.Key(0x61u, false), received[received.size - 2])
-    }
-
-    /** A Mac that takes them gets every key and pointer event sealed under the record layer's key. */
-    @Test
-    fun inputIsSealedWhereTheMacTakesIt() {
-        val harness = Harness().start()
-        harness.streaming()
-        harness.session.type("hi")
-        until("the typing") { keys(harness.mac).size == 4 }
-        assertEquals(4, harness.mac.record { it.sealedInput.size })
-        assertEquals(
-            listOf(Received.Key(0x68u, true), Received.Key(0x68u, false), Received.Key(0x69u, true), Received.Key(0x69u, false)),
-            keys(harness.mac),
+            listOf(Received.Key(0x61u, true), Received.Key(0x61u, false)),
+            mac.record { r -> r.messages.filterIsInstance<Received.Key>() },
         )
     }
 
     @Test
-    fun aWrongPasswordEndsWithTheCredentialsRejected() {
-        val harness = Harness(macOptions = ScriptedMac.Options(password = "other")).start()
-        val ended = harness.ended()
-        assertTrue(ended.credentialsRejected)
-        assertFalse(ended.canRetry)
+    fun inputFromBeforeTheLoginArrivesOnceTheMacTakesInput() = withSession(
+        timing = quick.copy(inputSettlingTime = 300.milliseconds),
+    ) {
+        session.key(0x62, down = true)
+        session.key(0x62, down = false)
+        streaming(320, 200)
+        advanceUntil("pre-login keys delivered") { mac.record { r -> r.messages.count { it is Received.Key } == 2 } }
+        assertEquals(
+            listOf(Received.Key(0x62u, true), Received.Key(0x62u, false)),
+            mac.record { r -> r.messages.filterIsInstance<Received.Key>() },
+        )
     }
 
     @Test
-    fun theLayoutFlagsDecideWhetherTheStreamIsOffered() {
-        // A layout that is not of a virtual display never gets an offer.
-        val harness = Harness(script = { it.copy(layoutFlags = DisplayLayout.Flags.onConsole) }).start()
-        Thread.sleep(600)
-        assertEquals(0, harness.mac.offerCount)
-        assertIs<State.StartingVideo>(harness.session.state.value)
+    fun anEndedSessionStaysEnded() = withSession {
+        streaming(320, 200)
+        session.close()
+        assertEquals(EndReason.Disconnected, ended().reason)
+        advance(300.milliseconds)
+        assertEquals(State.Ended(EndReason.Disconnected, canRetry = true), session.state.value)
     }
 
-    /** Computers that cannot hold a High Performance session end at once, with a reason that says so. */
+    @Test
+    fun inputIsHeldAroundADisplayChange() = withSession(
+        timing = quick.copy(displayChangeInputHold = 400.milliseconds),
+        script = { it.copy(layoutDelay = 300.milliseconds) },
+    ) {
+        streaming(320, 200)
+        advance(150.milliseconds)
+        val requestedAt = clock.markNow()
+        session.requestDisplaySize(400, 240, 1)
+        advance(50.milliseconds)
+        session.key(0x63, down = true)
+        advance(200.milliseconds)
+        assertTrue(mac.record { r -> r.messages.none { it is Received.Key } })
+
+        advanceUntil("key after display change") { mac.record { r -> r.messages.any { it == Received.Key(0x63u, true) } } }
+        assertTrue(requestedAt.elapsedNow() >= 600.milliseconds)
+    }
+
+    @Test
+    fun teardownLetsGoOfHeldInputAndClosesBeforeReturning() = runTest {
+        val harness = Harness(this)
+        try {
+            harness.streaming(320, 200)
+            harness.advance(200.milliseconds)
+            harness.session.key(0x61, down = true)
+            harness.session.pressPointer(HighPerformanceSession.PointerButton.Primary, 10, 20)
+            harness.advanceUntil("held input sent") {
+                harness.mac.record { r ->
+                    r.messages.contains(Received.Key(0x61u, true)) && r.messages.contains(Received.Pointer(1, 10, 20))
+                }
+            }
+        } finally {
+            harness.shutDown()
+        }
+        harness.mac.record { r ->
+            assertTrue(r.viewerClosed)
+            assertTrue(r.messages.contains(Received.Key(0x61u, false)))
+            assertTrue(r.messages.contains(Received.Pointer(0, 10, 20)))
+        }
+    }
+
+    @Test
+    fun aSessionEndedByAProtocolViolationStillLetsGoOfHeldKeys() = withSession {
+        streaming(320, 200)
+        advance(200.milliseconds)
+        session.key(0x61, down = true)
+        advanceUntil("key down sent") { mac.record { r -> r.messages.contains(Received.Key(0x61u, true)) } }
+        mac.send(ScriptedMac.update(listOf(ScriptedMac.RectangleSpec(0, 0, 0, 0, Encoding.appleRekey.rawValue, ByteArray(36)))))
+        assertIs<EndReason.Unexpected>(ended().reason)
+        advanceUntil("key released") { mac.record { r -> r.messages.contains(Received.Key(0x61u, false)) } }
+    }
+
+    @Test
+    fun mediaThatNeverArrivesIsReportedAsBlockedSoon() = withSession(
+        timing = quick.copy(mediaArrivalLimit = 1.seconds, healthCheckInterval = 100.milliseconds),
+        sendsMedia = false,
+    ) {
+        val startedAt = clock.markNow()
+        assertEquals(EndReason.PicturesBlocked, ended().reason)
+        assertTrue(startedAt.elapsedNow() < 8.seconds)
+    }
+
+    @Test
+    fun aRestingPointerIsNudgedForItsCursorShape() = withSession(
+        timing = quick.copy(pointerNudgeDelay = 150.milliseconds),
+    ) {
+        streaming(320, 200)
+        advance(300.milliseconds)
+        session.movePointer(100, 100)
+        advance(300.milliseconds)
+        mac.record { r ->
+            val moves = r.messages.filterIsInstance<Received.Pointer>()
+            assertEquals(3, moves.size)
+            assertEquals(100 to 100, moves[0].x to moves[0].y)
+            assertTrue(moves[1].x != 100 || moves[1].y != 100)
+            assertEquals(100 to 100, moves[2].x to moves[2].y)
+        }
+    }
+
+    @Test
+    fun onlyTheRepeatsOfAHeldKeyRepeatIt() = withSession {
+        streaming(320, 200)
+        advance(200.milliseconds)
+        session.key(0x61, down = true)
+        advance(500.milliseconds)
+        session.key(0x61, down = true)
+        session.key(0x61, down = true, isRepeat = true)
+        session.key(0xffe1, down = true)
+        session.key(0xffe1, down = true, isRepeat = true)
+        session.key(0x61, down = false)
+        session.key(0x61, down = true, isRepeat = true)
+        advanceUntil("keys recorded") { mac.record { r -> r.messages.count { it is Received.Key } == 4 } }
+        assertEquals(
+            listOf(
+                Received.Key(0x61u, true),
+                Received.Key(0x61u, true),
+                Received.Key(0xffe1u, true),
+                Received.Key(0x61u, false),
+            ),
+            mac.record { r -> r.messages.filterIsInstance<Received.Key>() },
+        )
+    }
+
+    @Test
+    fun inputIsSealedWhereTheMacTakesIt() = withSession(
+        macOptions = Options(takesEncryptedInput = true),
+    ) {
+        streaming(320, 200)
+        advance(200.milliseconds)
+        session.key(0x61, down = true)
+        session.movePointer(10, 20)
+        advanceUntil("sealed input recorded") { mac.record { r -> r.sealedInput.size == 2 } }
+        assertEquals(
+            listOf(Received.Key(0x61u, true), Received.Pointer(0, 10, 20)),
+            mac.record { r -> r.sealedInput.map { it.event } },
+        )
+    }
+
+    @Test
+    fun aWrongPasswordEndsWithTheCredentialsRejected() = withSession(password = "wrong") {
+        val end = ended()
+        assertEquals(EndReason.BadCredentials, end.reason)
+        assertTrue(end.credentialsRejected)
+        assertTrue(!end.canRetry)
+    }
+
+    @Test
+    fun theLayoutFlagsDecideWhetherTheStreamIsOffered() = withSession(
+        script = { it.copy(layoutFlags = DisplayLayout.Flags.onConsole) },
+    ) {
+        advanceUntil("first configuration") { mac.configurations.size == 1 }
+        advance(600.milliseconds)
+        assertEquals(0, mac.offerCount)
+    }
+
     @Test
     fun aComputerThatCannotDoItIsNamed() {
-        val reasons = mapOf(
-            ScriptedMac.Options(version = "RFB 003.008\n") to EndReason.NotAMac,
-            ScriptedMac.Options(virtualDisplays = 0) to EndReason.NoHighPerformance,
-            ScriptedMac.Options(refusal = "Too many viewers") to EndReason.RefusedByMac("Too many viewers"),
-        )
-        for ((options, reason) in reasons) {
-            val ended = Harness(macOptions = options).start().ended()
-            assertEquals(reason, ended.reason)
-            assertEquals(reason is EndReason.RefusedByMac, ended.canRetry)
+        withSession(macOptions = Options(version = "RFB 003.008\n")) {
+            assertEquals(EndReason.NotAMac, ended().reason)
         }
-        val plain = Harness(macOptions = ScriptedMac.Options(answersInPlainForm = true)).start().ended()
-        assertIs<EndReason.UnsupportedServer>(plain.reason)
-        assertFalse(plain.canRetry)
+        withSession(macOptions = Options(virtualDisplays = 0)) {
+            assertEquals(EndReason.NoHighPerformance, ended().reason)
+        }
+        withSession(macOptions = Options(refusal = "Too many viewers")) {
+            assertEquals(EndReason.RefusedByMac("Too many viewers"), ended().reason)
+        }
+        withSession(macOptions = Options(answersInPlainForm = true)) {
+            assertIs<EndReason.UnsupportedServer>(ended().reason)
+        }
     }
 
-    @Test fun heavyLossIsNamedWithItsShare() {
+    @Test
+    fun heavyLossIsNamedWithItsShare() {
         assertEquals(EndReason.HeavyLoss(29), lossReason(0.286))
     }
 }

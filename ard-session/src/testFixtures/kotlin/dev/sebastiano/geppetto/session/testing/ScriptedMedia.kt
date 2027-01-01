@@ -27,8 +27,11 @@ import java.nio.ByteBuffer
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.runBlocking
 import java.nio.channels.DatagramChannel as NioDatagramChannel
 
@@ -97,7 +100,8 @@ class ScriptedMediaPath(
     @Volatile
     var sendsMedia = true
 
-    private val lock = Any()
+    private val lock = ReentrantLock()
+    private val changed = lock.newCondition()
     private var sender: ScheduledExecutorService? = null
     private var readers = ArrayList<Thread>()
     private var outbound: SRTPSession? = null
@@ -114,15 +118,39 @@ class ScriptedMediaPath(
     private var streams = 0
 
     /** The timestamps of the pictures sent, and whether each was a keyframe. */
-    val sent: List<Pair<UInt, Boolean>> get() = synchronized(lock) { sentPictures.toList() }
+    val sent: List<Pair<UInt, Boolean>> get() = lock.withLock { sentPictures.toList() }
 
     /** The timestamps the viewer acknowledged, in order. */
-    val acknowledgements: List<UInt> get() = synchronized(lock) { acks.toList() }
+    val acknowledgements: List<UInt> get() = lock.withLock { acks.toList() }
 
-    val keyframeRequests: Int get() = synchronized(lock) { keyframeRequestCount }
+    val keyframeRequests: Int get() = lock.withLock { keyframeRequestCount }
 
     /** How many streams the Mac has started (one per answered offer). */
-    val streamCount: Int get() = synchronized(lock) { streams }
+    val streamCount: Int get() = lock.withLock { streams }
+
+    /** Waits until at least [minCount] acknowledgements have arrived, or returns false on timeout. */
+    fun awaitAcknowledgements(minCount: Int, timeout: Duration = 60.seconds): Boolean {
+        var remaining = timeout.inWholeNanoseconds
+        lock.withLock {
+            while (acks.size < minCount) {
+                if (remaining <= 0L) return false
+                remaining = changed.awaitNanos(remaining)
+            }
+            return true
+        }
+    }
+
+    /** Waits until an acknowledgement matching [predicate] has arrived, or returns false on timeout. */
+    fun awaitAcknowledgement(timeout: Duration = 60.seconds, predicate: (UInt) -> Boolean): Boolean {
+        var remaining = timeout.inWholeNanoseconds
+        lock.withLock {
+            while (acks.none(predicate)) {
+                if (remaining <= 0L) return false
+                remaining = changed.awaitNanos(remaining)
+            }
+            return true
+        }
+    }
 
     /**
      * Starts the stream an answered offer agreed: the first picture leg, under [keys], to the viewer's
@@ -132,24 +160,25 @@ class ScriptedMediaPath(
         stopMedia()
         val leg = keys.first()
         val socket = macSockets.getValue(namedPorts[1])
-        synchronized(lock) {
+        lock.withLock {
             if (!socket.isConnected) socket.connect(InetSocketAddress(loopback, namedPorts[1]))
             outbound = SRTPSession(SRTPSession.Direction.OUTBOUND, leg.serverToViewer.bytes)
             inbound = SRTPSession(SRTPSession.Direction.INBOUND, leg.viewerToServer.bytes)
             mediaSSRC += 1u
             keyframeWanted = true
             streams += 1
+            changed.signalAll()
         }
         if (!sendsMedia) return
         val executor = Executors.newSingleThreadScheduledExecutor { Thread(it, "scripted-mac-media").apply { isDaemon = true } }
-        synchronized(lock) { sender = executor }
+        lock.withLock { sender = executor }
         executor.scheduleAtFixedRate({ runCatching { sendPicture(socket) } }, 0, pictureInterval.inWholeMilliseconds, TimeUnit.MILLISECONDS)
         startReader(socket)
     }
 
     /** Stops sending, as a Mac whose path went away. */
     fun stopMedia() {
-        val executor = synchronized(lock) { sender.also { sender = null } }
+        val executor = lock.withLock { sender.also { sender = null } }
         // Not shutdownNow: an interrupt that lands while a picture is being sent closes the channel,
         // and the next stream on this port would find it closed.
         executor?.shutdown()
@@ -157,7 +186,7 @@ class ScriptedMediaPath(
     }
 
     private fun startReader(socket: NioDatagramChannel) {
-        synchronized(lock) { if (readers.isNotEmpty()) return }
+        lock.withLock { if (readers.isNotEmpty()) return }
         val thread = Thread({
             val buffer = ByteBuffer.allocate(65536)
             while (true) {
@@ -175,13 +204,13 @@ class ScriptedMediaPath(
                 readViewer(datagram)
             }
         }, "scripted-mac-rtcp").apply { isDaemon = true }
-        synchronized(lock) { readers += thread }
+        lock.withLock { readers += thread }
         thread.start()
     }
 
     /** One datagram from the viewer: its reports, acknowledgements and requests. */
     private fun readViewer(datagram: ByteArray) {
-        synchronized(lock) {
+        lock.withLock {
             val clear = runCatching { inbound?.unprotectRTCP(datagram) }.getOrNull() ?: return
             var offset = 0
             while (offset + 8 <= clear.size) {
@@ -191,11 +220,14 @@ class ScriptedMediaPath(
                 val end = minOf(clear.size, offset + length)
                 val packet = clear.copyOfRange(offset, end)
                 when {
-                    type == 204 && packet.size >= 16 && !packet.copyOfRange(8, 12).contentEquals("RCTL".toByteArray()) ->
+                    type == 204 && packet.size >= 16 && !packet.copyOfRange(8, 12).contentEquals("RCTL".toByteArray()) -> {
                         acks += u32(packet, packet.size - 4)
+                        changed.signalAll()
+                    }
                     type == 206 && format == 1 -> {
                         keyframeRequestCount += 1
                         keyframeWanted = true
+                        changed.signalAll()
                     }
                     type == 206 && format == 2 -> keyframeWanted = true
                 }
@@ -205,7 +237,7 @@ class ScriptedMediaPath(
     }
 
     private fun sendPicture(socket: NioDatagramChannel) {
-        val packets = synchronized(lock) {
+        val packets = lock.withLock {
             // A film goes on from its first picture, the only keyframe in it.
             if (film != null && (keyframeWanted || filmPosition == film.size)) filmPosition = 0
             val keyframe = if (film != null) filmPosition == 0 else keyframeWanted || picturesSent % keyframeInterval == 0
@@ -281,7 +313,7 @@ class ScriptedMediaPath(
         for (socket in macSockets.values) runCatching { socket.close() }
         for (socket in reservations.values) runCatching { socket.close() }
         reservations.clear()
-        val threads = synchronized(lock) { readers.toList() }
+        val threads = lock.withLock { readers.toList() }
         for (thread in threads) thread.join(1000)
     }
 
