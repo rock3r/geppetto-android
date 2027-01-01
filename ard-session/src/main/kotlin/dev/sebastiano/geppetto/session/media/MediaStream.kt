@@ -169,7 +169,7 @@ data class MediaLegStatistics(
  *   on a socket's thread). Events of one leg come in order.
  * @throws TransportException when a port cannot be opened.
  */
-class MediaStreamReceiver(
+class MediaStreamReceiver internal constructor(
     transport: TransportProvider,
     ports: Ports,
     offer: MediaOffer,
@@ -177,8 +177,29 @@ class MediaStreamReceiver(
     private val acknowledgesOnAssembly: Boolean = false,
     private val timeSource: TimeSource.WithComparableMarks = TimeSource.Monotonic,
     private val diagnostics: ((String) -> Unit)? = null,
+    private val runTimers: Boolean,
     private val handler: (MediaStreamEvent) -> Unit,
 ) : AutoCloseable {
+    constructor(
+        transport: TransportProvider,
+        ports: Ports,
+        offer: MediaOffer,
+        timing: Timing = Timing(),
+        acknowledgesOnAssembly: Boolean = false,
+        timeSource: TimeSource.WithComparableMarks = TimeSource.Monotonic,
+        diagnostics: ((String) -> Unit)? = null,
+        handler: (MediaStreamEvent) -> Unit,
+    ) : this(
+        transport = transport,
+        ports = ports,
+        offer = offer,
+        timing = timing,
+        acknowledgesOnAssembly = acknowledgesOnAssembly,
+        timeSource = timeSource,
+        diagnostics = diagnostics,
+        runTimers = true,
+        handler = handler,
+    )
     data class Ports(val audio: UShort, val video: List<UShort>)
 
     private sealed interface LegID {
@@ -308,6 +329,7 @@ class MediaStreamReceiver(
     }
 
     private class State(val audio: Leg, val video: List<Leg>) {
+        var isStarted = false
         var isStopped = false
         var timer: ScheduledExecutorService? = null
 
@@ -403,9 +425,12 @@ class MediaStreamReceiver(
 
     fun start() {
         val (audioChannel, videoChannels) = lock.withLock {
-            if (state.isStopped || state.timer != null) return
+            if (state.isStopped || state.isStarted) return
             // Made under the lock, so that a second start does nothing.
-            state.timer = Executors.newSingleThreadScheduledExecutor(mediaThreads("geppetto-media-reports"))
+            state.isStarted = true
+            if (runTimers) {
+                state.timer = Executors.newSingleThreadScheduledExecutor(mediaThreads("geppetto-media-reports"))
+            }
             state.audio.channel to state.video.map { it.channel }
         }
         audioInbox.start { batch -> ingest(batch, LegID.Audio) }
@@ -421,6 +446,7 @@ class MediaStreamReceiver(
                 onClose = { error -> if (error != null) deliver(MediaStreamEvent.Failed(error)) },
             )
         }
+        if (!runTimers) return
         // A thread of its own rather than a coroutine: the Mac's rate control and every repair
         // depend on these reports going out on time, whatever else the process is busy with.
         val timer = lock.withLock { state.timer } ?: return
@@ -885,6 +911,7 @@ class MediaStreamReceiver(
 
     /** Makes sure the leg's thread looks again when what its reorder buffer holds falls due. */
     private fun scheduleRelease(id: LegID) {
+        if (!runTimers) return
         val deadline = lock.withLock {
             if (state.isStopped) return@withLock null
             val leg = state.leg(id)
@@ -910,6 +937,21 @@ class MediaStreamReceiver(
         } catch (error: Exception) {
             mediaLog.log(Level.WARNING, "media event handler failed", error)
         }
+    }
+
+    /** The earliest reorder-buffer release deadline across all legs, or `null` if none is pending. For tests. */
+    internal fun nextReleaseDeadline(): ComparableTimeMark? = lock.withLock {
+        if (state.isStopped) return null
+        (listOf(state.audio) + state.video).mapNotNull { it.reorder.deadline }.minOrNull()
+    }
+
+    /** Releases overdue packets on every leg's thread and waits until all legs are idle. For tests. */
+    internal fun releaseDue() {
+        audioInbox.postTask { releaseOverdue(LegID.Audio) }
+        for (index in videoInboxes.indices) {
+            videoInboxes[index].postTask { releaseOverdue(LegID.Video(index)) }
+        }
+        waitUntilIdle()
     }
 
     /** Waits until every leg has dealt with what has arrived so far. For tests. */
@@ -1024,6 +1066,21 @@ private class Inbox(name: String) {
     fun schedule(delay: Duration, action: () -> Unit) {
         try {
             queue.schedule(action, delay.inWholeNanoseconds, TimeUnit.NANOSECONDS)
+        } catch (_: RejectedExecutionException) {
+            // Stopped.
+        }
+    }
+
+    /** Runs [action] on this inbox's thread, in order with what arrives. */
+    fun postTask(action: () -> Unit) {
+        try {
+            queue.execute {
+                try {
+                    action()
+                } catch (error: Exception) {
+                    mediaLog.log(Level.WARNING, "media processing failed", error)
+                }
+            }
         } catch (_: RejectedExecutionException) {
             // Stopped.
         }

@@ -38,11 +38,14 @@ import dev.sebastiano.geppetto.ard.wire.WireWriter
 import java.math.BigInteger
 import java.net.URI
 import java.security.SecureRandom
+import java.util.concurrent.locks.ReentrantLock
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
+import kotlin.concurrent.withLock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -311,11 +314,24 @@ class ScriptedMac(private val stream: PipeStream, val options: Options = Options
         var otherDisplayIsFirst = false
     }
 
-    private val recordLock = Any()
+    private val recordLock = ReentrantLock()
+    private val recordChanged = recordLock.newCondition()
     private val recorded = Record()
 
     /** Reads (or changes) what the Mac recorded, under its lock. */
-    fun <T> record(block: (Record) -> T): T = synchronized(recordLock) { block(recorded) }
+    fun <T> record(block: (Record) -> T): T = recordLock.withLock { block(recorded).also { recordChanged.signalAll() } }
+
+    /** Waits on a condition variable until [condition] holds on [Record], or returns false on timeout. */
+    fun awaitRecord(timeout: Duration = 60.seconds, condition: (Record) -> Boolean): Boolean {
+        var remaining = timeout.inWholeNanoseconds
+        recordLock.withLock {
+            while (!condition(recorded)) {
+                if (remaining <= 0L) return false
+                remaining = recordChanged.awaitNanos(remaining)
+            }
+            return true
+        }
+    }
 
     private val mediaLock = Any()
     private val mediaState = MediaState()
@@ -1399,25 +1415,42 @@ class ScriptedMacTransport(
     val options: ScriptedMac.Options = ScriptedMac.Options(),
     /** Caps what each read on the viewer's side returns. 1 delivers the Mac's bytes one at a time. */
     val chunkLimit: Int = Int.MAX_VALUE,
+    dispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
-    private val lock = Any()
+    private val lock = ReentrantLock()
+    private val openedChanged = lock.newCondition()
     private val opened = mutableListOf<ScriptedMac>()
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val scope = CoroutineScope(SupervisorJob() + dispatcher)
 
-    val macs: List<ScriptedMac> get() = synchronized(lock) { opened.toList() }
+    val macs: List<ScriptedMac> get() = lock.withLock { opened.toList() }
 
-    val latest: ScriptedMac get() = synchronized(lock) { opened.last() }
+    val latest: ScriptedMac get() = lock.withLock { opened.last() }
 
     /** Why the last Mac that failed did so. A viewer that hangs up is a failure too. */
     @Volatile
     var failure: Exception? = null
         private set
 
+    /** Waits on a condition variable until at least [minCount] Macs have connected, or returns false on timeout. */
+    fun awaitMacCount(minCount: Int, timeout: Duration = 60.seconds): Boolean {
+        var remaining = timeout.inWholeNanoseconds
+        lock.withLock {
+            while (opened.size < minCount) {
+                if (remaining <= 0L) return false
+                remaining = openedChanged.awaitNanos(remaining)
+            }
+            return true
+        }
+    }
+
     /** A new connection: the viewer's end of it, with the Mac serving the other in the background. */
     fun openStream(): PipeStream {
         val (client, server) = PipeStream.pair(clientChunkLimit = chunkLimit)
         val mac = ScriptedMac(server, options)
-        synchronized(lock) { opened += mac }
+        lock.withLock {
+            opened += mac
+            openedChanged.signalAll()
+        }
         scope.launch {
             try {
                 mac.run()
