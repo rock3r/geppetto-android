@@ -329,6 +329,9 @@ class MainFlowsTest {
         stage.media.sendsMedia = true
         awaitMacCount(2, "reconnecting Mac")
         val shown = stage.media.acknowledgements.size
+        // Keep Compose pumping frames so RemoteSurface attaches to the reconnected session
+        // before blocking on the acknowledgement condition variable.
+        waitForGone(hasText(text(R.string.stage_reconnecting)), "reconnecting stage")
         awaitAcks(shown + 1, "pictures after reconnecting")
         seePicture(baseAcks = shown)
     }
